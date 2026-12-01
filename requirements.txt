@@ -2,5 +2,9 @@
 # Note: PyQuadDir also runs out-of-the-box with zero external dependencies via Python's built-in Tkinter fallback.
 PyQt6>=6.5.0
 
+# Embedded text preview for legacy Hancom HWP files
+olefile==0.47
+pywin32==311; sys_platform == "win32"
+
 # Optional Standalone .EXE Packager
 pyinstaller>=6.0.0

@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Tested_Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Tested Python Version" />
   <img src="https://img.shields.io/badge/Engine-PyQt6%20%7C%20Tkinter-41CD52?style=for-the-badge&logo=qt&logoColor=white" alt="GUI Engine" />
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Platform" />
-  <img src="https://img.shields.io/badge/Source-v3.2.0-2563EB?style=for-the-badge" alt="Source Version" />
+  <img src="https://img.shields.io/badge/Source-v3.3.0-2563EB?style=for-the-badge" alt="Source Version" />
   <img src="https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge" alt="License" />
 </p>
 
@@ -35,7 +35,7 @@
 **Windows x64용입니다. Python 설치는 필요 없지만 Microsoft Visual C++ v14 x64 Runtime 14.44.35211.0 이상이 필요합니다.** [최신 릴리스와 변경 사항](https://github.com/shinjaehyun20/PyQuadDir/releases/latest) · [전체 변경 기록](CHANGELOG.md)
 
 1. 필요한 경우 [Microsoft 공식 Visual C++ v14 x64 런타임](https://aka.ms/vc14/vc_redist.x64.exe)을 직접 설치한 뒤 위 링크에서 `PyQuadDir.exe`를 내려받습니다. GitHub의 **Source code (zip)**은 실행 파일이 아닌 개발용 소스입니다.
-2. 쓰기 가능한 원하는 폴더에 저장하고 실행합니다. 앱 설치 프로그램은 없습니다. Microsoft 런타임 DLL/설치 프로그램은 포함하지 않으며 자동 설치하지 않습니다. 라이선스 고지는 릴리스의 `PyQuadDir-v3.2.0-Windows-x64.zip`, 대응 소스와 빌드 안내는 `PyQuadDir-v3.2.0-sources.zip`에 있습니다.
+2. 쓰기 가능한 원하는 폴더에 저장하고 실행합니다. 기존 사용자는 앱을 종료하고 같은 위치의 실행 파일을 교체합니다. 라이선스 고지는 릴리스의 `PyQuadDir-v3.3.0-Windows-x64.zip`, 대응 소스와 빌드 안내는 `PyQuadDir-v3.3.0-sources.zip`에 있습니다.
 3. 네 패널에서 각각 폴더를 열고 `Ctrl+T`로 탭을 추가합니다. `Ctrl+1`은 4분할, `Ctrl+마우스 휠`은 보기 확대·축소입니다.
 
 - **주요 기능:** 4분할·다중 탭, 패널 간 복사·이동, 이미지/문서 미리 보기, 다크·라이트 테마, 세션 복원.
@@ -45,13 +45,13 @@
 
 **English:** A four-pane, multi-tab desktop file explorer. [Download the latest Windows executable](https://github.com/shinjaehyun20/PyQuadDir/releases/latest/download/PyQuadDir.exe); no Python installation required. Windows x64 requires Microsoft Visual C++ v14 x64 Runtime 14.44.35211.0 or newer, installed directly from Microsoft. Source users can follow Quick Start below.
 
-### v3.2.0 수정 사항
+### v3.3.0 우클릭 메뉴
 
-여러 파일을 선택한 뒤 드래그하면 전체 선택이 유지되며, 주소창에 경로를 입력하고 Enter를 눌러도 부모 폴더로 튕기지 않습니다. 파일 경로를 입력하면 해당 폴더로 이동해 파일을 선택합니다.
+패널의 빈 곳에서 **우클릭 → 새로 만들기**를 선택하면 폴더·텍스트·Markdown·HTML·Python·배치 파일을 만들 수 있습니다. 상단의 **새로 만들기**도 같은 목록을 사용합니다. 파일을 우클릭했을 때도 새 항목은 그 패널의 현재 폴더에 생깁니다.
 
-Qt 엔진의 **도구** 메뉴에 일괄 이름 바꾸기·실행 취소, 패널 비교·선택 복사, 폴더 용량, 해시·중복 찾기, 목록 내보내기, 하위 파일 모아보기, 탭 복제·잠금, 빠른 이동을 추가했습니다. 자세한 변경은 [CHANGELOG](CHANGELOG.md)를 참고하세요.
+파일과 폴더를 선택하면 해당 대상에 맞는 열기·복사·이동 동작이 먼저 표시됩니다. 여러 파일을 선택한 상태에서 일괄 이름 바꾸기를 사용할 수 있습니다. 휴지통을 거치지 않는 삭제 명령은 **영구 삭제**로 표시합니다.
 
-**[v3.2.0 릴리스](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.2.0):** 실행 파일·라이선스 고지 ZIP·대응 소스 ZIP·`SHA256SUMS.txt`를 함께 제공합니다. [릴리스 노트](docs/releases/v3.2.0.md)에서 변경 사항과 파일 구성을 확인하세요. 소스 커밋·푸시와 릴리스 발행은 별도로 확인합니다.
+[v3.3.0 다운로드](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.3.0) · [릴리스 노트](docs/releases/v3.3.0.md) · [전체 변경 기록](CHANGELOG.md)
 
 - Qt 엔진에서 전체 도구를 제공합니다. Tkinter의 도구 메뉴는 폴더 용량·해시·CSV 내보내기만 제공합니다.
 - 새 부가기능의 이름 변경·선택 복사·내보내기는 경로 보호를 구현한 Windows에서 지원합니다. macOS/Linux에서는 이 쓰기 작업을 거부하며 읽기·비교·해시 기능은 사용할 수 있습니다.

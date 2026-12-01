@@ -33,6 +33,8 @@ License: MIT / Clean-Room Implementation for PyQuadDir v3.1.1
 
 from __future__ import annotations
 
+import atexit
+import collections
 import csv
 import ctypes
 import contextlib
@@ -49,6 +51,7 @@ import shutil
 import stat
 import threading
 import uuid
+from concurrent.futures import CancelledError, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
@@ -101,8 +104,13 @@ __all__ = [
     "render_export_content",
     "export_file_list_safe",
     "collect_flat_view_records",
+    "resolve_snapshot_storage_dir",
+    "format_radar_badge_for_entry",
+    "save_tk_directory_snapshot",
+    "format_tk_directory_change_summary",
     "PyQuadDirAddonController",
     "install_pyquaddir_addons",
+    "install_tk_addons",
 ]
 
 ADDON_VERSION = "3.2.0"
@@ -931,6 +939,7 @@ class CompareStatus(str, enum.Enum):
     DIFF_LEFT_NEWER = "diff_left_newer"
     DIFF_RIGHT_NEWER = "diff_right_newer"
     DIFF_CONTENT = "diff_content"
+    DIFF_TYPE = "diff_type"
     IDENTICAL = "identical"
     SKIPPED_LINK = "skipped_link"
 
@@ -941,6 +950,7 @@ COMPARE_STATUS_LABELS: Dict[CompareStatus, str] = {
     CompareStatus.DIFF_LEFT_NEWER: "상이 (좌측 최신)",
     CompareStatus.DIFF_RIGHT_NEWER: "상이 (우측 최신)",
     CompareStatus.DIFF_CONTENT: "상이 (크기/해시 다름)",
+    CompareStatus.DIFF_TYPE: "유형 다름 (폴더·파일)",
     CompareStatus.IDENTICAL: "동일",
     CompareStatus.SKIPPED_LINK: "링크 제외(보호)",
 }
@@ -998,6 +1008,7 @@ def _scan_compare_side(
     root_dir: str,
     recursive: bool,
     include_hidden: bool,
+    cancel_event: Optional[threading.Event] = None,
 ) -> Dict[str, Dict[str, Any]]:
     norm_root = safe_norm_path(root_dir)
     result: Dict[str, Dict[str, Any]] = {}
@@ -1019,6 +1030,8 @@ def _scan_compare_side(
             return
         with scandir_it as it:
             for entry in it:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise CancelledError()
                 if not include_hidden and entry.name.startswith("."):
                     continue
                 rel_disp = f"{rel_prefix}/{entry.name}" if rel_prefix else entry.name
@@ -1043,6 +1056,10 @@ def _scan_compare_side(
 
                 is_d = stat.S_ISDIR(st.st_mode)
                 if is_d:
+                    result[rel_cf] = {
+                        "rel_disp": rel_disp, "path": entry_path, "is_dir": True,
+                        "is_link": False, "size": 0, "mtime": st.st_mtime,
+                    }
                     if recursive:
                         ident = (st.st_dev, st.st_ino)
                         if st.st_ino and ident in visited_dirs:
@@ -1050,15 +1067,6 @@ def _scan_compare_side(
                         if st.st_ino:
                             visited_dirs.add(ident)
                         _walk(entry_path, rel_disp)
-                    else:
-                        result[rel_cf] = {
-                            "rel_disp": rel_disp,
-                            "path": entry_path,
-                            "is_dir": True,
-                            "is_link": False,
-                            "size": 0,
-                            "mtime": st.st_mtime,
-                        }
                 elif stat.S_ISREG(st.st_mode):
                     result[rel_cf] = {
                         "rel_disp": rel_disp,
@@ -1073,10 +1081,14 @@ def _scan_compare_side(
     return result
 
 
-def _sha256_file_quick(path_str: str, chunk_size: int = 262144) -> str:
+def _sha256_file_quick(
+    path_str: str, chunk_size: int = 262144, *, cancel_event: Optional[threading.Event] = None
+) -> str:
     h = hashlib.sha256()
     with open(path_str, "rb") as fp:
         while True:
+            if cancel_event is not None and cancel_event.is_set():
+                raise CancelledError()
             buf = fp.read(chunk_size)
             if not buf:
                 break
@@ -1088,20 +1100,24 @@ def compare_directories(
     left_dir: str,
     right_dir: str,
     options: Optional[CompareOptions] = None,
+    *,
+    cancel_event: Optional[threading.Event] = None,
 ) -> CompareSummary:
     """좌·우 패널 디렉터리의 항목을 정밀 대조하여 CompareSummary를 반환합니다."""
     opts = options or CompareOptions()
     norm_left = safe_norm_path(left_dir)
     norm_right = safe_norm_path(right_dir)
 
-    left_map = _scan_compare_side(norm_left, opts.recursive, opts.include_hidden)
-    right_map = _scan_compare_side(norm_right, opts.recursive, opts.include_hidden)
+    left_map = _scan_compare_side(norm_left, opts.recursive, opts.include_hidden, cancel_event)
+    right_map = _scan_compare_side(norm_right, opts.recursive, opts.include_hidden, cancel_event)
 
     all_keys = sorted(set(left_map.keys()) | set(right_map.keys()))
     entries: List[CompareEntry] = []
     c_left = c_right = c_diff = c_ident = c_link = 0
 
     for k in all_keys:
+        if cancel_event is not None and cancel_event.is_set():
+            raise CancelledError()
         l_rec = left_map.get(k)
         r_rec = right_map.get(k)
 
@@ -1159,7 +1175,7 @@ def compare_directories(
                     rel_key_cf=k,
                     rel_display=l_rec["rel_disp"],
                     is_dir=l_dir,
-                    status=CompareStatus.DIFF_CONTENT,
+                    status=CompareStatus.DIFF_TYPE,
                     left_path=l_rec["path"],
                     right_path=r_rec["path"],
                     left_size=int(l_rec["size"]),
@@ -1209,8 +1225,8 @@ def compare_directories(
             c_diff += 1
         elif opts.verify_sha256:
             try:
-                l_hash = _sha256_file_quick(l_rec["path"])
-                r_hash = _sha256_file_quick(r_rec["path"])
+                l_hash = _sha256_file_quick(l_rec["path"], cancel_event=cancel_event)
+                r_hash = _sha256_file_quick(r_rec["path"], cancel_event=cancel_event)
                 if l_hash == r_hash:
                     status = CompareStatus.IDENTICAL
                     c_ident += 1
@@ -1440,6 +1456,9 @@ def execute_selective_sync_copy(
     created_paths: List[str] = []
 
     for entry in selected_entries:
+        if entry.status == CompareStatus.DIFF_TYPE:
+            skipped_conflicts.append(f"{entry.rel_display}: 파일과 폴더의 유형이 다릅니다")
+            continue
         if entry.status == CompareStatus.SKIPPED_LINK:
             skipped_conflicts.append(f"{entry.rel_display}: 심볼릭 링크/Reparse 보호 제외")
             continue
@@ -2764,15 +2783,27 @@ def _open_compare_panes_dialog(
     include_hidden: bool,
     on_synced_callback: Callable[[], None],
     qt_mods: Optional[Dict[str, Any]] = None,
+    current_panes: Optional[Callable] = None,
 ) -> Any:
     qt = _load_qt6(qt_mods)
     QtCore, QtGui, QtWidgets = qt["QtCore"], qt["QtGui"], qt["QtWidgets"]
     Qt = QtCore.Qt
     theme = ADDON_THEMES["dark" if dark_mode else "light"]
 
+    if parent is not None:
+        previous = parent.findChild(QtWidgets.QDialog, "PanelFolderCompare")
+        if previous is not None and previous.isVisible():
+            previous.refresh_pane_choices()
+            previous.raise_()
+            previous.activateWindow()
+            return previous
+
     dlg = QtWidgets.QDialog(parent)
+    dlg.setObjectName("PanelFolderCompare")
+    dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
     dlg.setWindowTitle("⚖️ 패널 간 폴더 비교 · 동기화 미리보기 (Compare Panes — Shift+F2)")
-    dlg.resize(1060, 680)
+    screen = (parent.screen() if parent is not None else dlg.screen()).availableGeometry()
+    dlg.resize(min(1060, screen.width() - 16), min(680, screen.height() - 42))
     dlg.setStyleSheet(build_addon_dialog_qss(dark_mode))
 
     lay = QtWidgets.QVBoxLayout(dlg)
@@ -2783,23 +2814,21 @@ def _open_compare_panes_dialog(
 
     cmb_left = QtWidgets.QComboBox()
     cmb_right = QtWidgets.QComboBox()
-    for title, p_str in pane_paths:
-        lbl = f"[{title}] {p_str}"
-        cmb_left.addItem(lbl, p_str)
-        cmb_right.addItem(lbl, p_str)
-
-    cmb_left.setCurrentIndex(active_pane_idx if 0 <= active_pane_idx < len(pane_paths) else 0)
-    default_right = (active_pane_idx + 1) % max(1, len(pane_paths))
-    cmb_right.setCurrentIndex(default_right)
+    for combo in (cmb_left, cmb_right):
+        combo.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(14)
+        combo.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Fixed)
 
     chk_rec = QtWidgets.QCheckBox("하위 폴더 재귀 포함")
     chk_sha = QtWidgets.QCheckBox("동일 크기 파일 SHA-256 내용 정밀 대조")
+    chk_rec.setChecked(True)
+    chk_sha.setChecked(True)
     cmb_filter = QtWidgets.QComboBox()
     cmb_filter.addItem("차이 항목만 보기 (동일 숨김)", "diff_only")
     cmb_filter.addItem("전체 항목 보기", "all")
     cmb_filter.addItem("좌측 전용 항목만", CompareStatus.LEFT_ONLY.value)
     cmb_filter.addItem("우측 전용 항목만", CompareStatus.RIGHT_ONLY.value)
-    cmb_filter.addItem("크기·날짜·해시 상이 항목만", "mismatch_only")
+    cmb_filter.addItem("양쪽 항목이 다른 경우", "mismatch_only")
 
     btn_run_cmp = QtWidgets.QPushButton("🔍 다시 비교")
     btn_run_cmp.setObjectName("PrimaryActionBtn")
@@ -2815,7 +2844,13 @@ def _open_compare_panes_dialog(
     lay.addWidget(top_grp)
 
     lbl_summary = QtWidgets.QLabel("")
-    lay.addWidget(lbl_summary)
+    detail_bar = QtWidgets.QHBoxLayout()
+    detail_bar.addWidget(lbl_summary, stretch=1)
+    btn_detail = QtWidgets.QPushButton("파일 변경점 보기")
+    btn_detail.setToolTip("선택한 파일의 좌측·우측 줄 비교를 엽니다. 파일 행을 두 번 눌러도 열립니다.")
+    btn_detail.setEnabled(False)
+    detail_bar.addWidget(btn_detail)
+    lay.addLayout(detail_bar)
 
     tbl = QtWidgets.QTableWidget()
     tbl.setColumnCount(6)
@@ -2837,7 +2872,7 @@ def _open_compare_panes_dialog(
     tbl.setColumnWidth(5, 140)
     lay.addWidget(tbl, stretch=1)
 
-    act_bar = QtWidgets.QHBoxLayout()
+    act_bar = QtWidgets.QGridLayout()
     chk_rename_conflict = QtWidgets.QCheckBox("동명 파일 존재 시 안전 사본(_sync_N)으로 저장 (원본 덮어쓰기 영구 금지)")
     btn_sel_left = QtWidgets.QPushButton("좌측 전용 전체 체크")
     btn_sel_right = QtWidgets.QPushButton("우측 전용 전체 체크")
@@ -2846,16 +2881,24 @@ def _open_compare_panes_dialog(
     btn_copy_rl = QtWidgets.QPushButton("⬅️ 체크 항목 우측 → 좌측 복사")
     btn_close = QtWidgets.QPushButton("닫기")
 
-    act_bar.addWidget(chk_rename_conflict)
-    act_bar.addStretch(1)
-    act_bar.addWidget(btn_sel_left)
-    act_bar.addWidget(btn_sel_right)
-    act_bar.addWidget(btn_copy_lr)
-    act_bar.addWidget(btn_copy_rl)
-    act_bar.addWidget(btn_close)
+    act_bar.addWidget(chk_rename_conflict, 0, 0, 1, 3)
+    act_bar.addWidget(btn_sel_left, 0, 3)
+    act_bar.addWidget(btn_sel_right, 0, 4)
+    act_bar.setColumnStretch(0, 1)
+    act_bar.addWidget(btn_copy_lr, 1, 2)
+    act_bar.addWidget(btn_copy_rl, 1, 3)
+    act_bar.addWidget(btn_close, 1, 4)
     lay.addLayout(act_bar)
 
     state: Dict[str, Any] = {"summary": None, "visible_entries": []}
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pyquaddir_compare")
+    cancel_event = threading.Event()
+    pending = None
+    poll = QtCore.QTimer(dlg)
+    poll.setInterval(40)
+    fill_timer = QtCore.QTimer(dlg)
+    fill_timer.setInterval(0)
+    next_row = 0
 
     def _fmt_side(sz: Optional[int], mt: Optional[float], is_dir: bool) -> str:
         if mt is None and sz is None:
@@ -2865,6 +2908,7 @@ def _open_compare_panes_dialog(
         return f"{sz_s}  |  {dt_s}"
 
     def _render_table() -> None:
+        nonlocal next_row
         summary: Optional[CompareSummary] = state["summary"]
         if summary is None:
             return
@@ -2880,19 +2924,33 @@ def _open_compare_panes_dialog(
             if f_mode == "mismatch_only" and e.status not in (
                 CompareStatus.DIFF_LEFT_NEWER,
                 CompareStatus.DIFF_RIGHT_NEWER,
-                CompareStatus.DIFF_CONTENT,
+                CompareStatus.DIFF_CONTENT, CompareStatus.DIFF_TYPE,
             ):
                 continue
             filtered.append(e)
 
+        fill_timer.stop()
+        for button in (btn_sel_left, btn_sel_right, btn_copy_lr, btn_copy_rl):
+            button.setEnabled(False)
         state["visible_entries"] = filtered
-        tbl.setRowCount(len(filtered))
+        next_row = 0
+        tbl.setRowCount(0)
+        _fill_rows()
+        lbl_summary.setText(
+            f"좌측 전용: {summary.left_only_count}개  |  우측 전용: {summary.right_only_count}개  |  "
+            f"양쪽 다름: {summary.diff_count}개  |  동일: {summary.identical_count}개"
+        )
 
-        for r_i, e in enumerate(filtered):
+    def _fill_rows() -> None:
+        nonlocal next_row
+        entries = state["visible_entries"]
+        stop = min(next_row + 100, len(entries))
+        tbl.setRowCount(stop)
+        for r_i in range(next_row, stop):
+            e = entries[r_i]
             chk_item = QtWidgets.QTableWidgetItem("")
             chk_item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            default_chk = e.status in (CompareStatus.LEFT_ONLY, CompareStatus.RIGHT_ONLY)
-            chk_item.setCheckState(Qt.CheckState.Checked if default_chk else Qt.CheckState.Unchecked)
+            chk_item.setCheckState(Qt.CheckState.Unchecked)
 
             st_lbl = COMPARE_STATUS_LABELS.get(e.status, e.status.value)
             st_item = QtWidgets.QTableWidgetItem(st_lbl)
@@ -2919,15 +2977,37 @@ def _open_compare_panes_dialog(
             tbl.setItem(r_i, 1, QtWidgets.QTableWidgetItem(e.rel_display))
             tbl.setItem(r_i, 2, st_item)
             tbl.setItem(r_i, 3, QtWidgets.QTableWidgetItem(_fmt_side(e.left_size, e.left_mtime, e.is_dir)))
-            tbl.setItem(r_i, 4, QtWidgets.QTableWidgetItem(_fmt_side(e.right_size, e.right_mtime, e.is_dir)))
+            tbl.setItem(r_i, 4, QtWidgets.QTableWidgetItem(_fmt_side(e.right_size, e.right_mtime, not e.is_dir if e.status == CompareStatus.DIFF_TYPE else e.is_dir)))
             tbl.setItem(r_i, 5, QtWidgets.QTableWidgetItem(sha_txt))
 
-        lbl_summary.setText(
-            f"좌측 전용: {summary.left_only_count}개  |  우측 전용: {summary.right_only_count}개  |  "
-            f"크기·날짜·해시 상이: {summary.diff_count}개  |  동일: {summary.identical_count}개"
-        )
+        next_row = stop
+        if next_row < len(entries):
+            fill_timer.start()
+        else:
+            fill_timer.stop()
+            for button in (btn_sel_left, btn_sel_right, btn_copy_lr, btn_copy_rl):
+                button.setEnabled(True)
+        _update_detail()
+
+    def _stop_compare() -> None:
+        nonlocal pending
+        cancel_event.set()
+        if pending is not None:
+            pending.cancel()
+            pending = None
+        poll.stop()
+        fill_timer.stop()
+        btn_run_cmp.setText("🔍 다시 비교")
 
     def _run_compare() -> None:
+        nonlocal cancel_event, pending
+        _stop_compare()
+        cancel_event = threading.Event()
+        state["summary"] = None
+        state["visible_entries"] = []
+        tbl.setRowCount(0)
+        for button in (btn_detail, btn_sel_left, btn_sel_right, btn_copy_lr, btn_copy_rl):
+            button.setEnabled(False)
         l_dir = str(cmb_left.currentData() or "")
         r_dir = str(cmb_right.currentData() or "")
         opts = CompareOptions(
@@ -2935,12 +3015,105 @@ def _open_compare_panes_dialog(
             verify_sha256=chk_sha.isChecked(),
             include_hidden=include_hidden,
         )
-        state["summary"] = compare_directories(l_dir, r_dir, opts)
+        lbl_summary.setText("폴더를 비교하고 있습니다…")
+        btn_run_cmp.setText("비교 중지")
+        pending = pool.submit(compare_directories, l_dir, r_dir, opts, cancel_event=cancel_event)
+        poll.start()
+
+    def _receive_compare() -> None:
+        nonlocal pending
+        if pending is None or not pending.done():
+            return
+        finished, pending = pending, None
+        poll.stop()
+        btn_run_cmp.setText("🔍 다시 비교")
+        try:
+            state["summary"] = finished.result()
+        except CancelledError:
+            lbl_summary.setText("비교를 중지했습니다.")
+            return
+        except (OSError, ValueError, RuntimeError) as exc:
+            lbl_summary.setText(f"폴더 비교 실패 · {exc}")
+            return
         _render_table()
+
+    # A manually selected side stays bound to its folder, even if that pane changes tabs.
+    pinned = [None, None]
+    last_context = None
+
+    def _choice_text(title, path):
+        # Keep the distinguishing end of a long path visible in a closed combo box.
+        tail = os.path.join(*Path(path).parts[-2:]) if Path(path).parts else path
+        return f"[{title}] {tail}  ·  {path}" if tail != path else f"[{title}] {path}"
+
+    def _refresh_pane_choices() -> bool:
+        nonlocal last_context
+        if current_panes is None:
+            paths, active, visible = pane_paths, active_pane_idx, list(range(len(pane_paths)))
+        else:
+            paths, active, visible = current_panes()
+        context = (tuple(paths), active, tuple(visible))
+        if context == last_context:
+            return False
+        last_context = context
+        if not paths:
+            return False
+        active = active if 0 <= active < len(paths) else 0
+        others = [i for i in visible if i != active]
+        # Prefer the next visible pane, wrapping within the current layout.
+        indices = sorted(others or [i for i in range(len(paths)) if i != active],
+                         key=lambda i: (i - active) % len(paths))
+        defaults = [active, indices[0] if indices else active]
+        for side, combo in enumerate((cmb_left, cmb_right)):
+            with QtCore.QSignalBlocker(combo):
+                combo.clear()
+                for title, path in paths:
+                    combo.addItem(_choice_text(title, path), path)
+                index = defaults[side]
+                if pinned[side] is not None:
+                    previous_index, path = pinned[side]
+                    if previous_index < len(paths) and paths[previous_index][1] == path:
+                        index = previous_index
+                    else:
+                        index = combo.findData(path)
+                        if index < 0:
+                            combo.addItem(_choice_text("직접 선택", path), path)
+                            index = combo.count() - 1
+                elif pinned[1-side] is not None and paths[index][1] == pinned[1-side][1]:
+                    index = next((i for i in [active, *indices] if paths[i][1] != pinned[1-side][1]), index)
+                combo.setCurrentIndex(index)
+                combo.setToolTip(str(combo.currentData() or ""))
+        return True
+
+    def _refresh_if_changed() -> None:
+        if _refresh_pane_choices():
+            _run_compare()
+
+    def _remember_side(side, combo):
+        pinned[side] = (combo.currentIndex(), combo.currentData())
+        combo.setToolTip(str(combo.currentData() or ""))
+
+    def _pick_side(side, combo):
+        _remember_side(side, combo)
+        _run_compare()
+
+    dlg.refresh_pane_choices = _refresh_if_changed
+    def _toggle_compare() -> None:
+        if pending is None:
+            _refresh_pane_choices()
+            _run_compare()
+        else:
+            _stop_compare()
+            lbl_summary.setText("비교를 중지했습니다.")
+
+    def _dispose_worker(*_) -> None:
+        cancel_event.set()
+        pool.shutdown(wait=False, cancel_futures=True)
 
     def _check_by_status(target_status: CompareStatus) -> None:
         vis: List[CompareEntry] = state["visible_entries"]
-        for r_i, e in enumerate(vis):
+        for r_i in range(tbl.rowCount()):
+            e = vis[r_i]
             it = tbl.item(r_i, 0)
             if it is not None:
                 it.setCheckState(
@@ -2953,7 +3126,8 @@ def _open_compare_panes_dialog(
         if summary is None:
             return
         chosen: List[CompareEntry] = []
-        for r_i, e in enumerate(vis):
+        for r_i in range(tbl.rowCount()):
+            e = vis[r_i]
             it = tbl.item(r_i, 0)
             if it is not None and it.checkState() == Qt.CheckState.Checked:
                 chosen.append(e)
@@ -2975,9 +3149,35 @@ def _open_compare_panes_dialog(
             msg_lines.extend(res.errors[:5])
         QtWidgets.QMessageBox.information(dlg, "동기화 복사 결과", "\n".join(msg_lines))
 
-    btn_run_cmp.clicked.connect(_run_compare)
-    cmb_left.currentIndexChanged.connect(lambda *_: _run_compare())
-    cmb_right.currentIndexChanged.connect(lambda *_: _run_compare())
+    def _detail_entry(row):
+        entries = state["visible_entries"]
+        if not 0 <= row < len(entries):
+            return None
+        entry = entries[row]
+        return None if entry.is_dir or entry.status in (CompareStatus.DIFF_TYPE, CompareStatus.SKIPPED_LINK) else entry
+
+    def _show_detail(row, *_):
+        entry = _detail_entry(row)
+        if entry is not None:
+            from pyquaddir_folder_compare import open_pair_diff
+            open_pair_diff(dlg, state["summary"], entry, dark_mode=dark_mode, qt_mods=qt)
+
+    def _update_detail(*_):
+        btn_detail.setEnabled(_detail_entry(tbl.currentRow()) is not None)
+
+    tbl.currentCellChanged.connect(_update_detail)
+    tbl.cellDoubleClicked.connect(_show_detail)
+    btn_detail.clicked.connect(lambda: _show_detail(tbl.currentRow()))
+    poll.timeout.connect(_receive_compare)
+    fill_timer.timeout.connect(_fill_rows)
+    dlg.finished.connect(_dispose_worker)
+    dlg.destroyed.connect(_dispose_worker)
+    btn_run_cmp.clicked.connect(_toggle_compare)
+    cmb_left.currentIndexChanged.connect(lambda *_: _pick_side(0, cmb_left))
+    cmb_right.currentIndexChanged.connect(lambda *_: _pick_side(1, cmb_right))
+    # activated also fires when the user explicitly picks the current row.
+    cmb_left.activated.connect(lambda *_: _remember_side(0, cmb_left))
+    cmb_right.activated.connect(lambda *_: _remember_side(1, cmb_right))
     chk_rec.toggled.connect(lambda *_: _run_compare())
     chk_sha.toggled.connect(lambda *_: _run_compare())
     cmb_filter.currentIndexChanged.connect(lambda *_: _render_table())
@@ -2987,8 +3187,14 @@ def _open_compare_panes_dialog(
     btn_copy_rl.clicked.connect(lambda: _run_sync("right_to_left"))
     btn_close.clicked.connect(dlg.accept)
 
+    _refresh_pane_choices()
     _run_compare()
-    dlg.exec()
+    dlg.show()
+    frame = dlg.frameGeometry()
+    if not screen.contains(frame):
+        x = max(screen.left(), min(frame.left(), screen.right() - frame.width() - 1))
+        y = max(screen.top(), min(frame.top(), screen.bottom() - frame.height() - 1))
+        dlg.move(x, y)
     return dlg
 
 
@@ -3336,9 +3542,392 @@ def _open_export_list_dialog(
     return saved_holder[0] if saved_holder else None
 
 
+def _get_xray_diff_module() -> Optional[Any]:
+    """선택적 `pyquaddir_xray_diff` 모듈을 안전하게 로드합니다 (미설치 시 None 반환)."""
+    try:
+        import pyquaddir_xray_diff as _xd
+        return _xd
+    except ImportError:
+        return None
+
+
+def resolve_snapshot_storage_dir(owner: Any = None) -> Path:
+    """
+    `get_active_profile_dir()` 계약을 준수하여 기준선 스냅샷 저장소 경로를 계산합니다.
+    - 프로필 격리 활성화 시: `<profile_dir>/snapshots`
+    - 미설정 기본 실행 시: `~/.pyquaddir_snapshots`
+    - 주의: 사용자가 명시적으로 스냅샷 저장을 실행하기 전에는 빈 폴더나 파일을 절대 생성하지 않습니다.
+    """
+    prof_dir: Optional[Path] = None
+    if owner is not None:
+        direct_fn = getattr(owner, "get_active_profile_dir", None)
+        if callable(direct_fn):
+            prof_dir = direct_fn()
+        if prof_dir is None:
+            for attr_name in ("save_config", "_tk_show_hashes"):
+                meth = getattr(owner, attr_name, None)
+                fn_globals = getattr(meth, "__globals__", None)
+                if isinstance(fn_globals, dict):
+                    g_fn = fn_globals.get("get_active_profile_dir")
+                    if callable(g_fn):
+                        prof_dir = g_fn()
+                        break
+                    active_p = fn_globals.get("_ACTIVE_PROFILE_DIR")
+                    if active_p is not None:
+                        prof_dir = Path(safe_norm_path(str(active_p)))
+                        break
+                    active_c = fn_globals.get("_ACTIVE_CONFIG_PATH")
+                    if active_c is not None:
+                        prof_dir = Path(safe_norm_path(str(active_c))).parent
+                        break
+
+    if prof_dir is None:
+        import sys as _sys
+        for mod_key in ("pyquaddir", "q_dir", "pyquaddir_under_test"):
+            mod_obj = _sys.modules.get(mod_key)
+            if mod_obj is not None:
+                g_fn = getattr(mod_obj, "get_active_profile_dir", None)
+                if callable(g_fn):
+                    prof_dir = g_fn()
+                    if prof_dir is not None:
+                        break
+                active_p = getattr(mod_obj, "_ACTIVE_PROFILE_DIR", None)
+                if active_p is not None:
+                    prof_dir = Path(safe_norm_path(str(active_p)))
+                    break
+
+    if prof_dir is None:
+        env_prof = os.environ.get("QDIR_PROFILE_DIR", "").strip()
+        if env_prof:
+            prof_dir = Path(safe_norm_path(env_prof))
+        else:
+            env_cfg = os.environ.get("QDIR_CONFIG_PATH", "").strip()
+            if env_cfg:
+                prof_dir = Path(safe_norm_path(env_cfg)).parent
+
+    if prof_dir is not None:
+        return Path(safe_norm_path(str(prof_dir))) / "snapshots"
+    return Path(safe_norm_path(str(Path.home() / ".pyquaddir_snapshots")))
+
+
+def _lookup_case_aware(mapping: Dict[str, Any], key: str) -> Any:
+    if not mapping or not key:
+        return None
+    if key in mapping:
+        return mapping[key]
+    if os.name == "nt":
+        k_cf = key.casefold()
+        for cand_k, val in mapping.items():
+            if str(cand_k).casefold() == k_cf:
+                return val
+    return None
+
+
+def format_radar_badge_for_entry(
+    radar: Optional[Dict[str, Any]],
+    entry_name: str,
+    is_dir: bool,
+    rel_disp_name: str = "",
+) -> Optional[str]:
+    """
+    `scan_directory_change_radar` 결과로부터 파일명(`name`/`disp_name`)을 오염시키지 않고
+    `유형` 컬럼 등에 안전하게 병기할 상태 배지 문자열(예: `[Git M]`, `[Δ M]`, `[Δ 3건]`)을 생성합니다.
+    """
+    if not radar:
+        return None
+    engine = str(radar.get("engine", "snapshot")).lower()
+    if is_dir:
+        folder_counts = radar.get("direct_folder_counts") or {}
+        cnt = _lookup_case_aware(folder_counts, entry_name)
+        if isinstance(cnt, int) and cnt > 0:
+            return f"[Git Δ {cnt}건]" if engine == "git" else f"[Δ {cnt}건]"
+        folder_badges = radar.get("direct_folder_badges") or {}
+        fb = _lookup_case_aware(folder_badges, entry_name)
+        if fb:
+            return f"[Git {fb}]" if engine == "git" else f"[{fb}]"
+        return None
+
+    file_badges = radar.get("direct_file_badges") or {}
+    code = _lookup_case_aware(file_badges, entry_name)
+    if code:
+        return f"[Git {code}]" if engine == "git" else f"[Δ {code}]"
+
+    if rel_disp_name and ("/" in rel_disp_name or "\\" in rel_disp_name):
+        norm_rel = rel_disp_name.replace("\\", "/")
+        changed_rels = radar.get("changed_rel_paths") or []
+        if isinstance(changed_rels, dict):
+            rel_code = _lookup_case_aware(changed_rels, norm_rel)
+            if rel_code:
+                return f"[Git {rel_code}]" if engine == "git" else f"[Δ {rel_code}]"
+        else:
+            rel_status_map: Dict[str, str] = {}
+            for x in changed_rels:
+                if isinstance(x, dict):
+                    rp = str(x.get("rel_path", "")).replace("\\", "/")
+                    if rp:
+                        key_rp = rp.casefold() if os.name == "nt" else rp
+                        rel_status_map[key_rp] = str(x.get("status") or "M")
+                else:
+                    rp = str(x).replace("\\", "/")
+                    if rp:
+                        key_rp = rp.casefold() if os.name == "nt" else rp
+                        rel_status_map[key_rp] = "M"
+            probe = norm_rel.casefold() if os.name == "nt" else norm_rel
+            rel_code = rel_status_map.get(probe)
+            if rel_code:
+                return f"[Git {rel_code}]" if engine == "git" else f"[Δ {rel_code}]"
+    return None
+
+
+def _extract_unified_diff_text(diff_bundle: Dict[str, Any], fallback_plain: str = "") -> str:
+    """`compute_file_diff_bundle` 결과에서 클립보드 복사용 순수 Unified Diff 텍스트를 추출합니다."""
+    for key in ("unified_diff_text", "unified_diff", "diff_text", "patch", "raw_diff", "diff"):
+        val = diff_bundle.get(key)
+        if isinstance(val, str) and val.strip():
+            return val
+        if isinstance(val, (list, tuple)) and val:
+            return "\n".join(str(line).rstrip("\r\n") for line in val)
+    diff_lines = diff_bundle.get("diff_lines")
+    if isinstance(diff_lines, (list, tuple)) and diff_lines:
+        return "\n".join(str(line).rstrip("\r\n") for line in diff_lines)
+    old_txt = diff_bundle.get("old_text")
+    new_txt = diff_bundle.get("new_text")
+    if isinstance(old_txt, str) and isinstance(new_txt, str):
+        label = str(diff_bundle.get("rel_path") or diff_bundle.get("file_name") or "file")
+        return "".join(
+            difflib.unified_diff(
+                old_txt.splitlines(keepends=True),
+                new_txt.splitlines(keepends=True),
+                fromfile=f"a/{label}",
+                tofile=f"b/{label}",
+            )
+        )
+    return fallback_plain
+
+
+def _open_file_diff_detail_dialog(
+    parent: Any,
+    file_path: str,
+    diff_bundle: Dict[str, Any],
+    diff_html: str,
+    dark_mode: bool,
+    qt_mods: Optional[Dict[str, Any]] = None,
+    modal: bool = False,
+    on_copied_cb: Optional[Callable[[str], None]] = None,
+) -> Any:
+    qt = _load_qt6(qt_mods)
+    QtCore, QtWidgets = qt["QtCore"], qt["QtWidgets"]
+
+    dlg = QtWidgets.QDialog(parent)
+    fname = Path(file_path).name
+    engine_label = str(diff_bundle.get("source") or diff_bundle.get("engine") or "변경점").upper()
+    dlg.setWindowTitle(f"🔀 파일 변경점(Diff) 상세 보기 — {fname} [{engine_label}]")
+    dlg.resize(920, 640)
+    dlg.setStyleSheet(build_addon_dialog_qss(dark_mode))
+    if hasattr(dlg, "setAttribute") and hasattr(QtCore.Qt, "WidgetAttribute"):
+        dlg.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose, True)
+
+    lay = QtWidgets.QVBoxLayout(dlg)
+    hdr_lbl = QtWidgets.QLabel(f"📄 {fname}   —   {file_path}")
+    if hasattr(hdr_lbl, "setWordWrap"):
+        hdr_lbl.setWordWrap(True)
+    lay.addWidget(hdr_lbl)
+
+    browser = QtWidgets.QTextBrowser(dlg)
+    if hasattr(browser, "setOpenExternalLinks"):
+        browser.setOpenExternalLinks(False)
+    if hasattr(browser, "setHtml"):
+        browser.setHtml(diff_html)
+    elif hasattr(browser, "setPlainText"):
+        browser.setPlainText(diff_html)
+    lay.addWidget(browser, stretch=1)
+
+    btn_row = QtWidgets.QHBoxLayout()
+    btn_copy = QtWidgets.QPushButton("📋 Unified Diff 클립보드 복사")
+    if hasattr(btn_copy, "setObjectName"):
+        btn_copy.setObjectName("PrimaryActionBtn")
+    btn_close = QtWidgets.QPushButton("닫기")
+    if hasattr(btn_row, "addStretch"):
+        btn_row.addStretch(1)
+    btn_row.addWidget(btn_copy)
+    btn_row.addWidget(btn_close)
+    lay.addLayout(btn_row)
+
+    def _copy_unified() -> None:
+        plain_fallback = browser.toPlainText() if hasattr(browser, "toPlainText") else ""
+        raw_diff = _extract_unified_diff_text(diff_bundle, fallback_plain=plain_fallback)
+        qapp = getattr(QtWidgets, "QApplication", None)
+        if qapp is not None and hasattr(qapp, "clipboard"):
+            clip = qapp.clipboard()
+            if clip is not None:
+                clip.setText(raw_diff)
+        btn_copy.setText("✅ Unified Diff 복사 완료")
+        if on_copied_cb is not None:
+            on_copied_cb(raw_diff)
+
+    btn_copy.clicked.connect(_copy_unified)
+    btn_close.clicked.connect(dlg.accept if hasattr(dlg, "accept") else dlg.close)
+
+    dlg.diff_browser = browser  # type: ignore[attr-defined]
+    dlg.btn_copy_diff = btn_copy  # type: ignore[attr-defined]
+    dlg.btn_close_diff = btn_close  # type: ignore[attr-defined]
+    dlg.diff_bundle = diff_bundle  # type: ignore[attr-defined]
+
+    if modal and hasattr(dlg, "exec"):
+        dlg.exec()
+    else:
+        dlg.show()
+        if hasattr(dlg, "raise_"):
+            dlg.raise_()
+        if hasattr(dlg, "activateWindow"):
+            dlg.activateWindow()
+    return dlg
+
+
+def save_tk_directory_snapshot(dir_path: str, owner: Any = None) -> str:
+    """Tkinter 폴백 엔진에서 현재 폴더의 기준선 스냅샷을 명시적으로 저장합니다."""
+    xd = _get_xray_diff_module()
+    if xd is None or not hasattr(xd, "SnapshotStore"):
+        raise RuntimeError("변경점 스냅샷 모듈(pyquaddir_xray_diff)을 불러올 수 없습니다.")
+    norm_dir = safe_norm_path(dir_path)
+    storage_dir = resolve_snapshot_storage_dir(owner)
+    store = xd.SnapshotStore(str(storage_dir))
+    meta = store.save_snapshot(norm_dir)
+    file_cnt = meta.get("file_count", meta.get("count", "")) if isinstance(meta, dict) else ""
+    cnt_note = f" (파일 {file_cnt}개)" if file_cnt != "" else ""
+    return f"현재 폴더 기준선(Snapshot)을 저장했습니다{cnt_note}:\n{norm_dir}\n저장소: {storage_dir}"
+
+
+def format_tk_directory_change_summary(dir_path: str, owner: Any = None) -> Tuple[str, str]:
+    """Tkinter 폴백 엔진에서 빈 폴더를 생성하지 않고 현재 폴더의 변경 항목 요약을 생성합니다."""
+    xd = _get_xray_diff_module()
+    if xd is None or not hasattr(xd, "scan_directory_change_radar"):
+        msg = "변경점 분석 모듈(pyquaddir_xray_diff)이 설치되어 있지 않습니다."
+        return (f"ℹ️ {msg}", msg)
+    norm_dir = safe_norm_path(dir_path)
+    storage_dir = resolve_snapshot_storage_dir(owner)
+    store = (
+        xd.SnapshotStore(str(storage_dir))
+        if (hasattr(xd, "SnapshotStore") and storage_dir.exists())
+        else None
+    )
+    radar = xd.scan_directory_change_radar(norm_dir, snapshot_store=store)
+    if not radar or int(radar.get("total_changed", 0)) <= 0:
+        summary = "변경 항목 없음 (Git / Snapshot 기준선 대비 깨끗함)"
+        return (f"✅ {summary}", f"대상 폴더: {norm_dir}\n\n{summary}")
+
+    engine = "Git" if str(radar.get("engine", "")).lower() == "git" else "Snapshot"
+    total_changed = int(radar.get("total_changed", 0))
+    summary = f"📡 [{engine}] 변경 항목 총 {total_changed:,}건"
+    lines = [f"대상 폴더: {norm_dir}", f"감지 엔진: {engine} (총 {total_changed:,}건 변경)", ""]
+
+    for fname, badge in sorted((radar.get("direct_file_badges") or {}).items()):
+        lines.append(f"• [파일 {badge}] {fname}")
+    for dname, cnt in sorted((radar.get("direct_folder_counts") or {}).items()):
+        if int(cnt) > 0:
+            lines.append(f"• [폴더 Δ {cnt}건] {dname}/")
+
+    if len(lines) > 25:
+        extra = len(lines) - 25
+        lines = lines[:25] + [f"... 외 {extra}개 항목"]
+    return (summary, "\n".join(lines))
+
+
+def install_tk_addons(
+    tk_app: Any,
+    tools_menu: Optional[Any] = None,
+    messagebox_mod: Optional[Any] = None,
+) -> Dict[str, Callable[[], None]]:
+    """
+    Tkinter 폴백(`TkQDirApp`) 도구 메뉴에 기준선(Snapshot) 저장 및 변경 항목 요약 보기 명령을
+    비침투적으로 장착하고 `atexit` 정리 루틴을 연결합니다.
+    """
+    existing = getattr(tk_app, "_tk_addons_handlers", None)
+    if isinstance(existing, dict) and getattr(tk_app, "_tk_addons_installed", False):
+        return existing
+
+    coord_holder: List[Any] = []
+    cleaned_up: List[bool] = [False]
+
+    def _get_mbox() -> Any:
+        if messagebox_mod is not None:
+            return messagebox_mod
+        meth = getattr(tk_app, "_tk_show_hashes", None)
+        globs = getattr(meth, "__globals__", None)
+        if isinstance(globs, dict) and "messagebox" in globs:
+            return globs["messagebox"]
+        import tkinter.messagebox as _mb
+        return _mb
+
+    def _save_snapshot() -> None:
+        tab = tk_app._active_tk_tab() if hasattr(tk_app, "_active_tk_tab") else None
+        if tab is None or not getattr(tab, "current_path", ""):
+            return
+        mbox = _get_mbox()
+        try:
+            msg = save_tk_directory_snapshot(tab.current_path, owner=tk_app)
+            if hasattr(tab, "summary_var"):
+                tab.summary_var.set(f"📸 기준선(Snapshot) 저장 완료: {tab.current_path}")
+            if hasattr(mbox, "showinfo"):
+                mbox.showinfo("현재 폴더 기준선(Snapshot) 저장", msg)
+        except Exception as exc:
+            if hasattr(mbox, "showwarning"):
+                mbox.showwarning("기준선 스냅샷 오류", str(exc))
+
+    def _show_change_summary() -> None:
+        tab = tk_app._active_tk_tab() if hasattr(tk_app, "_active_tk_tab") else None
+        if tab is None or not getattr(tab, "current_path", ""):
+            return
+        mbox = _get_mbox()
+        try:
+            summary_line, body = format_tk_directory_change_summary(tab.current_path, owner=tk_app)
+            if hasattr(tab, "summary_var"):
+                tab.summary_var.set(summary_line)
+            if hasattr(mbox, "showinfo"):
+                mbox.showinfo("변경 항목 요약 보기", body)
+        except Exception as exc:
+            if hasattr(mbox, "showwarning"):
+                mbox.showwarning("변경 항목 요약 오류", str(exc))
+
+    def _cleanup_tk_addons() -> None:
+        if cleaned_up[0]:
+            return
+        cleaned_up[0] = True
+        while coord_holder:
+            c = coord_holder.pop()
+            if hasattr(c, "shutdown"):
+                try:
+                    c.shutdown()
+                except Exception:
+                    pass
+        try:
+            atexit.unregister(_cleanup_tk_addons)
+        except Exception:
+            pass
+
+    atexit.register(_cleanup_tk_addons)
+
+    target_menu = tools_menu if tools_menu is not None else getattr(tk_app, "m_tools", None)
+    if target_menu is not None and hasattr(target_menu, "add_command"):
+        if hasattr(target_menu, "add_separator"):
+            target_menu.add_separator()
+        target_menu.add_command(label="📸 현재 폴더 기준선(Snapshot) 저장", command=_save_snapshot)
+        target_menu.add_command(label="Δ 변경 항목 요약 보기", command=_show_change_summary)
+
+    handlers: Dict[str, Callable[[], None]] = {
+        "save_snapshot": _save_snapshot,
+        "show_change_summary": _show_change_summary,
+        "cleanup": _cleanup_tk_addons,
+    }
+    tk_app._tk_addons_installed = True
+    tk_app._tk_addons_handlers = handlers
+    tk_app._tk_addons_cleanup = _cleanup_tk_addons
+    return handlers
+
+
 class PyQuadDirAddonController:
     """
-    PyQuadDir v3.1.1 `QDirMainWindow` 인스턴스에 5대 핵심 부가기능과 단축키·메뉴·플랫뷰·탭 잠금을
+    PyQuadDir v3.2.0 `QDirMainWindow` 인스턴스에 5대 핵심 부가기능 및 Phase 1 변경점 레이더·X-Ray·Diff를
     원본 코드 훼손 없이 비침투적으로 장착하는 어댑터 컨트롤러입니다.
     """
 
@@ -3350,6 +3939,20 @@ class PyQuadDirAddonController:
         self.tab_locks = TabLockManager()
         self._installed_tabs: Set[int] = set()
         self._installed_panes: Set[int] = set()
+        self._radar_cache: Dict[str, Optional[Dict[str, Any]]] = {}
+        self._snapshot_store: Optional[Any] = None
+        self._snapshot_store_dir: str = ""
+        self._custom_snapshot_store: Optional[Any] = None
+        self._scan_coordinator: Optional[Any] = None
+        self._debounce_timers: Dict[int, Any] = {}
+        self._tab_refs: Dict[int, Any] = {}
+        self._completed_radar_queue: "collections.deque[Tuple[str, int, str, Optional[Dict[str, Any]]]]" = collections.deque()
+        self._radar_drain_timer: Optional[Any] = None
+        self._pending_radar_jobs: int = 0
+        self._pending_lock = threading.Lock()
+        self._active_diff_dialogs: List[Any] = []
+        self._cleaned_up: bool = False
+        self.debounce_ms: int = 250
 
     def install(self) -> "PyQuadDirAddonController":
         QtGui, QtWidgets = self.qt["QtGui"], self.qt["QtWidgets"]
@@ -3412,13 +4015,36 @@ class PyQuadDirAddonController:
             ("Ctrl+Shift+K", self.duplicate_active_tab),
             ("Ctrl+Shift+L", self.toggle_active_tab_lock),
             ("Ctrl+P", self.open_quick_palette),
+            ("Ctrl+Shift+S", self.save_current_directory_snapshot),
+            ("Ctrl+Shift+D", self.toggle_active_changes_only_filter),
+            ("Ctrl+D", self.open_selected_file_diff_dialog),
         ]
         self._shortcuts = [QShortcut(QKeySequence(seq), self.win, activated=fn) for seq, fn in shortcuts]
+
+        inspector = getattr(self.win, "inspector_pane", None)
+        if inspector is not None:
+            inspector.xray_provider = self._provide_inspector_directory_xray
+            inspector.diff_provider = self._provide_inspector_file_diff
+
+        if hasattr(self.win, "_set_active_pane"):
+            orig_set_active = self.win._set_active_pane
+
+            def _wrapped_set_active_pane(idx: int) -> None:
+                orig_set_active(idx)
+                act_t = self._active_tab()
+                if act_t is not None and getattr(act_t, "current_path", ""):
+                    self.schedule_tab_radar_scan(act_t)
+
+            self.win._set_active_pane = _wrapped_set_active_pane
 
         for pane in getattr(self.win, "panes", []):
             self._hook_pane(pane)
 
+        atexit.register(self.cleanup)
         self.win._addons_controller = self
+        active_t = self._active_tab()
+        if active_t is not None and getattr(active_t, "current_path", ""):
+            self.schedule_tab_radar_scan(active_t)
         return self
 
     def _active_pane(self) -> Any:
@@ -3439,6 +4065,8 @@ class PyQuadDirAddonController:
         def _wrapped_add_tab(path_str: Optional[str] = None) -> Any:
             tab = orig_add_tab(path_str)
             self._hook_tab(tab)
+            if pane is self._active_pane():
+                self.schedule_tab_radar_scan(tab)
             return tab
 
         pane.add_new_tab = _wrapped_add_tab
@@ -3471,12 +4099,28 @@ class PyQuadDirAddonController:
                         badges += "🔒 "
                     if getattr(w, "_flat_view_enabled", False):
                         badges += "[플랫] "
+                    if getattr(w, "_changes_only_enabled", False):
+                        badges += "[Δ필터] "
                     if badges and not txt.startswith(badges.strip()[:1]):
                         pane.tab_widget.setTabText(i, f"{badges}{txt}")
 
             pane._refresh_all_tab_titles = _wrapped_refresh_titles
 
+        if hasattr(pane.tab_widget, "currentChanged") and hasattr(pane.tab_widget.currentChanged, "connect"):
+            def _on_pane_tab_switched(_idx: int, p: Any = pane) -> None:
+                if p is self._active_pane():
+                    curr_t = p.current_tab()
+                    if curr_t is not None:
+                        self.schedule_tab_radar_scan(curr_t)
+                        inspector = getattr(self.win, "inspector_pane", None)
+                        if inspector is not None and hasattr(inspector, "isVisible") and inspector.isVisible():
+                            sel = curr_t.selected_file_paths() if hasattr(curr_t, "selected_file_paths") else []
+                            inspector.inspect_path(sel[0] if sel else getattr(curr_t, "current_path", ""))
+
+            pane.tab_widget.currentChanged.connect(_on_pane_tab_switched)
+
         tab_bar = pane.tab_widget.tabBar()
+        pane._addons_tab_bar = tab_bar
         if hasattr(tab_bar, "setContextMenuPolicy"):
             tab_bar.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             tab_bar.customContextMenuRequested.connect(
@@ -3508,6 +4152,9 @@ class PyQuadDirAddonController:
         menu.addSeparator()
         act_close_others = menu.addAction("❌ 잠기지 않은 다른 탭 모두 닫기")
 
+        ui = getattr(self.win, "workspace_ui", None)
+        if ui:
+            ui.add_tab_actions(menu, pane, w)
         chosen = menu.exec(tab_bar.mapToGlobal(pos))
         if chosen == act_dup:
             self.duplicate_tab_in_pane(pane, idx)
@@ -3526,11 +4173,34 @@ class PyQuadDirAddonController:
         if id(tab) in self._installed_tabs:
             return
         self._installed_tabs.add(id(tab))
+        self._tab_refs[id(tab)] = tab
         tab._flat_view_enabled = False
+        tab._changes_only_enabled = False
+        tab._suppress_radar_schedule = False
+
+        if hasattr(getattr(tab, "table", None), "setItemDelegateForColumn"):
+            qt = self.qt["QtCore"].Qt
+
+            class ChangeTypeDelegate(self.qt["QtWidgets"].QStyledItemDelegate):
+                def initStyleOption(self, option, index):
+                    super().initStyleOption(option, index)
+                    file_type, _, badge = option.text.rpartition(" [")
+                    if badge.startswith(("Git ", "Δ ")) and badge.endswith("]"):
+                        option.text = f"[{badge}  {file_type}"
+                        option.textElideMode = qt.TextElideMode.ElideRight
+
+            tab.table.setItemDelegateForColumn(2, ChangeTypeDelegate(tab.table))
 
         orig_collect = tab._collect_sorted_entries
 
         def _wrapped_collect(p: Path) -> List[Dict[str, object]]:
+            norm_dir = safe_norm_path(str(p))
+            changes_only = bool(getattr(tab, "_changes_only_enabled", False))
+            radar = self._radar_cache.get(norm_dir)
+            if changes_only and norm_dir not in self._radar_cache:
+                radar = self._scan_radar_sync(norm_dir)
+                self._radar_cache[norm_dir] = radar
+
             if getattr(tab, "_flat_view_enabled", False):
                 recs, truncated = collect_flat_view_records(
                     str(p),
@@ -3540,12 +4210,27 @@ class PyQuadDirAddonController:
                     sort_asc=bool(getattr(tab, "sort_asc", True)),
                 )
                 tab._flat_view_truncated = truncated
-                return recs
+                filtered_flat: List[Dict[str, object]] = []
+                for r in recs:
+                    badge = format_radar_badge_for_entry(
+                        radar,
+                        str(r.get("name", "")),
+                        bool(r.get("is_dir", False)),
+                        rel_disp_name=str(r.get("disp_name", "")),
+                    )
+                    if badge:
+                        r["type_str"] = f"{r.get('type_str', '파일')} {badge}"
+                        r["_radar_badge"] = badge
+                    if not changes_only or badge:
+                        filtered_flat.append(r)
+                return filtered_flat
 
             records = orig_collect(p)
             any_cached_dir = False
+            filtered_records: List[Dict[str, object]] = []
             for r in records:
-                if r.get("is_dir"):
+                is_d = bool(r.get("is_dir"))
+                if is_d:
                     f_path = safe_norm_path(str(r.get("path", "")))
                     cached = self.folder_size_cache.get(f_path)
                     if cached is not None:
@@ -3553,6 +4238,19 @@ class PyQuadDirAddonController:
                         r["size_str"] = f"{cached.formatted_size} ({cached.file_count:,}파일)"
                         any_cached_dir = True
 
+                badge = format_radar_badge_for_entry(
+                    radar,
+                    str(r.get("name", "")),
+                    is_d,
+                )
+                if badge:
+                    r["type_str"] = f"{r.get('type_str', '폴더' if is_d else '파일')} {badge}"
+                    r["_radar_badge"] = badge
+
+                if not changes_only or badge:
+                    filtered_records.append(r)
+
+            records = filtered_records
             if any_cached_dir and getattr(tab, "sort_by", "name") == "size":
                 dirs = [r for r in records if r["is_dir"]]
                 files = [r for r in records if not r["is_dir"]]
@@ -3561,6 +4259,33 @@ class PyQuadDirAddonController:
             return records
 
         tab._collect_sorted_entries = _wrapped_collect
+
+        if hasattr(tab, "refresh"):
+            orig_refresh = tab.refresh
+
+            def _wrapped_refresh() -> None:
+                orig_refresh()
+                self._decorate_tab_radar_items(tab)
+                if not getattr(tab, "_suppress_radar_schedule", False):
+                    if tab is self._active_tab():
+                        self.schedule_tab_radar_scan(tab)
+
+            tab.refresh = _wrapped_refresh
+
+        if hasattr(tab, "pathChanged") and hasattr(tab.pathChanged, "connect"):
+            def _on_tab_path_changed(new_path: str, t: Any = tab) -> None:
+                self.schedule_tab_radar_scan(t)
+                inspector = getattr(self.win, "inspector_pane", None)
+                if (
+                    inspector is not None
+                    and hasattr(inspector, "isVisible")
+                    and inspector.isVisible()
+                    and t is self._active_tab()
+                    and not t.selected_file_paths()
+                ):
+                    inspector.inspect_path(new_path)
+
+            tab.pathChanged.connect(_on_tab_path_changed)
 
         if hasattr(tab, "update_status_summary"):
             orig_summary = tab.update_status_summary
@@ -3571,6 +4296,13 @@ class PyQuadDirAddonController:
                 if getattr(tab, "_flat_view_enabled", False):
                     trunc_note = " · 상한 도달" if getattr(tab, "_flat_view_truncated", False) else ""
                     prefix_tags.append(f"🗂️ 플랫 뷰 ON{trunc_note}")
+                if getattr(tab, "_changes_only_enabled", False):
+                    prefix_tags.append("Δ 변경된 항목만 보기 ON")
+                curr_norm = safe_norm_path(getattr(tab, "current_path", "")) if getattr(tab, "current_path", "") else ""
+                radar = self._radar_cache.get(curr_norm) if curr_norm else None
+                if radar and int(radar.get("total_changed", 0)) > 0:
+                    eng_lbl = "Git" if str(radar.get("engine", "")).lower() == "git" else "Snapshot"
+                    prefix_tags.append(f"📡 {eng_lbl} 변경 {int(radar['total_changed']):,}건")
                 sel = tab.selected_file_paths()
                 sel_dirs_cached = [
                     self.folder_size_cache[safe_norm_path(sp)]
@@ -3587,11 +4319,60 @@ class PyQuadDirAddonController:
 
             tab.update_status_summary = _wrapped_summary
 
+    def _decorate_tab_radar_items(self, tab: Any) -> None:
+        """파일명(`item(row, 0).text()`)과 `UserRole` 경로는 1바이트도 변경하지 않고 유형 셀 색상과 툴팁만 보강합니다."""
+        curr_path = getattr(tab, "current_path", "")
+        if not curr_path:
+            return
+        radar = self._radar_cache.get(safe_norm_path(curr_path))
+        if not radar or int(radar.get("total_changed", 0)) <= 0:
+            return
+
+        Qt = self.qt["QtCore"].Qt
+        QColor = getattr(self.qt["QtGui"], "QColor", None)
+        dark_mode = bool(getattr(self.win, "dark_mode", True))
+        accent_hex = "#FBBF24" if dark_mode else "#B45309"
+        folder_hex = "#C084FC" if dark_mode else "#6D28D9"
+
+        if hasattr(tab, "table") and hasattr(tab.table, "rowCount"):
+            for row in range(tab.table.rowCount()):
+                it0 = tab.table.item(row, 0)
+                it_type = tab.table.item(row, 2)
+                if it0 is None or it_type is None:
+                    continue
+                t_txt = it_type.text() if hasattr(it_type, "text") else ""
+                if "[Git " in t_txt or "[Δ " in t_txt:
+                    is_folder_delta = "건]" in t_txt or t_txt.startswith("폴더")
+                    if QColor is not None and hasattr(it_type, "setForeground"):
+                        it_type.setForeground(QColor(folder_hex if is_folder_delta else accent_hex))
+                    if hasattr(it_type, "setToolTip"):
+                        it_type.setToolTip(t_txt)
+                    if hasattr(it0, "setToolTip"):
+                        p_val = it0.data(Qt.ItemDataRole.UserRole) or ""
+                        it0.setToolTip(f"{p_val}\n변경 상태: {t_txt}")
+
+        if hasattr(tab, "icon_list") and hasattr(tab.icon_list, "count"):
+            for idx in range(tab.icon_list.count()):
+                l_it = tab.icon_list.item(idx)
+                if l_it is None:
+                    continue
+                p_val = l_it.data(Qt.ItemDataRole.UserRole)
+                if not p_val:
+                    continue
+                leaf = Path(str(p_val)).name
+                is_d = os.path.isdir(str(p_val))
+                badge = format_radar_badge_for_entry(radar, leaf, is_d)
+                if badge and hasattr(l_it, "setToolTip"):
+                    l_it.setToolTip(f"{leaf}\n변경 상태: {badge}\n경로: {p_val}")
+
     def populate_tools_menu(self, menu: Any) -> None:
         menu.clear()
         tab = self._active_tab()
         flat_on = bool(tab and getattr(tab, "_flat_view_enabled", False))
+        changes_only_on = bool(tab and getattr(tab, "_changes_only_enabled", False))
         locked_on = bool(tab and self.tab_locks.is_locked(tab))
+        xd_available = _get_xray_diff_module() is not None
+        has_snap = self._has_covering_snapshot(getattr(tab, "current_path", "") if tab else "")
 
         menu.addAction("✏️ 일괄 이름 바꾸기 (Multi-Rename)...\tCtrl+M").triggered.connect(self.open_multi_rename)
         a_undo = menu.addAction(
@@ -3610,6 +4391,25 @@ class PyQuadDirAddonController:
         menu.addAction("🔐 파일 해시(MD5/SHA) 검증 · 중복 파일 찾기...\tCtrl+Shift+H").triggered.connect(
             self.open_checksum_and_duplicates
         )
+
+        menu.addSeparator()
+        a_snap_save = menu.addAction("📸 현재 폴더 기준선(Snapshot) 저장 (Ctrl+Shift+S)")
+        a_snap_save.setEnabled(bool(xd_available and tab is not None))
+        a_snap_save.triggered.connect(self.save_current_directory_snapshot)
+
+        a_snap_del = menu.addAction("🗑️ 현재 폴더 기준선(Snapshot) 해제")
+        a_snap_del.setEnabled(bool(xd_available and has_snap))
+        a_snap_del.triggered.connect(self.delete_current_directory_snapshot)
+
+        a_chg_filter = menu.addAction(
+            f"{'✅ ' if changes_only_on else ''}Δ 변경 항목만 필터링 토글 (Ctrl+Shift+D)"
+        )
+        a_chg_filter.setEnabled(bool(xd_available and tab is not None))
+        a_chg_filter.triggered.connect(self.toggle_active_changes_only_filter)
+
+        a_diff_dlg = menu.addAction("🔀 선택 파일 변경점(Diff) 상세 창 열기 (Ctrl+D)")
+        a_diff_dlg.setEnabled(bool(xd_available and tab is not None))
+        a_diff_dlg.triggered.connect(self.open_selected_file_diff_dialog)
 
         menu.addSeparator()
         menu.addAction("📤 현재 파일 목록 내보내기 (CSV/MD/HTML/TXT)...\tCtrl+Shift+E").triggered.connect(
@@ -3714,8 +4514,13 @@ class PyQuadDirAddonController:
         panes = getattr(self.win, "panes", [])
         if not panes:
             return
-        pane_paths = [(p.pane_title, p.current_path()) for p in panes]
-        active_idx = int(getattr(self.win, "active_pane_index", 0))
+        ui = getattr(self.win, "workspace_ui", None)
+        def current_panes():
+            paths = [((ui.pane_alias(i) if ui else "") or p.pane_title, p.current_path())
+                     for i, p in enumerate(panes)]
+            visible = [i for i, pane in enumerate(panes) if getattr(pane, "isVisible", lambda: True)()]
+            return paths, int(getattr(self.win, "active_pane_index", 0)), visible
+        pane_paths, active_idx, _ = current_panes()
         _open_compare_panes_dialog(
             self.win,
             pane_paths=pane_paths,
@@ -3724,6 +4529,7 @@ class PyQuadDirAddonController:
             include_hidden=bool(getattr(self.win, "show_hidden_files", False)),
             on_synced_callback=self.win.refresh_all_panes,
             qt_mods=self.qt,
+            current_panes=current_panes,
         )
 
     def calculate_active_folder_sizes(self) -> Dict[str, FolderSizeSummary]:
@@ -3857,6 +4663,10 @@ class PyQuadDirAddonController:
         items.append(("명령 · 플랫 뷰 토글 (Ctrl+B)", "command:flat-view", lambda: (self.toggle_active_flat_view(), None)[1]))
         items.append(("명령 · 현재 탭 복제 (Ctrl+Shift+K)", "command:duplicate-tab", lambda: (self.duplicate_active_tab(), None)[1]))
         items.append(("명령 · 현재 탭 잠금 토글 (Ctrl+Shift+L)", "command:lock-tab", lambda: (self.toggle_active_tab_lock(), None)[1]))
+        items.append(("명령 · 현재 폴더 기준선(Snapshot) 저장 (Ctrl+Shift+S)", "command:snapshot-save", lambda: (self.save_current_directory_snapshot(), None)[1]))
+        items.append(("명령 · 현재 폴더 기준선(Snapshot) 해제", "command:snapshot-delete", lambda: (self.delete_current_directory_snapshot(), None)[1]))
+        items.append(("명령 · Δ 변경된 항목만 보기 토글 (Ctrl+Shift+D)", "command:changes-only-filter", lambda: (self.toggle_active_changes_only_filter(), None)[1]))
+        items.append(("명령 · 선택 파일 변경점(Diff) 상세 창 열기 (Ctrl+D)", "command:open-file-diff", lambda: (self.open_selected_file_diff_dialog(), None)[1]))
 
         seen_paths: Set[str] = set()
         for fav in getattr(self.win, "favorites", []):
@@ -3932,6 +4742,548 @@ class PyQuadDirAddonController:
     def toggle_active_tab_lock(self) -> Optional[TabLockState]:
         pane = self._active_pane()
         return self.toggle_tab_lock_in_pane(pane) if pane is not None else None
+
+    # -----------------------------------------------------------------------
+    # Phase 1: 변경점 레이더(Radar) · 기준선(Snapshot) · 인라인/상세 Diff · X-Ray 연동
+    # -----------------------------------------------------------------------
+    def get_snapshot_storage_dir(self) -> Path:
+        return resolve_snapshot_storage_dir(self.win)
+
+    @property
+    def snapshot_store(self) -> Optional[Any]:
+        return self._get_snapshot_store(create=False)
+
+    @snapshot_store.setter
+    def snapshot_store(self, custom_store: Optional[Any]) -> None:
+        self._custom_snapshot_store = custom_store
+
+    def _get_snapshot_store(self, create: bool = False) -> Optional[Any]:
+        if self._custom_snapshot_store is not None:
+            return self._custom_snapshot_store
+        xd = _get_xray_diff_module()
+        if xd is None or not hasattr(xd, "SnapshotStore"):
+            return None
+        storage_dir = self.get_snapshot_storage_dir()
+        norm_storage = safe_norm_path(str(storage_dir))
+        if not create and not storage_dir.exists():
+            return None
+        if self._snapshot_store is None or self._snapshot_store_dir != norm_storage:
+            self._snapshot_store = xd.SnapshotStore(norm_storage)
+            self._snapshot_store_dir = norm_storage
+        return self._snapshot_store
+
+    def _has_covering_snapshot(self, dir_path: str) -> bool:
+        if not dir_path:
+            return False
+        store = self._get_snapshot_store(create=False)
+        if store is None:
+            return False
+        norm_d = safe_norm_path(dir_path)
+        try:
+            if hasattr(store, "has_snapshot") and store.has_snapshot(norm_d):
+                return True
+            if hasattr(store, "find_covering_snapshot_dir"):
+                cov = store.find_covering_snapshot_dir(norm_d)
+                return bool(cov)
+        except Exception:
+            return False
+        return False
+
+    def _get_scan_coordinator(self) -> Optional[Any]:
+        if self._cleaned_up:
+            return None
+        if self._scan_coordinator is not None:
+            return self._scan_coordinator
+        xd = _get_xray_diff_module()
+        if xd is None or not hasattr(xd, "AsyncScanCoordinator"):
+            return None
+        self._scan_coordinator = xd.AsyncScanCoordinator(max_workers=2)
+        return self._scan_coordinator
+
+    def _has_full_qtimer(self) -> bool:
+        qtimer_cls = getattr(self.qt.get("QtCore"), "QTimer", None)
+        return bool(qtimer_cls is not None and hasattr(qtimer_cls, "setSingleShot") and hasattr(qtimer_cls, "start"))
+
+    def _ensure_radar_drain_timer(self) -> None:
+        if self._cleaned_up or not self._has_full_qtimer():
+            return
+        if self._radar_drain_timer is None:
+            QTimer = self.qt["QtCore"].QTimer
+            t = QTimer()
+            t.setInterval(35)
+            t.timeout.connect(self._drain_completed_radar_scans)
+            self._radar_drain_timer = t
+        try:
+            if not self._radar_drain_timer.isActive():
+                self._radar_drain_timer.start()
+        except RuntimeError:
+            self._radar_drain_timer = None
+
+    def _scan_radar_sync(self, norm_dir: str) -> Optional[Dict[str, Any]]:
+        xd = _get_xray_diff_module()
+        if xd is None or not hasattr(xd, "scan_directory_change_radar") or not norm_dir:
+            return None
+        store = self._get_snapshot_store(create=False)
+        try:
+            return xd.scan_directory_change_radar(norm_dir, snapshot_store=store)
+        except Exception:
+            return None
+
+    def schedule_tab_radar_scan(self, tab: Any, immediate: bool = False) -> None:
+        if self._cleaned_up or tab is None:
+            return
+        xd = _get_xray_diff_module()
+        if xd is None or not hasattr(xd, "scan_directory_change_radar"):
+            return
+        curr_path = getattr(tab, "current_path", "")
+        if not curr_path or not os.path.isdir(curr_path):
+            return
+
+        tab_id = id(tab)
+        self._tab_refs[tab_id] = tab
+
+        if not immediate and self._has_full_qtimer() and self.debounce_ms > 0:
+            QTimer = self.qt["QtCore"].QTimer
+            timer = self._debounce_timers.get(tab_id)
+            if timer is None:
+                timer = QTimer()
+                timer.setSingleShot(True)
+                timer.timeout.connect(lambda tid=tab_id: self._launch_radar_scan_for_tab_id(tid))
+                self._debounce_timers[tab_id] = timer
+            try:
+                timer.start(self.debounce_ms)
+                return
+            except RuntimeError:
+                self._debounce_timers.pop(tab_id, None)
+
+        self._launch_radar_scan_for_tab_id(tab_id)
+
+    def _launch_radar_scan_for_tab_id(self, tab_id: int) -> None:
+        if self._cleaned_up:
+            return
+        tab = self._tab_refs.get(tab_id)
+        if tab is None:
+            return
+        curr_path = getattr(tab, "current_path", "")
+        if not curr_path or not os.path.isdir(curr_path):
+            return
+        norm_dir = safe_norm_path(curr_path)
+        slot_key = f"radar:{tab_id}"
+        coord = self._get_scan_coordinator()
+        store = self._get_snapshot_store(create=False)
+        xd = _get_xray_diff_module()
+        if xd is None:
+            return
+
+        if coord is not None and hasattr(coord, "submit_latest"):
+            with self._pending_lock:
+                self._pending_radar_jobs += 1
+            self._ensure_radar_drain_timer()
+            tok_holder: List[int] = [0]
+            tok_ready = threading.Event()
+
+            def _worker() -> None:
+                tok_ready.wait(timeout=1.0)
+                try:
+                    res = xd.scan_directory_change_radar(norm_dir, snapshot_store=store)
+                    self._completed_radar_queue.append((slot_key, tok_holder[0], norm_dir, res))
+                except BaseException:
+                    self._completed_radar_queue.append((slot_key, tok_holder[0], norm_dir, None))
+                finally:
+                    with self._pending_lock:
+                        self._pending_radar_jobs = max(0, self._pending_radar_jobs - 1)
+
+            try:
+                tok, _fut = coord.submit_latest(slot_key, _worker)
+                tok_holder[0] = tok
+            finally:
+                tok_ready.set()
+            if not self._has_full_qtimer():
+                if hasattr(coord, "wait_for_all"):
+                    coord.wait_for_all(timeout=2.0)
+                self._drain_completed_radar_scans()
+        else:
+            res = self._scan_radar_sync(norm_dir)
+            self._apply_radar_result(slot_key, norm_dir, res)
+
+    def _drain_completed_radar_scans(self) -> None:
+        if self._cleaned_up:
+            return
+        coord = self._scan_coordinator
+        while self._completed_radar_queue:
+            slot_key, tok, norm_dir, radar_res = self._completed_radar_queue.popleft()
+            if tok > 0 and coord is not None and hasattr(coord, "is_current"):
+                if not coord.is_current(slot_key, tok):
+                    continue
+            self._apply_radar_result(slot_key, norm_dir, radar_res)
+
+        with self._pending_lock:
+            still_pending = self._pending_radar_jobs > 0
+        if not still_pending and not self._completed_radar_queue and self._radar_drain_timer is not None:
+            try:
+                self._radar_drain_timer.stop()
+            except RuntimeError:
+                self._radar_drain_timer = None
+
+    def _apply_radar_result(self, slot_key: str, norm_dir: str, radar_res: Optional[Dict[str, Any]]) -> None:
+        prev = self._radar_cache.get(norm_dir)
+        self._radar_cache[norm_dir] = radar_res
+
+        prev_changed = int(prev.get("total_changed", 0)) if isinstance(prev, dict) else 0
+        new_changed = int(radar_res.get("total_changed", 0)) if isinstance(radar_res, dict) else 0
+
+        target_tabs: List[Any] = []
+        if slot_key.startswith("radar:"):
+            try:
+                tid = int(slot_key.split(":", 1)[1])
+                t_cand = self._tab_refs.get(tid)
+                if t_cand is not None:
+                    target_tabs.append(t_cand)
+            except ValueError:
+                pass
+
+        for pane in getattr(self.win, "panes", []):
+            for i in range(pane.tab_widget.count()):
+                w = pane.tab_widget.widget(i)
+                if w is not None and w not in target_tabs:
+                    if safe_norm_path(getattr(w, "current_path", "")).casefold() == norm_dir.casefold():
+                        target_tabs.append(w)
+
+        for tab in target_tabs:
+            if safe_norm_path(getattr(tab, "current_path", "")).casefold() != norm_dir.casefold():
+                continue
+            if prev_changed == 0 and new_changed == 0 and not getattr(tab, "_changes_only_enabled", False):
+                continue
+            self._refresh_tab_preserving_view_state(tab)
+
+    def _refresh_tab_preserving_view_state(self, tab: Any) -> None:
+        """선택 항목, 현재 포커스 인덱스, 가로/세로 스크롤바 위치를 100% 보존하면서 탭 목록 배지만 갱신합니다."""
+        try:
+            prev_selected = tab.selected_file_paths() if hasattr(tab, "selected_file_paths") else []
+            Qt = self.qt["QtCore"].Qt
+
+            curr_tbl_path = ""
+            tbl_v_val, tbl_h_val = 0, 0
+            if hasattr(tab, "table"):
+                if hasattr(tab.table, "currentRow") and hasattr(tab.table, "item"):
+                    c_row = tab.table.currentRow()
+                    c_it = tab.table.item(c_row, 0) if c_row >= 0 else None
+                    if c_it is not None:
+                        curr_tbl_path = str(c_it.data(Qt.ItemDataRole.UserRole) or "")
+                if hasattr(tab.table, "verticalScrollBar") and tab.table.verticalScrollBar() is not None:
+                    tbl_v_val = tab.table.verticalScrollBar().value()
+                if hasattr(tab.table, "horizontalScrollBar") and tab.table.horizontalScrollBar() is not None:
+                    tbl_h_val = tab.table.horizontalScrollBar().value()
+
+            curr_lst_path = ""
+            lst_v_val, lst_h_val = 0, 0
+            if hasattr(tab, "icon_list"):
+                if hasattr(tab.icon_list, "currentItem"):
+                    c_lit = tab.icon_list.currentItem()
+                    if c_lit is not None:
+                        curr_lst_path = str(c_lit.data(Qt.ItemDataRole.UserRole) or "")
+                if hasattr(tab.icon_list, "verticalScrollBar") and tab.icon_list.verticalScrollBar() is not None:
+                    lst_v_val = tab.icon_list.verticalScrollBar().value()
+                if hasattr(tab.icon_list, "horizontalScrollBar") and tab.icon_list.horizontalScrollBar() is not None:
+                    lst_h_val = tab.icon_list.horizontalScrollBar().value()
+
+            prev_suppress = getattr(tab, "_suppress_radar_schedule", False)
+            tab._suppress_radar_schedule = True
+            blocked = False
+            if hasattr(tab, "blockSignals"):
+                blocked = tab.blockSignals(True)
+            try:
+                tab.refresh()
+                if prev_selected:
+                    self._reselect_paths_in_tab(tab, prev_selected)
+                if curr_tbl_path and hasattr(tab, "table") and hasattr(tab.table, "rowCount"):
+                    target_cf = safe_norm_path(curr_tbl_path).casefold()
+                    for r_i in range(tab.table.rowCount()):
+                        it0 = tab.table.item(r_i, 0)
+                        if it0 is not None:
+                            pv = it0.data(Qt.ItemDataRole.UserRole)
+                            if pv and safe_norm_path(str(pv)).casefold() == target_cf:
+                                if hasattr(tab.table, "_set_current_index_no_update") and hasattr(tab.table, "model"):
+                                    tab.table._set_current_index_no_update(tab.table.model().index(r_i, 0))
+                                break
+                if curr_lst_path and hasattr(tab, "icon_list") and hasattr(tab.icon_list, "count"):
+                    target_l_cf = safe_norm_path(curr_lst_path).casefold()
+                    for i_idx in range(tab.icon_list.count()):
+                        lit = tab.icon_list.item(i_idx)
+                        if lit is not None:
+                            pv = lit.data(Qt.ItemDataRole.UserRole)
+                            if pv and safe_norm_path(str(pv)).casefold() == target_l_cf:
+                                if hasattr(tab.icon_list, "_set_current_item_no_update"):
+                                    tab.icon_list._set_current_item_no_update(lit)
+                                break
+
+                if hasattr(tab, "table"):
+                    if hasattr(tab.table, "verticalScrollBar") and tab.table.verticalScrollBar() is not None:
+                        tab.table.verticalScrollBar().setValue(tbl_v_val)
+                    if hasattr(tab.table, "horizontalScrollBar") and tab.table.horizontalScrollBar() is not None:
+                        tab.table.horizontalScrollBar().setValue(tbl_h_val)
+                if hasattr(tab, "icon_list"):
+                    if hasattr(tab.icon_list, "verticalScrollBar") and tab.icon_list.verticalScrollBar() is not None:
+                        tab.icon_list.verticalScrollBar().setValue(lst_v_val)
+                    if hasattr(tab.icon_list, "horizontalScrollBar") and tab.icon_list.horizontalScrollBar() is not None:
+                        tab.icon_list.horizontalScrollBar().setValue(lst_h_val)
+            finally:
+                if hasattr(tab, "blockSignals"):
+                    tab.blockSignals(blocked)
+                tab._suppress_radar_schedule = prev_suppress
+
+            if hasattr(tab, "update_status_summary"):
+                tab.update_status_summary()
+        except RuntimeError:
+            return
+
+    def wait_for_radar_scans(self, timeout: float = 5.0) -> bool:
+        """디바운스 대기 중인 타이머를 즉시 발사하고 백그라운드 스캔 완료 후 UI 반영까지 동기화합니다."""
+        for tid, timer in list(self._debounce_timers.items()):
+            try:
+                if hasattr(timer, "isActive") and timer.isActive():
+                    timer.stop()
+                    self._launch_radar_scan_for_tab_id(tid)
+            except RuntimeError:
+                self._debounce_timers.pop(tid, None)
+        ok = True
+        if self._scan_coordinator is not None and hasattr(self._scan_coordinator, "wait_for_all"):
+            ok = bool(self._scan_coordinator.wait_for_all(timeout=timeout))
+        self._drain_completed_radar_scans()
+        return ok
+
+    def _provide_inspector_directory_xray(
+        self,
+        norm_dir: str,
+        req_seq: int,
+        dark_mode: bool,
+        emit_html_cb: Callable[[int, str, str], None],
+    ) -> bool:
+        xd = _get_xray_diff_module()
+        if xd is None or not hasattr(xd, "build_directory_xray") or not hasattr(xd, "render_directory_xray_html"):
+            return False
+        coord = self._get_scan_coordinator()
+        store = self._get_snapshot_store(create=False)
+
+        if coord is not None and hasattr(coord, "submit_latest"):
+            tok_holder: List[int] = [0]
+            xray_tok_ready = threading.Event()
+
+            def _xray_worker() -> None:
+                xray_tok_ready.wait(timeout=1.0)
+                try:
+                    radar = self._radar_cache.get(norm_dir)
+                    if radar is None and hasattr(xd, "scan_directory_change_radar"):
+                        radar = xd.scan_directory_change_radar(norm_dir, snapshot_store=store)
+                        self._radar_cache[norm_dir] = radar
+                    xray = xd.build_directory_xray(norm_dir, radar=radar)
+                    html_out = xd.render_directory_xray_html(xray, dark_mode=dark_mode)
+                    if not hasattr(coord, "is_current") or coord.is_current("inspector_xray", tok_holder[0]):
+                        emit_html_cb(req_seq, norm_dir, html_out)
+                except BaseException:
+                    pass
+
+            try:
+                tok, _fut = coord.submit_latest("inspector_xray", _xray_worker)
+                tok_holder[0] = tok
+            finally:
+                xray_tok_ready.set()
+            return True
+
+        try:
+            radar = self._radar_cache.get(norm_dir)
+            if radar is None and hasattr(xd, "scan_directory_change_radar"):
+                radar = xd.scan_directory_change_radar(norm_dir, snapshot_store=store)
+                self._radar_cache[norm_dir] = radar
+            xray = xd.build_directory_xray(norm_dir, radar=radar)
+            html_out = xd.render_directory_xray_html(xray, dark_mode=dark_mode)
+            emit_html_cb(req_seq, norm_dir, html_out)
+            return True
+        except Exception:
+            return False
+
+    def _provide_inspector_file_diff(self, norm_file: str, dark_mode: bool) -> Optional[str]:
+        xd = _get_xray_diff_module()
+        if xd is None or not hasattr(xd, "compute_file_diff_bundle") or not hasattr(xd, "render_unified_diff_html"):
+            return None
+        store = self._get_snapshot_store(create=False)
+        try:
+            bundle = xd.compute_file_diff_bundle(norm_file, snapshot_store=store)
+            if not bundle or not bundle.get("has_changes", True):
+                return None
+            rendered = xd.render_unified_diff_html(bundle, dark_mode=dark_mode, max_lines=600)
+            return str(rendered) if rendered else None
+        except Exception:
+            return None
+
+    def _invalidate_radar_cache_for_tree(self, base_dir: str) -> None:
+        norm_base = safe_norm_path(base_dir).casefold()
+        sep_prefix = norm_base.rstrip("/\\") + os.sep
+        for k in list(self._radar_cache.keys()):
+            k_cf = k.casefold()
+            if k_cf == norm_base or k_cf.startswith(sep_prefix) or norm_base.startswith(k_cf.rstrip("/\\") + os.sep):
+                self._radar_cache.pop(k, None)
+
+    def save_current_directory_snapshot(self) -> Optional[Any]:
+        if hasattr(self.win, "_is_text_input_focused") and self.win._is_text_input_focused():
+            return None
+        tab = self._active_tab()
+        if tab is None or not getattr(tab, "current_path", ""):
+            return None
+        store = self._get_snapshot_store(create=True)
+        if store is None:
+            self._notify("ℹ️ 변경점 스냅샷 모듈(pyquaddir_xray_diff)을 사용할 수 없습니다.")
+            return None
+        norm_dir = safe_norm_path(tab.current_path)
+        try:
+            meta = store.save_snapshot(norm_dir)
+        except Exception as exc:
+            self.qt["QtWidgets"].QMessageBox.warning(self.win, "스냅샷 저장 오류", str(exc))
+            return None
+        self._invalidate_radar_cache_for_tree(norm_dir)
+        self._radar_cache[norm_dir] = self._scan_radar_sync(norm_dir)
+        self._refresh_tab_preserving_view_state(tab)
+        inspector = getattr(self.win, "inspector_pane", None)
+        if inspector is not None and hasattr(inspector, "isVisible") and inspector.isVisible():
+            inspector.inspect_path(inspector.current_target_path or norm_dir)
+        self._notify(f"📸 현재 폴더 기준선(Snapshot)을 저장했습니다: {norm_dir}")
+        return meta
+
+    def delete_current_directory_snapshot(self) -> bool:
+        tab = self._active_tab()
+        if tab is None or not getattr(tab, "current_path", ""):
+            return False
+        store = self._get_snapshot_store(create=False)
+        norm_dir = safe_norm_path(tab.current_path)
+        if store is None:
+            self._notify("ℹ️ 현재 폴더에 저장된 기준선(Snapshot)이 없습니다.")
+            return False
+        target_snap = norm_dir
+        try:
+            has_direct = bool(hasattr(store, "has_snapshot") and store.has_snapshot(norm_dir))
+            if not has_direct and hasattr(store, "find_covering_snapshot_dir"):
+                cov = store.find_covering_snapshot_dir(norm_dir)
+                if cov:
+                    target_snap = safe_norm_path(str(cov))
+                    has_direct = True
+            if not has_direct:
+                self._notify("ℹ️ 현재 폴더에 저장된 기준선(Snapshot)이 없습니다.")
+                return False
+            store.delete_snapshot(target_snap)
+        except Exception as exc:
+            self.qt["QtWidgets"].QMessageBox.warning(self.win, "스냅샷 해제 오류", str(exc))
+            return False
+
+        self._invalidate_radar_cache_for_tree(target_snap)
+        self._radar_cache[norm_dir] = self._scan_radar_sync(norm_dir)
+        self._refresh_tab_preserving_view_state(tab)
+        inspector = getattr(self.win, "inspector_pane", None)
+        if inspector is not None and hasattr(inspector, "isVisible") and inspector.isVisible():
+            inspector.inspect_path(inspector.current_target_path or norm_dir)
+        self._notify(f"🗑️ 기준선(Snapshot)을 해제했습니다: {target_snap}")
+        return True
+
+    def toggle_active_changes_only_filter(self) -> bool:
+        if hasattr(self.win, "_is_text_input_focused") and self.win._is_text_input_focused():
+            return False
+        pane = self._active_pane()
+        tab = self._active_tab()
+        if tab is None or pane is None:
+            return False
+        new_state = not bool(getattr(tab, "_changes_only_enabled", False))
+        tab._changes_only_enabled = new_state
+        norm_dir = safe_norm_path(getattr(tab, "current_path", ""))
+        if new_state and norm_dir and norm_dir not in self._radar_cache:
+            self._radar_cache[norm_dir] = self._scan_radar_sync(norm_dir)
+        self._refresh_tab_preserving_view_state(tab)
+        if hasattr(pane, "_refresh_all_tab_titles"):
+            pane._refresh_all_tab_titles()
+        self._notify(
+            "Δ 변경된 항목만 보기 활성화: 변경된 파일 및 하위 변경이 있는 폴더만 표시합니다. (Ctrl+Shift+D로 해제)"
+            if new_state
+            else "📁 전체 항목 보기로 복원했습니다."
+        )
+        return new_state
+
+    def open_selected_file_diff_dialog(self, modal: bool = False) -> Optional[Any]:
+        if hasattr(self.win, "_is_text_input_focused") and self.win._is_text_input_focused():
+            return None
+        tab = self._active_tab()
+        if tab is None:
+            return None
+        xd = _get_xray_diff_module()
+        if xd is None or not hasattr(xd, "compute_file_diff_bundle") or not hasattr(xd, "render_unified_diff_html"):
+            self._notify("ℹ️ 변경점 분석 모듈(pyquaddir_xray_diff)을 사용할 수 없습니다.")
+            return None
+        sel_files = [p for p in tab.selected_file_paths() if os.path.isfile(p)]
+        if not sel_files:
+            self._notify("ℹ️ 변경점(Diff)을 확인할 파일을 먼저 선택해 주세요.")
+            return None
+        target_file = safe_norm_path(sel_files[0])
+        store = self._get_snapshot_store(create=False)
+        try:
+            bundle = xd.compute_file_diff_bundle(target_file, snapshot_store=store)
+        except Exception as exc:
+            self.qt["QtWidgets"].QMessageBox.warning(self.win, "Diff 계산 오류", str(exc))
+            return None
+        if not bundle or not bundle.get("has_changes", True):
+            self._notify(f"ℹ️ '{Path(target_file).name}' 파일에서 감지된 변경점이 없습니다.")
+            return None
+        dark_mode = bool(getattr(self.win, "dark_mode", True))
+        diff_html = xd.render_unified_diff_html(bundle, dark_mode=dark_mode, max_lines=2000)
+        dlg = _open_file_diff_detail_dialog(
+            self.win,
+            target_file,
+            bundle,
+            diff_html,
+            dark_mode=dark_mode,
+            qt_mods=self.qt,
+            modal=modal,
+            on_copied_cb=lambda _raw: self._notify(f"📋 '{Path(target_file).name}' Unified Diff를 클립보드에 복사했습니다."),
+        )
+        self._active_diff_dialogs.append(dlg)
+        return dlg
+
+    def cleanup(self) -> None:
+        if self._cleaned_up:
+            return
+        self._cleaned_up = True
+
+        for timer in list(self._debounce_timers.values()):
+            try:
+                if hasattr(timer, "stop"):
+                    timer.stop()
+            except Exception:
+                pass
+        self._debounce_timers.clear()
+
+        if self._radar_drain_timer is not None:
+            try:
+                self._radar_drain_timer.stop()
+            except Exception:
+                pass
+            self._radar_drain_timer = None
+
+        while self._active_diff_dialogs:
+            dlg = self._active_diff_dialogs.pop()
+            try:
+                if hasattr(dlg, "close"):
+                    dlg.close()
+            except Exception:
+                pass
+
+        coord = self._scan_coordinator
+        self._scan_coordinator = None
+        if coord is not None and hasattr(coord, "shutdown"):
+            try:
+                coord.shutdown()
+            except Exception:
+                pass
+
+        try:
+            atexit.unregister(self.cleanup)
+        except Exception:
+            pass
 
 
 def install_pyquaddir_addons(

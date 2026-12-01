@@ -32,8 +32,17 @@ from typing import List
 
 
 APP_NAME = "PyQuadDir"
-APP_VERSION = (3, 2, 0, 0)  # README/CHANGELOG release contract: v3.2.0
+APP_VERSION = (3, 3, 0, 0)
 SOURCE_SCRIPT = "pyquaddir.py"
+BUNDLED_LOCAL_MODULES = (
+    "archive_safe_core",
+    "pyquaddir_addons",
+    "pyquaddir_xray_diff",
+    "pyquaddir_workspace_ui",
+    "pyquaddir_document_edit",
+    "pyquaddir_hwp_preview",
+    "pyquaddir_folder_compare",
+)
 ICON_FILE = "pyquaddir.ico"
 VERSION_FILE = "version_info.txt"
 
@@ -274,8 +283,11 @@ def build_pyinstaller_command(
         f"--hidden-import={qt_pkg}.QtCore",
         f"--hidden-import={qt_pkg}.QtGui",
         f"--hidden-import={qt_pkg}.QtWidgets",
-        "--hidden-import=archive_safe_core",
-        "--hidden-import=pyquaddir_addons",
+        *(f"--hidden-import={mod_name}" for mod_name in BUNDLED_LOCAL_MODULES),
+        *(["--hidden-import=pythoncom", "--hidden-import=win32com.storagecon", "--hidden-import=win32file"] if sys.platform == "win32" else []),
+        # The HWP editor uses COM structured storage, not Pythonwin's MFC GUI.
+        "--exclude-module=pywin",
+        "--exclude-module=win32ui",
         "--hidden-import=tkinter",
         "--hidden-import=tkinter.ttk",
         "--hidden-import=tkinter.messagebox",

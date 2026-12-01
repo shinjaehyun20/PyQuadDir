@@ -4,8 +4,13 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.2.0` (`2026-11-17`)
+- **Source Version**: `v3.3.0` (`2026-12-01`)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
+
+## v3.3.0 changes
+
+- Use the same six New commands from the Qt toolbar and the clicked pane. File, folder, archive and multi-selection menus offer actions for the current selection.
+- [Release notes and downloads](docs/releases/v3.3.0.md)
 
 ## v3.2.0 changes
 

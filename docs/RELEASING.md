@@ -23,21 +23,22 @@
 6. 태그와 릴리스 노트를 사용해 GitHub 릴리스를 만들고 배포 파일을 첨부한다. `latest` 지정은 실제 최신 정식 버전에만 적용한다.
 7. 공개 릴리스 페이지에서 태그가 가리키는 커밋, 릴리스 노트, 자산 이름·크기·해시와 README 다운로드 링크를 확인한다. 원격 파일을 확인한 뒤에 발행 완료로 보고한다.
 
-## Windows v3.2.0 빌드 기준
+## Windows v3.3.0 빌드 기준
 
 - CPython 3.11.9, Windows x64
 - PyQt6 6.11.0, PyQt6-Qt6 6.11.2, PyQt6-sip 13.13.0
-- PyInstaller 6.16.0
+- PyInstaller 6.16.0, pyinstaller-hooks-contrib 2025.9
+- olefile 0.47, pywin32 311
 - Microsoft Visual C++ v14 x64 Runtime 14.44.35211.0 이상은 사용자 시스템에서 제공한다. 배포 파일은 Microsoft 런타임 DLL과 설치 프로그램을 포함하거나 자동 설치하지 않는다.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install PyQt6==6.11.0 PyQt6-Qt6==6.11.2 PyQt6-sip==13.13.0 PyInstaller==6.16.0
+.\.venv\Scripts\python.exe -m pip install PyQt6==6.11.0 PyQt6-Qt6==6.11.2 PyQt6-sip==13.13.0 PyInstaller==6.16.0 pyinstaller-hooks-contrib==2025.9 olefile==0.47 pywin32==311
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe build_exe.py --system-msvc-runtime --no-open
 $env:QT_QPA_PLATFORM = 'offscreen'
-.\dist\PyQuadDir.exe --engine qt --self-test-gui --profile-dir .\test-profile
+.\dist\PyQuadDir.exe --engine qt --self-test-gui --self-test-menu --profile-dir .\test-profile
 Get-FileHash .\dist\PyQuadDir.exe -Algorithm SHA256
 ```
 
-이는 소스를 수정하고 다시 빌드하기 위한 기준이다. 빌드 시각·도구·운영체제 차이까지 고정한 비트 단위 동일 빌드는 검증하지 않았다. 제3자 라이브러리를 수정한 경우 해당 프로젝트 소스의 빌드 안내에 따라 라이브러리를 먼저 빌드·설치하고, 앱을 다시 패키징한다. 배포 ZIP의 라이선스와 소스 아카이브를 함께 유지한다.
+메뉴 자체검사 결과는 지정한 프로필의 `menu-selftest.json`에서 확인한다. 테스트용 폴더 안에서 두 진입점의 생성 명령을 실제로 실행하며, 배포 ZIP에서 꺼낸 EXE에도 같은 검사를 적용한다. 제3자 라이브러리를 수정한 경우 해당 프로젝트 소스의 빌드 안내에 따라 라이브러리를 먼저 빌드·설치하고, 앱을 다시 패키징한다. 배포 ZIP의 라이선스와 소스 아카이브를 함께 유지한다.

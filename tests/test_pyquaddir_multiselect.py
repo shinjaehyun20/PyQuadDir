@@ -147,6 +147,8 @@ class _QtNamespace:
         StrongFocus = 11
 
     class Key:
+        Key_Menu = 0x01000055
+        Key_F10 = 0x01000039
         Key_Return = 0x01000004
         Key_Enter = 0x01000005
         Key_Backspace = 0x01000003
@@ -1159,6 +1161,9 @@ class _QListWidget(_QListView):
 
 
 class _QAction:
+    def setToolTip(self, text: str) -> None:
+        self._tooltip = text
+
     def __init__(self, text: str) -> None:
         self._text = str(text)
         self._enabled = True
@@ -1176,6 +1181,9 @@ class _QAction:
 
 
 class _QMenu(_QWidget):
+    def setToolTipsVisible(self, visible: bool) -> None:
+        self._tooltips_visible = visible
+
     next_exec_selector: Optional[Callable[["_QMenu"], Optional[_QAction]]] = None
     last_created_menu: Optional["_QMenu"] = None
 
@@ -2466,8 +2474,8 @@ class TestPyQuadDirMultiSelectTransfer(unittest.TestCase):
 
         # 1) 줄바꿈 전체 경로 복사 검증
         def _trigger_copy_path(menu: _QMenu) -> Optional[_QAction]:
-            for act in menu.actions_list:
-                if "클립보드 복사" in act.text():
+            for act in menu.actions_list + menu.submenus["더 보기"].actions_list:
+                if "경로 복사" in act.text():
                     act.trigger()
                     return act
             return None
@@ -2486,10 +2494,10 @@ class TestPyQuadDirMultiSelectTransfer(unittest.TestCase):
         tab.icon_list.selectAll()
 
         def _trigger_move_to_pane3(menu: _QMenu) -> Optional[_QAction]:
-            move_sub = menu.submenus.get("📦 다른 패널로 즉시 이동")
+            move_sub = menu.submenus.get("다른 패널로 이동")
             self.assertIsNotNone(move_sub)
             for act in move_sub.actions_list:
-                if "[3번 창]" in act.text():
+                if self.pane_dirs[2].name in act.text():
                     act.trigger()
                     return act
             return None
@@ -2517,8 +2525,8 @@ class TestPyQuadDirMultiSelectTransfer(unittest.TestCase):
         src_tab.icon_list.clearSelection()
 
         move_pane4_act = None
-        for act in win.send_menu.actions_list:
-            if "✂️ [4번 창]으로 이동" in act.text():
+        for act in win.send_menu.submenus["다른 패널로 이동"].actions_list:
+            if self.pane_dirs[3].name in act.text():
                 move_pane4_act = act
                 break
         self.assertIsNotNone(move_pane4_act)

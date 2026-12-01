@@ -4,6 +4,13 @@ All notable changes to the PyQuadDir project are documented in this file.
 
 ---
 
+## [v3.3.0] - 2026-12-01
+
+- Unified the Qt toolbar and context menu for creating folders, TXT, Markdown, HTML, Python and batch files. Fixed the right-click text action passing a Boolean as the proposed name.
+- Grouped file actions by selection and clarified the destination of panel transfers and the effect of permanent deletion.
+- Included panel and tab naming, folder comparison, change previews and document editing from the Windows desktop build. The Windows launcher forwards its arguments and returns the application's exit code.
+- [Windows downloads and usage](docs/releases/v3.3.0.md)
+
 ## [v3.2.0] - 2026-11-17
 
 ### Fixed
