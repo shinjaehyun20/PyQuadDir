@@ -19,7 +19,7 @@ def run_qt_check(directory):
     from PyQt6.QtCore import QPoint, QTimer, Qt
     from PyQt6.QtGui import QContextMenuEvent
     from PyQt6.QtTest import QTest
-    from PyQt6.QtWidgets import QApplication, QMainWindow, QMenu
+    from PyQt6.QtWidgets import QApplication, QMainWindow, QMenu, QMessageBox
 
     paths = [directory / group / "documents" for group in ("current", "second", "third", "fourth")]
     for path in paths:
@@ -69,6 +69,45 @@ def run_qt_check(directory):
                     sub.actions()[0].trigger()
                     assert (paths[1] / item.name).is_file()
                 menu.deleteLater()
+
+            # A second spelling of the current folder must not appear as a destination.
+            identity = pyquaddir._transfer_identity
+            def alternate_name(path):
+                if path == paths[1]:
+                    return identity(paths[0])
+                if path == paths[3]:
+                    raise PermissionError("Unavailable test folder")
+                return identity(path)
+            with patch.object(pyquaddir, "_transfer_identity", side_effect=alternate_name):
+                assert [Path(p) for _, p in tab._panel_destinations()] == [paths[2]]
+
+            # Equal file IDs also protect an existing destination reached from a different folder.
+            # Model a filesystem alias without changing links or volume mappings on the host.
+            other_name = paths[1] / item.name
+            def equivalent_file(path):
+                return identity(item) if path == other_name else identity(path)
+            with patch.object(pyquaddir, "_transfer_identity", side_effect=equivalent_file):
+                tab._transfer_to_pane([str(item)], str(paths[1]), "move")
+                assert item.exists() and other_name.exists()
+                tab._transfer_to_pane([str(item)], str(paths[1]), "copy")
+                assert (paths[1] / "sample - 복사본.txt").is_file()
+
+            waiting = []
+            def changed_destination(path):
+                if waiting and path == other_name:
+                    raise PermissionError("Destination became unavailable")
+                return identity(path)
+            with (patch.object(pyquaddir, "_transfer_identity", side_effect=changed_destination),
+                  patch.object(QMessageBox, "exec", lambda box: waiting.append(box)),
+                  patch.object(QMessageBox, "clickedButton", lambda box: next(
+                      b for b in box.buttons() if box.buttonRole(b) == QMessageBox.ButtonRole.DestructiveRole)),
+                  patch.object(QMessageBox, "warning") as warning,
+                  patch.object(pyquaddir, "safe_delete_path") as remove):
+                tab._transfer_to_pane([str(item)], str(paths[1]), "copy")
+                assert waiting
+                warning.assert_called_once()
+                remove.assert_not_called()
+
             win.panes[1].current_tab().navigate_to(str(paths[0]))
             assert len(tab._panel_destinations()) == 2
             win.set_layout_mode("2h")

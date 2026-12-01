@@ -2434,6 +2434,30 @@ def show_keyboard_context_menu(view):
     view.dir_tab._show_context_menu(pos)
 
 
+def _transfer_identity(path: Path):
+    """Identify the object reached through an existing path, including directory aliases."""
+    info = path.stat()
+    if not info.st_ino:
+        raise OSError(f"파일 시스템에서 항목을 식별할 수 없습니다: {path}")
+    return info.st_dev, info.st_ino
+
+
+def _transfer_target_identity(target: Path):
+    try:
+        return _transfer_identity(target)
+    except FileNotFoundError:
+        if os.path.lexists(target):
+            raise OSError(f"대상 항목을 열 수 없습니다: {target}")
+        return None
+
+
+def _contains_transfer_path(folder_identity, path: Path) -> bool:
+    # Only use the canonical path for comparison; transfer with the user's original path.
+    physical_path = path.resolve(strict=True)
+    return any(_transfer_identity(parent) == folder_identity
+               for parent in (physical_path, *physical_path.parents))
+
+
 def get_unique_target_path(dest_dir: Path, name: str) -> Path:
     candidate = dest_dir / name
     if not candidate.exists():
@@ -3022,27 +3046,25 @@ def run_pyqt6_app() -> None:
 
         for src_norm in ordered_sources:
             src = Path(src_norm)
-            if not src.exists():
-                continue
-
+            target = dest_dir / src.name
             try:
-                if src.is_dir() and os.path.commonpath([src_norm, dest_norm]).lower() == src_norm.lower():
+                source_identity = _transfer_identity(src)
+                if src.is_dir() and _contains_transfer_path(source_identity, dest_dir):
                     errors.append(
                         f"폴더를 자기 자신의 하위 폴더로 {('이동' if mode == 'move' else '복사')}할 수 없습니다: {src.name}"
                     )
                     continue
-            except Exception:
-                pass
+                target_identity = _transfer_target_identity(target)
+            except (OSError, RuntimeError) as error:
+                errors.append(f"'{src.name}' 전송 위치 확인 실패: {error}")
+                continue
 
-            target = dest_dir / src.name
-            target_norm = safe_norm_path(str(target))
-
-            if src_norm.lower() == target_norm.lower():
+            if source_identity == target_identity:
                 if mode == "move":
                     continue
                 target = get_unique_target_path(dest_dir, f"{src.stem} - 복사본{src.suffix}")
 
-            elif target.exists():
+            elif target_identity is not None:
                 choice = apply_all_choice
                 if choice is None:
                     msg_box = QMessageBox(parent_widget)
@@ -3073,12 +3095,25 @@ def run_pyqt6_app() -> None:
                 elif choice == "rename":
                     target = get_unique_target_path(dest_dir, src.name)
                 elif choice == "overwrite":
+                    # The conflict dialog may have been open while either path changed.
+                    try:
+                        current_source = _transfer_identity(src)
+                        current_target = _transfer_identity(target)
+                        if current_source != source_identity or current_target != target_identity or current_source == current_target:
+                            raise OSError("선택한 항목이 변경되었습니다.")
+                        if target.is_dir() and _contains_transfer_path(current_target, src):
+                            raise OSError("대상 폴더 안에 원본이 있습니다.")
+                    except (OSError, RuntimeError) as error:
+                        errors.append(f"'{target.name}' 덮어쓰기 취소: {error}")
+                        continue
                     ok_del, err_del = safe_delete_path(str(target))
                     if not ok_del:
                         errors.append(f"{target.name} 덮어쓰기 실패: {err_del}")
                         continue
 
             try:
+                if os.path.lexists(target):
+                    raise FileExistsError(f"대상에 이미 항목이 있습니다: {target}")
                 if mode == "move":
                     shutil.move(str(src), str(target))
                 else:
@@ -4997,11 +5032,18 @@ def run_pyqt6_app() -> None:
                 "3_top": ("위", "왼쪽 아래", "오른쪽 아래"),
             }.get(win.current_layout_mode, ())
             destinations = []
-            source = os.path.normcase(safe_norm_path(self.current_path))
+            try:
+                source = _transfer_identity(Path(self.current_path))
+            except OSError:
+                return []
             for i, pane in enumerate(visible):
                 path = pane.current_path()
-                if (pane is self.pane or pane.width() == 0 or pane.height() == 0 or not path
-                        or os.path.normcase(safe_norm_path(path)) == source):
+                if pane is self.pane or pane.width() == 0 or pane.height() == 0 or not path:
+                    continue
+                try:
+                    if _transfer_identity(Path(path)) == source:
+                        continue
+                except OSError:
                     continue
                 position = positions[i] if len(visible) == len(positions) else f"{pane.pane_index + 1}번 패널"
                 ui = getattr(win, "workspace_ui", None)
@@ -8927,25 +8969,23 @@ def run_tkinter_app() -> None:
                     continue
                 seen_sources.add(norm_key)
                 src = Path(src_norm)
-                if not src.exists():
-                    continue
                 try:
-                    if src.is_dir() and os.path.commonpath([src_norm, dest_norm]).lower() == src_norm.lower():
+                    source_identity = _transfer_identity(src)
+                    if src.is_dir() and _contains_transfer_path(source_identity, dest):
                         messagebox.showwarning(
                             "파일 작업 오류",
                             f"폴더를 자기 자신의 하위 폴더로 {('이동' if mode == 'move' else '복사')}할 수 없습니다: {src.name}",
                         )
                         continue
-                except Exception:
-                    pass
-                direct_target = safe_norm_path(str(dest / src.name))
-                if src_norm.lower() == direct_target.lower():
-                    if mode == "move":
-                        continue
-                    target = get_unique_target_path(dest, f"{src.stem} - 복사본{src.suffix}")
-                else:
-                    target = get_unique_target_path(dest, src.name)
-                try:
+                    target_identity = _transfer_target_identity(dest / src.name)
+                    if source_identity == target_identity:
+                        if mode == "move":
+                            continue
+                        target = get_unique_target_path(dest, f"{src.stem} - 복사본{src.suffix}")
+                    else:
+                        target = get_unique_target_path(dest, src.name)
+                    if os.path.lexists(target):
+                        raise FileExistsError(f"대상에 이미 항목이 있습니다: {target}")
                     if mode == "move":
                         shutil.move(str(src), str(target))
                     else:
