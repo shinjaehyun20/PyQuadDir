@@ -2225,9 +2225,9 @@ class TestPyQuadDirMultiSelectTransfer(unittest.TestCase):
         self.f3 = self.pane_dirs[0] / "gamma.csv"
         self.sub_dir = self.pane_dirs[0] / "sub_bundle"
         self.sub_dir.mkdir()
-        (self.sub_dir / "inside.txt").write_text("nested", encoding="utf-8")
+        (self.sub_dir / "inside.txt").write_text("nested", encoding="utf-8", newline="\n")
         for idx, fp in enumerate((self.f1, self.f2, self.f3), 1):
-            fp.write_text(f"payload-{idx}", encoding="utf-8")
+            fp.write_text(f"payload-{idx}", encoding="utf-8", newline="\n")
 
         self.mod.save_app_config(
             {
@@ -2589,7 +2589,7 @@ class TestPyQuadDirMultiSelectTransfer(unittest.TestCase):
 
         # 2) 자기 자신이 포함된 다중 드래그([sub_bundle, ...])가 sub_bundle 위에 드롭될 때 재귀 오류 없이 현재 폴더 처리
         f_extra = self.pane_dirs[0] / "extra.txt"
-        f_extra.write_text("ok", encoding="utf-8")
+        f_extra.write_text("ok", encoding="utf-8", newline="\n")
         src_tab.set_view_mode("details")
         mime_self = _QMimeData()
         mime_self.setUrls([_QUrl.fromLocalFile(str(self.sub_dir)), _QUrl.fromLocalFile(str(f_extra))])
@@ -2602,7 +2602,7 @@ class TestPyQuadDirMultiSelectTransfer(unittest.TestCase):
     def test_12_perform_file_transfer_qt_batch_conflict_apply_all(self) -> None:
         """perform_file_transfer_qt: 다중 파일 이름 충돌 시 '다음 충돌 항목에도 모두 동일하게 적용'으로 전체 항목 연속 처리"""
         for name in ("alpha.txt", "beta.md", "gamma.csv"):
-            (self.pane_dirs[1] / name).write_text("existing", encoding="utf-8")
+            (self.pane_dirs[1] / name).write_text("existing", encoding="utf-8", newline="\n")
 
         dialog_calls = 0
 

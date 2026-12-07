@@ -130,7 +130,7 @@ def build_reference_xray_diff_module(
             self._snap_file(dir_path).write_text(
                 json.dumps({"meta": meta, "files": files_map}, ensure_ascii=False, indent=2),
                 encoding="utf-8",
-            )
+             newline="\n")
             return meta
 
         def delete_snapshot(self, dir_path: str) -> bool:
@@ -2212,10 +2212,10 @@ class TestPhase1ASTIntegration(unittest.TestCase):
         self.sub_pkg.mkdir(parents=True)
         self.clean_dir.mkdir(parents=True)
 
-        (self.workspace / "unchanged.txt").write_text("line1\nline2\n", encoding="utf-8")
-        (self.workspace / "modified.py").write_text("def calc():\n    return 42\n", encoding="utf-8")
-        (self.sub_pkg / "nested_mod.py").write_text("VALUE = 2\n", encoding="utf-8")
-        (self.clean_dir / "readme.md").write_text("# Clean\n", encoding="utf-8")
+        (self.workspace / "unchanged.txt").write_text("line1\nline2\n", encoding="utf-8", newline="\n")
+        (self.workspace / "modified.py").write_text("def calc():\n    return 42\n", encoding="utf-8", newline="\n")
+        (self.sub_pkg / "nested_mod.py").write_text("VALUE = 2\n", encoding="utf-8", newline="\n")
+        (self.clean_dir / "readme.md").write_text("# Clean\n", encoding="utf-8", newline="\n")
 
         self._exit_cbs: List[Callable[..., Any]] = []
         orig_reg = atexit.register
@@ -2301,7 +2301,7 @@ class TestPhase1ASTIntegration(unittest.TestCase):
             self.assertFalse(default_home_snap.exists())
 
             # Modify file -> snapshot diff & radar active -> delete snapshot cleans baseline
-            (self.workspace / "modified.py").write_text("def calc():\n    return 99\n", encoding="utf-8")
+            (self.workspace / "modified.py").write_text("def calc():\n    return 99\n", encoding="utf-8", newline="\n")
             ctrl._invalidate_radar_cache_for_tree(str(self.workspace))
             ctrl.schedule_tab_radar_scan(win.active_pane().current_tab(), immediate=True)
             ctrl.wait_for_radar_scans()
@@ -2352,10 +2352,10 @@ class TestPhase1ASTIntegration(unittest.TestCase):
             with self.subTest(entry=entry), mock.patch.dict(sys.modules, {"pyquaddir_xray_diff": ref_xd}):
                 mod, win, ctrl, qt_ns, _tk_ns, _ft = self._boot_window(entry, ref_xd)
                 # Seed baseline snapshot, then modify file & nested file
-                (self.workspace / "modified.py").write_text("def calc():\n    return 42\n", encoding="utf-8")
+                (self.workspace / "modified.py").write_text("def calc():\n    return 42\n", encoding="utf-8", newline="\n")
                 ctrl.save_current_directory_snapshot()
-                (self.workspace / "modified.py").write_text("def calc():\n    return 777\n", encoding="utf-8")
-                (self.sub_pkg / "added.py").write_text("NEW = True\n", encoding="utf-8")
+                (self.workspace / "modified.py").write_text("def calc():\n    return 777\n", encoding="utf-8", newline="\n")
+                (self.sub_pkg / "added.py").write_text("NEW = True\n", encoding="utf-8", newline="\n")
 
                 tab = win.active_pane().current_tab()
                 tab.table.verticalScrollBar().setValue(15)
@@ -2450,13 +2450,13 @@ class TestPhase1ASTIntegration(unittest.TestCase):
         (self.workspace / ".mock_git_status.json").write_text(
             json.dumps({"modified.py": "M", "sub_pkg/nested_mod.py": "M", "sub_pkg/new_helper.py": "?"}),
             encoding="utf-8",
-        )
+         newline="\n")
         (self.workspace / ".mock_git_base_modified.py").write_text(
             "def calc():\n    return 1\n", encoding="utf-8"
-        )
+        , newline="\n")
         (self.workspace / "modified.py").write_text(
             "def calc():\n    return 42\n", encoding="utf-8"
-        )
+        , newline="\n")
 
         with mock.patch.dict(sys.modules, {"pyquaddir_xray_diff": ref_xd}):
             mod, win, ctrl, qt_ns, tk_ns, fake_timer = self._boot_window("pyquaddir.py", ref_xd)
@@ -2574,7 +2574,7 @@ class TestPhase1ASTIntegration(unittest.TestCase):
             tk_ns["messagebox"].showinfo.reset_mock()
             tk_app._tk_save_snapshot()
             self.assertEqual(tk_ns["messagebox"].showinfo.call_count, 1)
-            (self.clean_dir / "readme.md").write_text("# Modified in Tk\n", encoding="utf-8")
+            (self.clean_dir / "readme.md").write_text("# Modified in Tk\n", encoding="utf-8", newline="\n")
             tk_app._tk_show_change_summary()
             summary_body = tk_ns["messagebox"].showinfo.call_args.args[1]
             self.assertIn("readme.md", summary_body)
@@ -2601,19 +2601,19 @@ class TestPhase1ASTIntegration(unittest.TestCase):
                 repo_dir = self.base / f"real_git_repo_{idx}"
                 deep_dir = repo_dir / "백엔드" / "엔진" / "코어"
                 deep_dir.mkdir(parents=True)
-                (repo_dir / "README.md").write_text("# 한글 프로젝트 X-Ray\n상태 요약 문서입니다.\n", encoding="utf-8")
-                (repo_dir / "보고서_초안.py").write_text("def greet():\n    return 'v1'\n", encoding="utf-8")
-                (repo_dir / "고정파일.txt").write_text("clean\n", encoding="utf-8")
-                (deep_dir / "처리기.py").write_text("STEP = 1\n", encoding="utf-8")
+                (repo_dir / "README.md").write_text("# 한글 프로젝트 X-Ray\n상태 요약 문서입니다.\n", encoding="utf-8", newline="\n")
+                (repo_dir / "보고서_초안.py").write_text("def greet():\n    return 'v1'\n", encoding="utf-8", newline="\n")
+                (repo_dir / "고정파일.txt").write_text("clean\n", encoding="utf-8", newline="\n")
+                (deep_dir / "처리기.py").write_text("STEP = 1\n", encoding="utf-8", newline="\n")
 
                 subprocess.run(["git", "init"], cwd=repo_dir, check=True, env=git_env, stdout=subprocess.PIPE)
                 subprocess.run(["git", "add", "."], cwd=repo_dir, check=True, env=git_env)
                 subprocess.run(["git", "commit", "-m", "init"], cwd=repo_dir, check=True, env=git_env, stdout=subprocess.PIPE)
 
                 # Create real working-tree modifications + nested modification + untracked file
-                (repo_dir / "보고서_초안.py").write_text("def greet():\n    return 'v2_updated'\n", encoding="utf-8")
-                (deep_dir / "처리기.py").write_text("STEP = 2\n", encoding="utf-8")
-                (repo_dir / "신규메모.txt").write_text("new untracked note\n", encoding="utf-8")
+                (repo_dir / "보고서_초안.py").write_text("def greet():\n    return 'v2_updated'\n", encoding="utf-8", newline="\n")
+                (deep_dir / "처리기.py").write_text("STEP = 2\n", encoding="utf-8", newline="\n")
+                (repo_dir / "신규메모.txt").write_text("new untracked note\n", encoding="utf-8", newline="\n")
 
                 mod, win, ctrl, qt_ns, _tk_ns, fake_timer = self._boot_window(entry, real_xd)
                 tab = win.active_pane().current_tab()
@@ -2674,12 +2674,12 @@ class TestPhase1ASTIntegration(unittest.TestCase):
                 # Non-Git folder SnapshotStore E2E in isolated profile dir
                 non_git = self.base / f"non_git_proj_{idx}"
                 non_git.mkdir(parents=True)
-                (non_git / "config.ini").write_text("port=8080\n", encoding="utf-8")
+                (non_git / "config.ini").write_text("port=8080\n", encoding="utf-8", newline="\n")
                 tab.navigate_to(str(non_git))
                 meta = ctrl.save_current_directory_snapshot()
                 self.assertIsNotNone(meta)
                 self.assertEqual(meta["file_count"], 1)
-                (non_git / "config.ini").write_text("port=9090\n", encoding="utf-8")
+                (non_git / "config.ini").write_text("port=9090\n", encoding="utf-8", newline="\n")
                 ctrl._invalidate_radar_cache_for_tree(str(non_git))
                 ctrl.schedule_tab_radar_scan(tab, immediate=True)
                 ctrl.wait_for_radar_scans(timeout=5.0)
@@ -2715,10 +2715,10 @@ def _run_real_pyqt6_offscreen_probe(module_name: str, work_folder: Path) -> None
     sub = repo / "pkg"
     sub.mkdir(parents=True, exist_ok=True)
     long_name = "2026년_상반기_차세대_정보시스템_고도화_사업_제안서_최종본_검토자료.txt"
-    (repo / long_name).write_text("baseline line 1\n", encoding="utf-8")
+    (repo / long_name).write_text("baseline line 1\n", encoding="utf-8", newline="\n")
     for i in range(45):
-        (repo / f"item_{i:03d}.txt").write_text("unchanged\n", encoding="utf-8")
-    (sub / "mod.py").write_text("X = 1\n", encoding="utf-8")
+        (repo / f"item_{i:03d}.txt").write_text("unchanged\n", encoding="utf-8", newline="\n")
+    (sub / "mod.py").write_text("X = 1\n", encoding="utf-8", newline="\n")
 
     qmod.save_app_config(
         {
@@ -2745,8 +2745,8 @@ def _run_real_pyqt6_offscreen_probe(module_name: str, work_folder: Path) -> None
             # Save snapshot & create changes
             ctrl.save_current_directory_snapshot()
             assert snap_dir.exists()
-            (repo / long_name).write_text("baseline line 1\nadded line 2\n", encoding="utf-8")
-            (sub / "mod.py").write_text("X = 2\n", encoding="utf-8")
+            (repo / long_name).write_text("baseline line 1\nadded line 2\n", encoding="utf-8", newline="\n")
+            (sub / "mod.py").write_text("X = 2\n", encoding="utf-8", newline="\n")
 
             tab = win.active_pane().current_tab()
             ctrl._invalidate_radar_cache_for_tree(str(repo))

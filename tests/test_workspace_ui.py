@@ -34,7 +34,7 @@ def probe(module, phase, folder):
             "pane_tabs": [[str(data)]] * 4,
             "window_geometry": [10, 10, 1420, 900, False],
             "existing_preference": "유지",
-        }), encoding="utf-8")
+        }), encoding="utf-8", newline="\n")
 
     original_exec = QApplication.exec
     errors = []
@@ -166,7 +166,7 @@ def probe(module, phase, folder):
             win.close()
             saved = json.loads((profile / ".qdir_session.json").read_text(encoding="utf-8"))
             assert saved["existing_preference"] == "유지" and saved["layout_mode"] == "quad"
-            (folder / (phase + ".json")).write_text(json.dumps(saved["workspace_ui"], ensure_ascii=False, indent=2), encoding="utf-8")
+            (folder / (phase + ".json")).write_text(json.dumps(saved["workspace_ui"], ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
         except BaseException:
             errors.append(traceback.format_exc())
         finally:

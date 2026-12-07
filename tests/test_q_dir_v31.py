@@ -85,8 +85,8 @@ class QDirV31VerificationSuite(unittest.TestCase):
 
         f1 = src_dir / "한글문서_보고서_2026.txt"
         f2 = sub_dir / "내부파일_데이터_검증.md"
-        f1.write_text("안녕하세요! Q-Dir v3.1 한글 ZIP/TAR 왕복 테스트입니다.", encoding="utf-8")
-        f2.write_text("# 내부 마크다운\n- 항목 1\n- 항목 2", encoding="utf-8")
+        f1.write_text("안녕하세요! Q-Dir v3.1 한글 ZIP/TAR 왕복 테스트입니다.", encoding="utf-8", newline="\n")
+        f2.write_text("# 내부 마크다운\n- 항목 1\n- 항목 2", encoding="utf-8", newline="\n")
 
         for fmt, ext in [("zip", ".zip"), ("tar.gz", ".tar.gz"), ("tar", ".tar")]:
             arc_path = self.temp_root / f"왕복테스트_{fmt.replace('.', '_')}{ext}"
@@ -138,7 +138,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
         dest_dir.mkdir(parents=True)
         existing_file = dest_dir / "existing.txt"
         original_content = "ORIGINAL_SAFE_CONTENT_DO_NOT_OVERWRITE"
-        existing_file.write_text(original_content, encoding="utf-8")
+        existing_file.write_text(original_content, encoding="utf-8", newline="\n")
 
         # 시나리오 A: ZIP 순서가 [existing.txt, ../escape.txt]일 때
         bad_zip_a = self.temp_root / "attack_order_a.zip"
@@ -189,7 +189,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
         dest_dir = self.temp_root / "atomic_target"
         dest_dir.mkdir(parents=True)
         keep_file = dest_dir / "keep_untouched.txt"
-        keep_file.write_text("SAFE_BASELINE", encoding="utf-8")
+        keep_file.write_text("SAFE_BASELINE", encoding="utf-8", newline="\n")
 
         valid_zip = self.temp_root / "two_files.zip"
         with zipfile.ZipFile(valid_zip, "w") as zf:
@@ -438,7 +438,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
 
         # 3) 대상 폴더에 대소문자만 다른 기존 파일('Readme.md')이 있을 때 'README.MD' 추출 차단
         existing_readme = dest_dir / "Readme.md"
-        existing_readme.write_text("KEEP_ORIGINAL_README", encoding="utf-8")
+        existing_readme.write_text("KEEP_ORIGINAL_README", encoding="utf-8", newline="\n")
 
         ci_target_zip = self.temp_root / "ci_target.zip"
         with zipfile.ZipFile(ci_target_zip, "w") as zf:
@@ -453,7 +453,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
     # ------------------------------------------------------------------
     def test_08_existing_archive_preserved_during_compression(self) -> None:
         src_file = self.temp_root / "source_doc.txt"
-        src_file.write_text("NEW_DATA_TO_COMPRESS", encoding="utf-8")
+        src_file.write_text("NEW_DATA_TO_COMPRESS", encoding="utf-8", newline="\n")
 
         existing_arc = self.temp_root / "important_backup.zip"
         precious_bytes = b"PK\x03\x04PRECIOUS_EXISTING_ARCHIVE_DO_NOT_DELETE"
@@ -606,7 +606,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
     # ------------------------------------------------------------------
     def test_11_compress_no_overwrite_race_and_hardlink_unlink_failure(self) -> None:
         src_file = self.temp_root / "compress_src.txt"
-        src_file.write_text("SOURCE_PAYLOAD_V31", encoding="utf-8")
+        src_file.write_text("SOURCE_PAYLOAD_V31", encoding="utf-8", newline="\n")
 
         # 11-A: 하드링크 미지원(OSError) + 게시(rename) 직전 다른 프로세스가 동일 아카이브 생성
         race_arc = self.temp_root / "race_output.zip"
@@ -708,7 +708,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
 
         def _win_rename_file_race(src: str, dst: str) -> None:
             if dst.endswith("target_item.txt"):
-                Path(dst).write_text(concurrent_text, encoding="utf-8")
+                Path(dst).write_text(concurrent_text, encoding="utf-8", newline="\n")
             if os.path.lexists(dst):
                 raise FileExistsError(f"[WinError 183] 파일이 이미 존재합니다: '{dst}'")
 
@@ -739,7 +739,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
         def _win_rename_dir_race(src: str, dst: str) -> None:
             if Path(dst) == sub_target:
                 sub_target.mkdir(parents=True, exist_ok=True)
-                (sub_target / "other_writer.txt").write_text("KEEP_ME", encoding="utf-8")
+                (sub_target / "other_writer.txt").write_text("KEEP_ME", encoding="utf-8", newline="\n")
             if os.path.lexists(dst):
                 raise FileExistsError(f"[WinError 183] 폴더가 이미 존재합니다: '{dst}'")
 
@@ -778,7 +778,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
                 alpha_p = dest_a / "alpha.txt"
                 if alpha_p.exists():
                     alpha_p.unlink()
-                alpha_p.write_text("REPLACED_BY_OTHER_WRITER_DO_NOT_DELETE", encoding="utf-8")
+                alpha_p.write_text("REPLACED_BY_OTHER_WRITER_DO_NOT_DELETE", encoding="utf-8", newline="\n")
                 raise FileExistsError("Concurrent collision on zeta.txt")
             return orig_link(src, dst, *args, **kwargs)
 
@@ -808,7 +808,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
         def _hook_link_add_foreign_in_subdir(src: str, dst: str, *args, **kwargs):
             if dst.endswith("zeta.txt"):
                 foreign_f = dest_b / "sub_dir" / "foreign_writer.txt"
-                foreign_f.write_text("FOREIGN_WRITER_FILE_MUST_SURVIVE", encoding="utf-8")
+                foreign_f.write_text("FOREIGN_WRITER_FILE_MUST_SURVIVE", encoding="utf-8", newline="\n")
                 raise FileExistsError("Collision on zeta.txt")
             return orig_link(src, dst, *args, **kwargs)
 
@@ -848,8 +848,8 @@ class QDirV31VerificationSuite(unittest.TestCase):
         fake_exe_cfg = self.temp_root / "fake_exe_session.json"
         home_raw = json.dumps({"custom_user_marker": "KEEP_HOME_INTACT", "dark_mode": False}, indent=2)
         exe_raw = json.dumps({"custom_session_marker": "KEEP_EXE_INTACT", "layout_mode": "2h"}, indent=2)
-        fake_home_cfg.write_text(home_raw, encoding="utf-8")
-        fake_exe_cfg.write_text(exe_raw, encoding="utf-8")
+        fake_home_cfg.write_text(home_raw, encoding="utf-8", newline="\n")
+        fake_exe_cfg.write_text(exe_raw, encoding="utf-8", newline="\n")
 
         with mock.patch.object(q_dir, "get_config_candidate_paths", return_value=[fake_exe_cfg, fake_home_cfg]):
             loaded_initial = q_dir.load_app_config()
@@ -879,7 +879,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
                 #       이후 z.txt 충돌 시 롤백이 다른 작성자의 새 a.txt를 절대 삭제하면 안 됨
                 dest_a = self.temp_root / f"race_post_link_{mod_name}"
                 dest_a.mkdir(parents=True, exist_ok=True)
-                (dest_a / "z.txt").write_text("EXISTING_Z_CONFLICT", encoding="utf-8")
+                (dest_a / "z.txt").write_text("EXISTING_Z_CONFLICT", encoding="utf-8", newline="\n")
 
                 zip_az = self.temp_root / f"az_{mod_name}.zip"
                 with zipfile.ZipFile(zip_az, "w") as zf:
@@ -903,7 +903,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
                         orig_link(src, dst, *args, **kwargs)
                         # os.link 직후(_publish_file_no_overwrite가 반환하기도 전!) 다른 작성자가 삭제 후 새 파일 기록
                         os.unlink(dst)
-                        Path(dst).write_text("OTHER_WRITER_REPLACED_IMMEDIATELY_AFTER_LINK", encoding="utf-8")
+                        Path(dst).write_text("OTHER_WRITER_REPLACED_IMMEDIATELY_AFTER_LINK", encoding="utf-8", newline="\n")
                         return None
                     return orig_link(src, dst, *args, **kwargs)
 
@@ -930,7 +930,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
                 #       이후 z.txt 충돌 시 롤백이 다른 작성자의 sub_dir/a.txt를 절대 삭제하면 안 됨
                 dest_b = self.temp_root / f"race_post_rename_dir_{mod_name}"
                 dest_b.mkdir(parents=True, exist_ok=True)
-                (dest_b / "z.txt").write_text("EXISTING_Z_CONFLICT", encoding="utf-8")
+                (dest_b / "z.txt").write_text("EXISTING_Z_CONFLICT", encoding="utf-8", newline="\n")
 
                 zip_dir_z = self.temp_root / f"dir_z_{mod_name}.zip"
                 with zipfile.ZipFile(zip_dir_z, "w") as zf:
@@ -947,7 +947,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
                         child_a = Path(dst) / "a.txt"
                         if child_a.exists():
                             child_a.unlink()
-                        child_a.write_text("OTHER_WRITER_REPLACED_CHILD_AFTER_DIR_RENAME", encoding="utf-8")
+                        child_a.write_text("OTHER_WRITER_REPLACED_CHILD_AFTER_DIR_RENAME", encoding="utf-8", newline="\n")
 
                 with (
                     mock.patch.object(mod, "_find_case_insensitive_existing", side_effect=_find_ci_hide_z_until_commit),
@@ -1182,7 +1182,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
     # ------------------------------------------------------------------
     def test_17_overwrite_true_strictly_prohibited(self) -> None:
         src_f = self.temp_root / "no_ow_src.txt"
-        src_f.write_text("SOURCE_PAYLOAD", encoding="utf-8")
+        src_f.write_text("SOURCE_PAYLOAD", encoding="utf-8", newline="\n")
         arc_f = self.temp_root / "no_ow.zip"
 
         # 17-A: compress_items_to_archive(..., overwrite=True) 즉시 거부

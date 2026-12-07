@@ -124,7 +124,7 @@ class TestSecurityAndImportGuardrails(unittest.TestCase):
             base = Path(tmp) / "sandbox_dir"
             base.mkdir()
             real_file = base / "normal.txt"
-            real_file.write_text("safe", encoding="utf-8")
+            real_file.write_text("safe", encoding="utf-8", newline="\n")
             self.assertFalse(xdiff.is_reparse_or_symlink(real_file))
 
             # Self-referential symlink loop + external escape symlink
@@ -192,18 +192,18 @@ class TestGitWorkingTreeEngine(unittest.TestCase):
             self._git(repo, "init")
 
             mod_file = repo / "보고서_초안.txt"
-            mod_file.write_text("1줄 원본\n2줄 유지\n", encoding="utf-8")
+            mod_file.write_text("1줄 원본\n2줄 유지\n", encoding="utf-8", newline="\n")
 
             old_rename = repo / "이전_설계서.md"
-            old_rename.write_text("# 설계서\n원본 내용\n", encoding="utf-8")
+            old_rename.write_text("# 설계서\n원본 내용\n", encoding="utf-8", newline="\n")
 
             del_file = repo / "삭제예정.txt"
-            del_file.write_text("곧 삭제될 파일\n", encoding="utf-8")
+            del_file.write_text("곧 삭제될 파일\n", encoding="utf-8", newline="\n")
 
             deep_dir = repo / "백엔드" / "엔진" / "코어"
             deep_dir.mkdir(parents=True)
             deep_file_1 = deep_dir / "처리기_한글.py"
-            deep_file_1.write_text("x = 1\n", encoding="utf-8")
+            deep_file_1.write_text("x = 1\n", encoding="utf-8", newline="\n")
 
             self._git(repo, "add", ".")
             self._git(repo, "commit", "-m", "initial commit")
@@ -212,27 +212,27 @@ class TestGitWorkingTreeEngine(unittest.TestCase):
             self.assertEqual(xdiff.find_git_repo_root(deep_dir), repo.resolve())
             submod_dir = Path(tmp) / "worktree_sim"
             submod_dir.mkdir()
-            (submod_dir / ".git").write_text("gitdir: ../.git/worktrees/wt\n", encoding="utf-8")
+            (submod_dir / ".git").write_text("gitdir: ../.git/worktrees/wt\n", encoding="utf-8", newline="\n")
             self.assertEqual(xdiff.find_git_repo_root(submod_dir), submod_dir.resolve())
 
             # Mutate working tree
-            mod_file.write_text("1줄 수정됨!\n2줄 유지\n3줄 추가\n", encoding="utf-8")
+            mod_file.write_text("1줄 수정됨!\n2줄 유지\n3줄 추가\n", encoding="utf-8", newline="\n")
             new_rename = repo / "최종_설계서_한글.md"
             self._git(repo, "mv", "이전_설계서.md", "최종_설계서_한글.md")
-            new_rename.write_text("# 설계서\n이름 변경 후 추가 수정\n", encoding="utf-8")
+            new_rename.write_text("# 설계서\n이름 변경 후 추가 수정\n", encoding="utf-8", newline="\n")
             del_file.unlink()
 
             untracked_direct = repo / "미추적_메모.txt"
-            untracked_direct.write_text("새 메모 1줄\n새 메모 2줄\n", encoding="utf-8")
+            untracked_direct.write_text("새 메모 1줄\n새 메모 2줄\n", encoding="utf-8", newline="\n")
 
-            deep_file_1.write_text("x = 2\n", encoding="utf-8")
-            (deep_dir / "신규모듈_2.py").write_text("y = 10\n", encoding="utf-8")
-            (repo / "백엔드" / "라우터.py").write_text("route = True\n", encoding="utf-8")
+            deep_file_1.write_text("x = 2\n", encoding="utf-8", newline="\n")
+            (deep_dir / "신규모듈_2.py").write_text("y = 10\n", encoding="utf-8", newline="\n")
+            (repo / "백엔드" / "라우터.py").write_text("route = True\n", encoding="utf-8", newline="\n")
 
             for heavy in (".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache"):
                 h_dir = repo / heavy / "pkg"
                 h_dir.mkdir(parents=True)
-                (h_dir / "junk.py").write_text("ignored = True\n", encoding="utf-8")
+                (h_dir / "junk.py").write_text("ignored = True\n", encoding="utf-8", newline="\n")
 
             res = xdiff.scan_git_working_tree_changes(repo)
             self.assertIsNotNone(res)
@@ -332,16 +332,16 @@ class TestSnapshotStoreEngine(unittest.TestCase):
             self.assertIsNone(store.get_snapshot_meta(target))
 
             f_utf8 = target / "노트_utf8.txt"
-            f_utf8.write_text("가나다\n라마바\n", encoding="utf-8")
+            f_utf8.write_text("가나다\n라마바\n", encoding="utf-8", newline="\n")
 
             f_cp949 = target / "레거시_cp949.txt"
             f_cp949.write_bytes("안녕 한글 CP949\n둘째줄\n".encode("cp949"))
 
             f_same = target / "동일내용.txt"
-            f_same.write_text("변함없음\n", encoding="utf-8")
+            f_same.write_text("변함없음\n", encoding="utf-8", newline="\n")
 
             f_del = target / "지워질파일.txt"
-            f_del.write_text("곧 삭제\n", encoding="utf-8")
+            f_del.write_text("곧 삭제\n", encoding="utf-8", newline="\n")
 
             f_bin = target / "image.bin"
             f_bin.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\xff\x00\xfe")
@@ -349,10 +349,10 @@ class TestSnapshotStoreEngine(unittest.TestCase):
             deep = target / "하위폴더" / "중간" / "끝단"
             deep.mkdir(parents=True)
             f_deep = deep / "깊은파일.py"
-            f_deep.write_text("val = 100\n", encoding="utf-8")
+            f_deep.write_text("val = 100\n", encoding="utf-8", newline="\n")
 
             outside = root / "outside_secret.txt"
-            outside.write_text("TOP SECRET", encoding="utf-8")
+            outside.write_text("TOP SECRET", encoding="utf-8", newline="\n")
             os.symlink(outside, target / "bad_symlink.txt")
 
             before_entries = {p.name for p in target.iterdir()}
@@ -388,11 +388,11 @@ class TestSnapshotStoreEngine(unittest.TestCase):
             self.assertIsNone(xdiff.compute_file_diff_bundle(f_bin, snapshot_store=store))
 
             # Modify, Add, Delete, and Touch-without-content-change
-            f_utf8.write_text("가나다\n수정된줄!\n", encoding="utf-8")
+            f_utf8.write_text("가나다\n수정된줄!\n", encoding="utf-8", newline="\n")
             f_del.unlink()
-            (target / "신규추가.md").write_text("# 신규\n", encoding="utf-8")
-            f_deep.write_text("val = 999\n", encoding="utf-8")
-            (deep / "깊은신규.py").write_text("added = True\n", encoding="utf-8")
+            (target / "신규추가.md").write_text("# 신규\n", encoding="utf-8", newline="\n")
+            f_deep.write_text("val = 999\n", encoding="utf-8", newline="\n")
+            (deep / "깊은신규.py").write_text("added = True\n", encoding="utf-8", newline="\n")
 
             future_ns = time.time_ns() + 50_000_000_000
             os.utime(f_same, ns=(future_ns, future_ns))
@@ -429,22 +429,22 @@ class TestDiffXrayRenderAndWcagContrast(unittest.TestCase):
             proj = root / "xss_project"
             proj.mkdir()
             (proj / "zzz_folder").mkdir()
-            (proj / "zzz_folder" / "nested.py").write_text("print(1)\n", encoding="utf-8")
+            (proj / "zzz_folder" / "nested.py").write_text("print(1)\n", encoding="utf-8", newline="\n")
 
             # 8 distinct extensions & >25 lines README with XSS vector
             for idx, ext in enumerate((".py", ".md", ".txt", ".json", ".toml", ".ini", ".cfg", ".csv")):
                 p = proj / f"aaa_item_{idx}{ext}"
-                p.write_text(f"data={idx}\n", encoding="utf-8")
+                p.write_text(f"data={idx}\n", encoding="utf-8", newline="\n")
 
             readme_lines = [
                 "# 프로젝트 소개",
                 "<script>alert('xss_readme')</script>",
                 *[f"설명 라인 {i}" for i in range(1, 32)],
             ]
-            (proj / "README.md").write_text("\n".join(readme_lines) + "\n", encoding="utf-8")
+            (proj / "README.md").write_text("\n".join(readme_lines) + "\n", encoding="utf-8", newline="\n")
 
             code_file = proj / "app.py"
-            code_file.write_text("title = '<b>old</b>'\nkeep = 1\n", encoding="utf-8")
+            code_file.write_text("title = '<b>old</b>'\nkeep = 1\n", encoding="utf-8", newline="\n")
 
             store = xdiff.SnapshotStore(root / "snap_store")
             store.save_snapshot(proj)
@@ -454,9 +454,9 @@ class TestDiffXrayRenderAndWcagContrast(unittest.TestCase):
                 + "\n".join(f"line_{k} = {k}" for k in range(12))
                 + "\n",
                 encoding="utf-8",
-            )
+             newline="\n")
             added_file = proj / "신규스크립트.py"
-            added_file.write_text("img = '<img src=x onerror=alert(2)>'\n", encoding="utf-8")
+            added_file.write_text("img = '<img src=x onerror=alert(2)>'\n", encoding="utf-8", newline="\n")
 
             radar = xdiff.scan_directory_change_radar(proj, snapshot_store=store)
             self.assertIsNotNone(radar)

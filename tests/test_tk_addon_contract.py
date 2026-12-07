@@ -20,11 +20,11 @@ class TkAddonContract(unittest.TestCase):
                 cls = bundle["tk"]["TkQDirApp"]
                 app = cls.__new__(cls)
                 first, second = folder / "한글.txt", folder / "second.txt"
-                first.write_text("first", encoding="utf-8")
-                second.write_text("second", encoding="utf-8")
+                first.write_text("first", encoding="utf-8", newline="\n")
+                second.write_text("second", encoding="utf-8", newline="\n")
                 sub = folder / "sub"
                 sub.mkdir()
-                (sub / "nested.txt").write_text("nested", encoding="utf-8")
+                (sub / "nested.txt").write_text("nested", encoding="utf-8", newline="\n")
                 values = ["sub", "<DIR>", "folder", ""]
 
                 def tree_item(path, option=None, **kwargs):

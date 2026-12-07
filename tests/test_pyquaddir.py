@@ -2047,7 +2047,7 @@ class TestPyQuadDirCore(unittest.TestCase):
             tmp_path = Path(tmp)
             first = pyquaddir.get_unique_target_path(tmp_path, "sample.txt")
             self.assertEqual(first.name, "sample.txt")
-            first.write_text("hello", encoding="utf-8")
+            first.write_text("hello", encoding="utf-8", newline="\n")
 
             second = pyquaddir.get_unique_target_path(tmp_path, "sample.txt")
             self.assertEqual(second.name, "sample (1).txt")
@@ -2184,7 +2184,7 @@ class TestAddressBarNavigationRegression(unittest.TestCase):
 
             # Literal '%20' filename that actually exists on disk must NOT be corrupted by URL unquoting
             literal_pct_file = apostrophe_dir / "rate_100%20verified.txt"
-            literal_pct_file.write_text("ok", encoding="utf-8")
+            literal_pct_file.write_text("ok", encoding="utf-8", newline="\n")
             norm_pct = pyquaddir.normalize_user_input_path(f'"{literal_pct_file}"')
             self.assertEqual(pyquaddir.safe_norm_path(norm_pct), pyquaddir.safe_norm_path(str(literal_pct_file)))
 
@@ -2265,8 +2265,8 @@ class TestAddressBarNavigationRegression(unittest.TestCase):
 
             alpha_file = leaf_dir / "alpha.txt"
             target_file = leaf_dir / "target_report.txt"
-            alpha_file.write_text("alpha", encoding="utf-8")
-            target_file.write_text("report body", encoding="utf-8")
+            alpha_file.write_text("alpha", encoding="utf-8", newline="\n")
+            target_file.write_text("report body", encoding="utf-8", newline="\n")
 
             norm_leaf = pyquaddir.safe_norm_path(str(leaf_dir))
             norm_empty_leaf = pyquaddir.safe_norm_path(str(empty_leaf))
@@ -2463,7 +2463,7 @@ class TestAddressBarNavigationRegression(unittest.TestCase):
             start_dir.mkdir(parents=True, exist_ok=True)
             leaf_dir.mkdir(parents=True, exist_ok=True)
             report_file = leaf_dir / "Report_Final.txt"
-            report_file.write_text("tk report", encoding="utf-8")
+            report_file.write_text("tk report", encoding="utf-8", newline="\n")
 
             norm_leaf = pyquaddir.safe_norm_path(str(leaf_dir))
             norm_report = pyquaddir.safe_norm_path(str(report_file))

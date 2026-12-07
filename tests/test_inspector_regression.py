@@ -26,9 +26,9 @@ def probe(module, folder):
     files = folder / 'files'
     files.mkdir(exist_ok=True)
     name = '2026년_상반기_차세대_정보시스템_고도화_사업_제안서_최종본_검토자료.txt'
-    (files / name).write_text('preview fixture', encoding='utf-8')
+    (files / name).write_text('preview fixture', encoding='utf-8', newline="\n")
     for i in range(60):
-        (files / ('item_%03d.txt' % i)).write_text('fixture', encoding='utf-8')
+        (files / ('item_%03d.txt' % i)).write_text('fixture', encoding='utf-8', newline="\n")
     q.save_app_config({'pane_tabs': [[str(files)]] * 4, 'pane_active_tab_indices': [0]*4, 'pane_tab_view_modes': [['details']]*4, 'window_geometry': [0,0,1520,940,False], 'layout_mode': 'quad'})
     original_exec = QApplication.exec
     errors, records = [], []
@@ -94,7 +94,7 @@ def probe(module, folder):
                     assert win.main_splitter.isVisible()
                 if width == 780:
                     assert win.height() == 420
-            (folder / 'geometry.json').write_text(json.dumps(records, indent=2), encoding='utf-8')
+            (folder / 'geometry.json').write_text(json.dumps(records, indent=2), encoding='utf-8', newline="\n")
         except BaseException as exc:
             import traceback
             errors.append(traceback.format_exc())
@@ -122,8 +122,8 @@ class InspectorRegression(unittest.TestCase):
                     (folder / name).mkdir(parents=True, exist_ok=True)
                 env = dict(os.environ, QT_QPA_PLATFORM='offscreen', PYTHONUTF8='1', HOME=str(folder/'home'), USERPROFILE=str(folder/'home'), APPDATA=str(folder/'appdata'), LOCALAPPDATA=str(folder/'appdata'), TMP=str(folder/'tmp'), TEMP=str(folder/'tmp'), TMPDIR=str(folder/'tmp'))
                 result = subprocess.run([sys.executable,'-B',str(Path(__file__).resolve()),'--probe',module,str(folder)], env=env, cwd=ROOT, capture_output=True, text=True, timeout=45)
-                (folder/'stdout.txt').write_text(result.stdout, encoding='utf-8')
-                (folder/'stderr.txt').write_text(result.stderr, encoding='utf-8')
+                (folder/'stdout.txt').write_text(result.stdout, encoding='utf-8', newline="\n")
+                (folder/'stderr.txt').write_text(result.stderr, encoding='utf-8', newline="\n")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertNotIn('Traceback', result.stderr)
                 self.assertNotIn('RuntimeError', result.stderr)

@@ -87,9 +87,9 @@ def probe(module_name, folder):
                 target.mkdir()
                 names = ["보고서_하나.txt", "second.md", "third.csv", "folder"]
                 for name in names[:3]:
-                    (source / name).write_text(name, encoding="utf-8")
+                    (source / name).write_text(name, encoding="utf-8", newline="\n")
                 (source / names[3]).mkdir()
-                (source / names[3] / "nested.txt").write_text("nested", encoding="utf-8")
+                (source / names[3] / "nested.txt").write_text("nested", encoding="utf-8", newline="\n")
                 src, dst = win.panes[0].current_tab(), win.panes[1].current_tab()
                 src.navigate_to(str(source))
                 dst.navigate_to(str(target))

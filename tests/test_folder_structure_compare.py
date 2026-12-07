@@ -7,7 +7,7 @@ def test_recursive_structure_includes_empty_folders_and_distinguishes_types(tmp_
         (root / "공통").mkdir(parents=True)
     (left / "공통" / "빈 폴더").mkdir()
     (left / "자료").mkdir()
-    (right / "자료").write_text("자료", encoding="utf-8")
+    (right / "자료").write_text("자료", encoding="utf-8", newline="\n")
     options = CompareOptions(recursive=True, verify_sha256=True)
     for a, b, missing_side in ((left, right, CompareStatus.LEFT_ONLY),
                                (right, left, CompareStatus.RIGHT_ONLY)):
@@ -35,7 +35,7 @@ def test_compare_dialog_follows_visible_tabs_and_keeps_manually_picked_folder(tm
     for index in range(4):
         folder = tmp_path / str(index)
         folder.mkdir()
-        (folder / f"{index}.txt").write_text(str(index))
+        (folder / f"{index}.txt").write_text(str(index), newline="\n")
         paths.append(str(folder))
     panes = [(str(i), path) for i, path in enumerate(paths[:3])]
     active = 1

@@ -222,8 +222,8 @@ class TestMultiRenameTool(unittest.TestCase):
     def test_prefix_suffix_regex_counter_case_ext_and_undo(self) -> None:
         f1 = self.root / "IMG_2026_alpha.JPG"
         f2 = self.root / "IMG_2026_beta.JPG"
-        f1.write_text("alpha-data", encoding="utf-8")
-        f2.write_text("beta-data", encoding="utf-8")
+        f1.write_text("alpha-data", encoding="utf-8", newline="\n")
+        f2.write_text("beta-data", encoding="utf-8", newline="\n")
 
         rule = addons.MultiRenameRule(
             prefix="shoot_",
@@ -259,8 +259,8 @@ class TestMultiRenameTool(unittest.TestCase):
     def test_cyclic_swap_and_case_only_rename(self) -> None:
         fa = self.root / "a.txt"
         fb = self.root / "b.txt"
-        fa.write_text("content-A", encoding="utf-8")
-        fb.write_text("content-B", encoding="utf-8")
+        fa.write_text("content-A", encoding="utf-8", newline="\n")
+        fb.write_text("content-B", encoding="utf-8", newline="\n")
 
         ok, errs = addons._execute_two_phase_atomic_renames(
             [(str(fa), str(fb)), (str(fb), str(fa))]
@@ -285,7 +285,7 @@ class TestMultiRenameTool(unittest.TestCase):
         f2 = self.root / "doc2.txt"
         existing = self.root / "target_exists.txt"
         for p in (f1, f2, existing):
-            p.write_text(p.name, encoding="utf-8")
+            p.write_text(p.name, encoding="utf-8", newline="\n")
 
         plan_res = addons.plan_multi_rename([str(f1)], addons.MultiRenameRule(name_template="NUL"))
         self.assertTrue(plan_res.has_errors)
@@ -314,13 +314,13 @@ class TestMultiRenameTool(unittest.TestCase):
 
     def test_undo_blocks_overwrite_if_new_file_created_at_old_path(self) -> None:
         orig = self.root / "draft.txt"
-        orig.write_text("original-body", encoding="utf-8")
+        orig.write_text("original-body", encoding="utf-8", newline="\n")
         plan = addons.plan_multi_rename([str(orig)], addons.MultiRenameRule(name_template="final"))
         ok, batch, _ = addons.execute_multi_rename_plan(plan)
         self.assertTrue(ok)
         assert batch is not None
 
-        orig.write_text("new-external-file-must-not-be-overwritten", encoding="utf-8")
+        orig.write_text("new-external-file-must-not-be-overwritten", encoding="utf-8", newline="\n")
         u_ok, u_errs = addons.undo_multi_rename_batch(batch)
         self.assertFalse(u_ok)
         self.assertTrue(any("보호" in e for e in u_errs))
@@ -533,8 +533,8 @@ class TestExportFlatViewAndIntegration(unittest.TestCase):
     def test_export_csv_md_html_txt_security_and_no_overwrite(self) -> None:
         formula_file = self.root / "=SUM(1,2)_report.csv"
         xss_md_file = self.root / "markup_sample.txt"
-        formula_file.write_text("1,2", encoding="utf-8")
-        xss_md_file.write_text("hello", encoding="utf-8")
+        formula_file.write_text("1,2", encoding="utf-8", newline="\n")
+        xss_md_file.write_text("hello", encoding="utf-8", newline="\n")
 
         out_dir = self.root / "exports"
         out_dir.mkdir()
@@ -581,7 +581,7 @@ class TestExportFlatViewAndIntegration(unittest.TestCase):
 
     def test_flat_view_max_entries_cap(self) -> None:
         for i in range(6):
-            (self.root / f"f_{i:02d}.txt").write_text(str(i), encoding="utf-8")
+            (self.root / f"f_{i:02d}.txt").write_text(str(i), encoding="utf-8", newline="\n")
         recs, truncated = addons.collect_flat_view_records(str(self.root), max_entries=3)
         self.assertTrue(truncated)
         self.assertEqual(len(recs), 3)
@@ -833,7 +833,7 @@ class TestExportFlatViewAndIntegration(unittest.TestCase):
         ast.parse(patched_src)
 
         patched_path = self.root / "pyquaddir_merged_check.py"
-        patched_path.write_text(patched_src, encoding="utf-8")
+        patched_path.write_text(patched_src, encoding="utf-8", newline="\n")
         profile_dir = self.root / "isolated_profile"
         profile_dir.mkdir()
 

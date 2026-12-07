@@ -52,7 +52,7 @@ def probe(module_name, phase, folder):
             expected = folder / 'removed' if phase == 'write' else folder
             assert mod.safe_norm_path(state['pane_tabs'][1][1]) == mod.safe_norm_path(str(expected)), state
             assert win.grab().save(str(folder / (phase + '.png')))
-            (folder / (phase + '.json')).write_text(json.dumps(state), encoding='utf-8')
+            (folder / (phase + '.json')).write_text(json.dumps(state), encoding='utf-8', newline="\n")
             if phase == 'delete':
                 # The fallback must not access any C++ widgets, even while dirty.
                 callback = win._save_config_on_exit
