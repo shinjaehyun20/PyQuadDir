@@ -1,0 +1,15 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  core-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install PyQt6 pytest openpyxl python-docx python-pptx
+      - run: pytest tests/test_xray_diff_engine.py tests/test_folder_structure_compare.py tests/test_msvc_runtime_policy.py tests/test_build_engine_contract.py
