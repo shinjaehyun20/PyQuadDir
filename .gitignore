@@ -19,3 +19,18 @@ test-profile/
 # User runtime configuration
 .pyquaddir_config.json
 .qdir_py_config.json
+.pyquaddir_session.json
+.qdir_session.json
+
+# Logs, caches, and machine-local secrets
+logs/
+*.log
+.pytest_cache/
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key

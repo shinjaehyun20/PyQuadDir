@@ -1,0 +1,9 @@
+[
+  {
+    "name": "4분할 파일 탐색기",
+    "target": "run.bat",
+    "arguments": "",
+    "icon": "",
+    "workingDirectory": "."
+  }
+]

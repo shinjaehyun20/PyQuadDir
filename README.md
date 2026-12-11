@@ -28,6 +28,16 @@
 
 ---
 
+![PyQuadDir 네 개 탐색 패널과 파일 미리보기](docs/screenshots/01-four-pane.png)
+
+## 소스로 1분 안에 실행하기
+
+1. 저장소를 내려받고 Python 3.11 이상이 설치되어 있는지 확인합니다.
+2. Windows에서 `run.bat`를 더블클릭합니다. macOS·Linux에서 `sh run.sh`를 실행합니다. 처음 실행하면 `.venv`와 의존성을 준비한 뒤 탐색기 창이 열립니다.
+3. Windows 바로가기를 추가하려면 저장소에서 `powershell -NoProfile -ExecutionPolicy Bypass -File .\setup\setup_desktop.ps1`을 실행합니다. 바탕화면과 시작 메뉴의 `PickleTools`에서 **4분할 파일 탐색기**를 열 수 있습니다. 제거에는 `setup\remove_shortcuts.ps1`을 사용합니다.
+
+이미지, PDF, Office 문서와 한글 문서를 로컬에서 미리 볼 수 있습니다. AI 런타임이나 API 키가 필요 없습니다. 실행 흐름은 [구성 문서](docs/ARCHITECTURE.md), 배포 조건은 [MIT 라이선스](LICENSE)에서 확인할 수 있습니다.
+
 ## Windows에서 바로 시작
 
 ### [⬇ Windows 64-bit용 PyQuadDir.exe 다운로드](https://github.com/shinjaehyun20/PyQuadDir/releases/latest/download/PyQuadDir.exe)

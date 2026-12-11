@@ -1,0 +1,5 @@
+PyQt6==6.11.0
+PyQt6-Qt6==6.11.2
+PyQt6-sip==13.13.0
+olefile==0.47
+pywin32==311; sys_platform == "win32"

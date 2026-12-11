@@ -127,9 +127,15 @@ class TestSecurityAndImportGuardrails(unittest.TestCase):
             real_file.write_text("safe", encoding="utf-8", newline="\n")
             self.assertFalse(xdiff.is_reparse_or_symlink(real_file))
 
-            # Self-referential symlink loop + external escape symlink
+            # Windows junctions exercise reparse handling without developer mode.
             loop_link = base / "infinite_loop"
-            os.symlink(base, loop_link)
+            if os.name == "nt":
+                import _winapi
+
+                _winapi.CreateJunction(str(base), str(loop_link))
+                self.addCleanup(lambda: loop_link.rmdir() if loop_link.exists() else None)
+            else:
+                os.symlink(base, loop_link, target_is_directory=True)
             self.assertTrue(xdiff.is_reparse_or_symlink(loop_link))
 
             with os.scandir(base) as it:
@@ -351,9 +357,16 @@ class TestSnapshotStoreEngine(unittest.TestCase):
             f_deep = deep / "깊은파일.py"
             f_deep.write_text("val = 100\n", encoding="utf-8", newline="\n")
 
-            outside = root / "outside_secret.txt"
-            outside.write_text("TOP SECRET", encoding="utf-8", newline="\n")
-            os.symlink(outside, target / "bad_symlink.txt")
+            outside = root / "unrelated"
+            outside.mkdir()
+            (outside / "sample.txt").write_text("unrelated", encoding="utf-8", newline="\n")
+            linked = target / "linked-directory"
+            if os.name == "nt":
+                import _winapi
+
+                _winapi.CreateJunction(str(outside), str(linked))
+            else:
+                os.symlink(outside, linked, target_is_directory=True)
 
             before_entries = {p.name for p in target.iterdir()}
             meta = store.save_snapshot(target)

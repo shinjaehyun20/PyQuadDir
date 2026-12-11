@@ -1,6 +1,6 @@
 [project]
 name = "pyquaddir"
-version = "3.2.1"
+version = "3.3.0"
 description = "Quad-Pane Explorer for Windows with Archive Safe-Guard, X-Ray Diff, and HWP/Office Preview"
 readme = "README.md"
 license = {text = "MIT"}

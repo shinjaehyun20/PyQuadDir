@@ -15,7 +15,8 @@ class PackagingEnvironment(unittest.TestCase):
     @unittest.skipUnless(platform.system() == "Windows", "Windows DLL search contract")
     def test_host_path_removed_parent_and_caller_temp_preserved(self):
         contaminated = "C:/host-tool/poppler/Library/bin;C:/other-runtime/bin"
-        with mock.patch.dict(os.environ, {"PATH": contaminated}):
+        # Replace the mapping in-process so Win32 empty environment values stay intact.
+        with mock.patch.object(build_exe.os, "environ", {**os.environ, "PATH": contaminated}):
             before = os.environ.copy()
             env = build_exe.packaging_environment()
             self.assertEqual(dict(os.environ), before)
