@@ -23,8 +23,8 @@ PyQuadDir v3.4.0 Phase 1 Integration & Regression Test Suite (`test_phase1_integ
        - `PyQuadDirAddonController` `250ms` 디바운스 + `AsyncScanCoordinator` 백그라운드 레이더 스캔,
          파일명 셀(`item(row, 0).text()`) 및 `UserRole` 무오염 + `유형` 컬럼(`[Git M]`, `[Δ M]`, `[Δ N건]`) 배지 표기,
          레이더 갱신 시 다중 선택·포커스 행·스크롤 위치 완벽 보존
-       - `"Δ 변경된 항목만 보기 (Ctrl+Shift+D)"` 필터 토글, `🧰 도구 ▾` / 우클릭 메뉴 4종 액션,
-         모달리스 Diff 상세 다이얼로그(`Ctrl+D`) 및 클립보드 Unified Diff 복사
+       - `"Δ 변경된 항목만 보기 (Ctrl+Shift+D)"` 필터 토글, `도구 ▾` / 우클릭 메뉴 4종 액션,
+         모달리스 Diff 상세 다이얼로그(`Ctrl+D`) 및 클립보드 변경 비교 복사
        - Tkinter 폴백(`install_tk_addons`, `_tk_save_snapshot`, `_tk_show_change_summary`) 및 `atexit` / `closeEvent`
          `AsyncScanCoordinator.shutdown()` 정상 정리
   2. [Mode B — Real PyQt6 Offscreen GUI Subprocess Probe]:
@@ -357,7 +357,7 @@ def build_reference_xray_diff_module(
         chg = int(radar.get("total_changed", 0)) if isinstance(radar, dict) else 0
         return (
             f"<div class='pyquaddir-dir-xray' data-theme='{theme_tag}'>"
-            f"<h3>📂 X-Ray: {html.escape(str(xray.get('dir_name', '')))}</h3>"
+            f"<h3>X-Ray: {html.escape(str(xray.get('dir_name', '')))}</h3>"
             f"<p>폴더 {xray.get('dir_count', 0)}개 · 파일 {xray.get('file_count', 0)}개 · 변경 {chg}건</p>"
             f"</div>"
         )
@@ -2433,7 +2433,7 @@ class TestPhase1ASTIntegration(unittest.TestCase):
                 inspector.inspect_path(str(self.clean_dir))
                 stale_seq = inspector._inspect_seq
                 self.assertTrue(inspector.html_browser.isVisible())
-                self.assertIn("X-Ray", inspector.html_browser.toHtml())
+                self.assertIn("폴더 분석", inspector.html_browser.toHtml())
                 # Immediately switch to workspace before clean_dir finishes
                 inspector.inspect_path(str(self.workspace))
                 ctrl.wait_for_radar_scans(timeout=3.0)
@@ -2535,10 +2535,10 @@ class TestPhase1ASTIntegration(unittest.TestCase):
             self.assertEqual(len(ctx_menu.submenus), 1)
             act_texts = [a.text() for a in ctx_menu.submenus[0].actions]
             for expected_label in (
-                "📸 현재 폴더 기준선(Snapshot) 저장 (Ctrl+Shift+S)",
-                "🗑️ 현재 폴더 기준선(Snapshot) 해제",
+                "현재 폴더 기준선 저장 (Ctrl+Shift+S)",
+                "현재 폴더 기준선 해제",
                 "Δ 변경 항목만 필터링 토글 (Ctrl+Shift+D)",
-                "🔀 선택 파일 변경점(Diff) 상세 창 열기 (Ctrl+D)",
+                "선택 파일 변경 비교 (Ctrl+D)",
             ):
                 self.assertTrue(any(expected_label in t for t in act_texts), f"Missing menu item: {expected_label}")
 
@@ -2561,7 +2561,7 @@ class TestPhase1ASTIntegration(unittest.TestCase):
             tk_app = tk_cls()
             self.assertTrue(getattr(tk_app, "_tk_addons_installed", False))
             menu_labels = [lbl for lbl, _ in tk_app.m_tools.commands]
-            self.assertIn("📸 현재 폴더 기준선(Snapshot) 저장", menu_labels)
+            self.assertIn("현재 폴더 기준선 저장", menu_labels)
             self.assertIn("Δ 변경 항목 요약 보기", menu_labels)
 
             tk_tab = types.SimpleNamespace(

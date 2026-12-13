@@ -83,6 +83,7 @@ def measure():
                 for pane in win.panes:
                     pane.path_title_label.setText("C:/sample")
                     pane.current_tab().address_edit.setText("C:/sample")
+                win.statusBar().showMessage("샘플 폴더 · 파일 35개")
                 assert win.grab().save(str(out) + "-" + mode + ".png")
             if mode == "quad":
                 result["height"] = table.viewport().height()
@@ -93,6 +94,14 @@ def measure():
                  and large.name in table.item(1, 0).data(256))
             table.viewport().repaint()
             result["first_ms"] = elapsed(t)
+            from PyQt6.QtTest import QTest
+            from PyQt6.QtCore import Qt
+            key_time = clock()
+            QTest.keyClick(win, Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
+            app.processEvents()
+            if tab.address_edit.hasSelectedText():
+                result["key_ms"] = elapsed(key_time)
+            table.setFocus()
             pump(lambda: table.rowCount() >= 20001)
             result["full_ms"] = elapsed(t)
             frames = []
@@ -103,6 +112,7 @@ def measure():
                 table.viewport().repaint()
                 frames.append(elapsed(tick))
             result["scroll_ms"] = frames
+            result["scroll_under_16_67"] = sum(g < 1000/60 for g in frames)
             tab.navigate_to(str(small))
             pump(lambda: table.rowCount() == 36)
             t = clock()
@@ -124,10 +134,16 @@ def measure():
             result["search_available"] = hasattr(win, "open_search")
             if os.getenv("PQ_NETWORK"):
                 t = clock()
-                tab.navigate_to(os.environ["PQ_NETWORK"])
+                assert tab.navigate_to(os.environ["PQ_NETWORK"])
+                assert Path(tab.current_path) == Path(os.environ["PQ_NETWORK"])
                 pump(lambda: not getattr(tab, "_loading", False))
                 result["network_ms"] = elapsed(t)
                 result["network_rows"] = table.rowCount()
+        if scale == "1":
+            win.resize(320, 420)
+            app.processEvents()
+            result["minimum_window"] = [win.width(), win.height()]
+            assert win.overflow.isVisible()
         out.with_suffix(out.suffix + ".json").write_text(json.dumps(result, indent=2))
         print(result, flush=True)
     except BaseException as e:
@@ -143,7 +159,8 @@ def hook(app):
     from PyQt6.QtGui import QFontDatabase
     for name in ("malgun", "malgunbd"):
         QFontDatabase.addApplicationFont(f"C:/Windows/Fonts/{name}.ttf")
-    QFontDatabase.addApplicationFont("C:/Windows/Fonts/seguisym.ttf")
+    for font in ("seguisym", "segoeui", "arial", "consola"):
+        QFontDatabase.addApplicationFont(f"C:/Windows/Fonts/{font}.ttf")
     QTimer.singleShot(0, measure)
     return original()
 

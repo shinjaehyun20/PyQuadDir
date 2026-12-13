@@ -59,6 +59,10 @@ def exercise():
         assert hasattr(page, "model"), "Ctrl+F did not open a result tab"
         wait_for_jobs(win)
         assert len(page.model.paths) == 100
+        controller = win._addons_controller
+        controller._apply_radar_result("radar:0", str(tree), {"total_changed": 1})
+        assert controller.toggle_tab_lock_in_pane(pane) is None
+        wait_for_jobs(win)
         page.view.setFocus()
         QTest.keyClick(page.view, Qt.Key.Key_F3)
         assert page.view.currentIndex().row() == 1

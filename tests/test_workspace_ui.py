@@ -107,7 +107,7 @@ def probe(module, phase, folder):
                 assert tabs.tabToolTip(0).startswith(name + " 2")
                 assert "운영" in tabs.tabText(1)
                 select_menu("이 탭 잠금", context_tab=0)
-                assert "🔒" in tabs.tabText(0) and name in tabs.tabText(0)
+                assert "[잠금]" in tabs.tabText(0) and name in tabs.tabText(0)
                 tabs.tabCloseRequested.emit(0)
                 assert tabs.count() == 2
                 select_menu("탭 잠금 해제", context_tab=0)

@@ -41,8 +41,8 @@ def test_exclusions_and_junction(tmp_path):
         subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True)
     else:
         link.symlink_to(target, target_is_directory=True)
-    assert not run(root)
-    assert run(root, exclude="") == [excluded / "hidden.txt"]
+    assert not run(root, hidden=True)
+    assert run(root, exclude="", hidden=True) == [excluded / "hidden.txt"]
 
 
 def test_snapshot_same_mtime_and_size(tmp_path):

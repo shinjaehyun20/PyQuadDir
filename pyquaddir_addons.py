@@ -2510,7 +2510,7 @@ def _open_multi_rename_dialog(
     theme = ADDON_THEMES["dark" if dark_mode else "light"]
 
     dlg = QtWidgets.QDialog(parent)
-    dlg.setWindowTitle("✏️ 일괄 이름 바꾸기 (Multi-Rename Tool — Ctrl+M)")
+    dlg.setWindowTitle("일괄 이름 바꾸기 (Multi-Rename Tool — Ctrl+M)")
     dlg.resize(980, 660)
     dlg.setStyleSheet(build_addon_dialog_qss(dark_mode))
 
@@ -2598,7 +2598,7 @@ def _open_multi_rename_dialog(
     grid.addWidget(QtWidgets.QLabel("새 확장자:"), 3, 2)
     grid.addWidget(ed_ext, 3, 3)
 
-    btn_insert_n = QtWidgets.QPushButton("🔢 접미사에 _[N] 삽입")
+    btn_insert_n = QtWidgets.QPushButton("접미사에 _[N] 삽입")
     btn_insert_n.clicked.connect(lambda: ed_suffix.setText(ed_suffix.text() + "_[N]"))
     grid.addWidget(btn_insert_n, 3, 4, 1, 2)
     root_lay.addWidget(form_group)
@@ -2621,9 +2621,9 @@ def _open_multi_rename_dialog(
     root_lay.addWidget(tbl, stretch=1)
 
     btn_bar = QtWidgets.QHBoxLayout()
-    btn_undo = QtWidgets.QPushButton("↩️ 직전 일괄 변경 실행 취소 (Undo)")
+    btn_undo = QtWidgets.QPushButton("직전 일괄 변경 실행 취소 (Undo)")
     btn_reset = QtWidgets.QPushButton("초기화")
-    btn_apply = QtWidgets.QPushButton("✅ 안전 검증 후 일괄 이름 변경 실행")
+    btn_apply = QtWidgets.QPushButton("안전 검증 후 일괄 이름 변경 실행")
     btn_apply.setObjectName("PrimaryActionBtn")
     btn_close = QtWidgets.QPushButton("닫기")
 
@@ -2640,10 +2640,10 @@ def _open_multi_rename_dialog(
         if undo_stack:
             last = undo_stack[-1]
             btn_undo.setEnabled(True)
-            btn_undo.setText(f"↩️ 직전 일괄 변경 실행 취소 ({len(last.entries)}개 복원)")
+            btn_undo.setText(f"직전 일괄 변경 실행 취소 ({len(last.entries)}개 복원)")
         else:
             btn_undo.setEnabled(False)
-            btn_undo.setText("↩️ 실행 취소 내역 없음")
+            btn_undo.setText("실행 취소 내역 없음")
 
     def _current_rule() -> MultiRenameRule:
         ext_mode_val = ExtensionMode(cmb_ext.currentData())
@@ -2691,7 +2691,7 @@ def _open_multi_rename_dialog(
             tbl.setItem(r_i, 3, c3)
 
         if plan.has_errors:
-            lbl_status.setText(f"⚠️ 충돌/규칙 오류 {len(plan.error_messages)}건 감지 — 실행이 사전 차단됩니다: {plan.error_messages[0]}")
+            lbl_status.setText(f"충돌/규칙 오류 {len(plan.error_messages)}건 감지 — 실행이 사전 차단됩니다: {plan.error_messages[0]}")
             lbl_status.setStyleSheet(
                 f"background-color: {theme['badge_err_bg']}; color: {theme['badge_err_fg']}; padding: 6px 10px; border-radius: 5px; font-weight: 700;"
             )
@@ -2807,7 +2807,7 @@ def _open_compare_panes_dialog(
     dlg = QtWidgets.QDialog(parent)
     dlg.setObjectName("PanelFolderCompare")
     dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-    dlg.setWindowTitle("⚖️ 패널 간 폴더 비교 · 동기화 미리보기 (Compare Panes — Shift+F2)")
+    dlg.setWindowTitle("패널 간 폴더 비교 · 동기화 미리보기 (Compare Panes — Shift+F2)")
     screen = (parent.screen() if parent is not None else dlg.screen()).availableGeometry()
     dlg.resize(min(1060, screen.width() - 16), min(680, screen.height() - 42))
     dlg.setStyleSheet(build_addon_dialog_qss(dark_mode))
@@ -2836,7 +2836,7 @@ def _open_compare_panes_dialog(
     cmb_filter.addItem("우측 전용 항목만", CompareStatus.RIGHT_ONLY.value)
     cmb_filter.addItem("양쪽 항목이 다른 경우", "mismatch_only")
 
-    btn_run_cmp = QtWidgets.QPushButton("🔍 다시 비교")
+    btn_run_cmp = QtWidgets.QPushButton("다시 비교")
     btn_run_cmp.setObjectName("PrimaryActionBtn")
 
     top_grid.addWidget(QtWidgets.QLabel("좌측(기준) 패널:"), 0, 0)
@@ -2882,9 +2882,9 @@ def _open_compare_panes_dialog(
     chk_rename_conflict = QtWidgets.QCheckBox("동명 파일 존재 시 안전 사본(_sync_N)으로 저장 (원본 덮어쓰기 영구 금지)")
     btn_sel_left = QtWidgets.QPushButton("좌측 전용 전체 체크")
     btn_sel_right = QtWidgets.QPushButton("우측 전용 전체 체크")
-    btn_copy_lr = QtWidgets.QPushButton("➡️ 체크 항목 좌측 → 우측 복사")
+    btn_copy_lr = QtWidgets.QPushButton("체크 항목 좌측 → 우측 복사")
     btn_copy_lr.setObjectName("PrimaryActionBtn")
-    btn_copy_rl = QtWidgets.QPushButton("⬅️ 체크 항목 우측 → 좌측 복사")
+    btn_copy_rl = QtWidgets.QPushButton("⬅체크 항목 우측 → 좌측 복사")
     btn_close = QtWidgets.QPushButton("닫기")
 
     act_bar.addWidget(chk_rename_conflict, 0, 0, 1, 3)
@@ -3004,7 +3004,7 @@ def _open_compare_panes_dialog(
             pending = None
         poll.stop()
         fill_timer.stop()
-        btn_run_cmp.setText("🔍 다시 비교")
+        btn_run_cmp.setText("다시 비교")
 
     def _run_compare() -> None:
         nonlocal cancel_event, pending
@@ -3033,7 +3033,7 @@ def _open_compare_panes_dialog(
             return
         finished, pending = pending, None
         poll.stop()
-        btn_run_cmp.setText("🔍 다시 비교")
+        btn_run_cmp.setText("다시 비교")
         try:
             state["summary"] = finished.result()
         except CancelledError:
@@ -3147,12 +3147,12 @@ def _open_compare_panes_dialog(
         )
         on_synced_callback()
         _run_compare()
-        msg_lines = [f"✅ 안전 복사 완료: {res.copied_count}개"]
+        msg_lines = [f"안전 복사 완료: {res.copied_count}개"]
         if res.skipped_conflicts:
-            msg_lines.append(f"🛡️ 덮어쓰기 보호로 건너뜀: {len(res.skipped_conflicts)}개")
+            msg_lines.append(f"덮어쓰기 보호로 건너뜀: {len(res.skipped_conflicts)}개")
             msg_lines.extend(res.skipped_conflicts[:5])
         if res.errors:
-            msg_lines.append(f"⚠️ 오류: {len(res.errors)}개")
+            msg_lines.append(f"오류: {len(res.errors)}개")
             msg_lines.extend(res.errors[:5])
         QtWidgets.QMessageBox.information(dlg, "동기화 복사 결과", "\n".join(msg_lines))
 
@@ -3220,7 +3220,7 @@ def _open_checksum_duplicate_dialog(
     theme = ADDON_THEMES["dark" if dark_mode else "light"]
 
     dlg = QtWidgets.QDialog(parent)
-    dlg.setWindowTitle("🔐 파일 해시 계산·검증 및 3단계 고속 중복 파일 찾기 (Ctrl+Shift+H)")
+    dlg.setWindowTitle("파일 해시 계산·검증 및 3단계 고속 중복 파일 찾기 (Ctrl+Shift+H)")
     dlg.resize(1020, 660)
     dlg.setStyleSheet(build_addon_dialog_qss(dark_mode))
 
@@ -3234,8 +3234,8 @@ def _open_checksum_duplicate_dialog(
     verify_row = QtWidgets.QHBoxLayout()
     ed_expected = QtWidgets.QLineEdit("")
     ed_expected.setPlaceholderText("비교할 해시값(MD5 32자 / SHA-1 40자 / SHA-256 64자) 입력 또는 붙여넣기")
-    btn_paste_clip = QtWidgets.QPushButton("📋 클립보드 해시 붙여넣기")
-    btn_export_sha = QtWidgets.QPushButton("💾 .sha256 매니페스트 저장")
+    btn_paste_clip = QtWidgets.QPushButton("클립보드 해시 붙여넣기")
+    btn_export_sha = QtWidgets.QPushButton(".sha256 매니페스트 저장")
     verify_row.addWidget(QtWidgets.QLabel("해시 대조:"))
     verify_row.addWidget(ed_expected, stretch=1)
     verify_row.addWidget(btn_paste_clip)
@@ -3263,9 +3263,9 @@ def _open_checksum_duplicate_dialog(
     tbl_hash.setColumnWidth(5, 130)
     h_lay.addWidget(tbl_hash, stretch=1)
 
-    btn_copy_sha256 = QtWidgets.QPushButton("📋 선택 행 SHA-256 클립보드 복사")
+    btn_copy_sha256 = QtWidgets.QPushButton("선택 행 SHA-256 클립보드 복사")
     h_lay.addWidget(btn_copy_sha256)
-    tabs.addTab(tab_hash, "🔐 파일 해시 계산 · 검증 (MD5 / SHA-1 / SHA-256)")
+    tabs.addTab(tab_hash, "파일 해시 계산 · 검증 (MD5 / SHA-1 / SHA-256)")
 
     tab_dup = QtWidgets.QWidget()
     d_lay = QtWidgets.QVBoxLayout(tab_dup)
@@ -3277,7 +3277,7 @@ def _open_checksum_duplicate_dialog(
     sp_min_kb.setRange(0, 1024 * 1024)
     sp_min_kb.setValue(0)
     sp_min_kb.setSuffix(" KB 이상 (0=1B 이상)")
-    btn_scan_dup = QtWidgets.QPushButton("🚀 3단계 고속 중복 스캔 시작 (크기 → 앞·뒤 4KB → SHA-256)")
+    btn_scan_dup = QtWidgets.QPushButton("3단계 고속 중복 스캔 시작 (크기 → 앞·뒤 4KB → SHA-256)")
     btn_scan_dup.setObjectName("PrimaryActionBtn")
     dup_ctrl.addWidget(QtWidgets.QLabel(f"대상 폴더: {current_dir}"))
     dup_ctrl.addStretch(1)
@@ -3311,12 +3311,12 @@ def _open_checksum_duplicate_dialog(
 
     dup_btn_row = QtWidgets.QHBoxLayout()
     btn_mark_newer = QtWidgets.QPushButton("그룹별 가장 오래된 원본 1개 제외 · 나머지 체크")
-    btn_select_in_pane = QtWidgets.QPushButton("🔍 체크된 항목을 현재 탐색기 패널에서 선택")
+    btn_select_in_pane = QtWidgets.QPushButton("체크된 항목을 현재 탐색기 패널에서 선택")
     dup_btn_row.addWidget(btn_mark_newer)
     dup_btn_row.addStretch(1)
     dup_btn_row.addWidget(btn_select_in_pane)
     d_lay.addLayout(dup_btn_row)
-    tabs.addTab(tab_dup, "🧬 중복 파일 찾기 (3단계 고속 스캔 · 자동삭제 없음)")
+    tabs.addTab(tab_dup, "중복 파일 찾기 (3단계 고속 스캔 · 자동삭제 없음)")
 
     close_btn = QtWidgets.QPushButton("닫기")
     close_btn.clicked.connect(dlg.accept)
@@ -3374,12 +3374,12 @@ def _open_checksum_duplicate_dialog(
 
         if exp_str.strip() and hash_records:
             if any_match:
-                lbl_verify_badge.setText("✅ 입력한 해시값과 일치하는 파일이 확인되었습니다.")
+                lbl_verify_badge.setText("입력한 해시값과 일치하는 파일이 확인되었습니다.")
                 lbl_verify_badge.setStyleSheet(
                     f"background-color: {theme['badge_ok_bg']}; color: {theme['badge_ok_fg']}; padding: 6px 10px; border-radius: 5px; font-weight: 700;"
                 )
             else:
-                lbl_verify_badge.setText("❌ 입력한 해시값과 일치하는 파일이 없습니다.")
+                lbl_verify_badge.setText("입력한 해시값과 일치하는 파일이 없습니다.")
                 lbl_verify_badge.setStyleSheet(
                     f"background-color: {theme['badge_err_bg']}; color: {theme['badge_err_fg']}; padding: 6px 10px; border-radius: 5px; font-weight: 700;"
                 )
@@ -3489,7 +3489,7 @@ def _open_export_list_dialog(
     QtWidgets = qt["QtWidgets"]
 
     dlg = QtWidgets.QDialog(parent)
-    dlg.setWindowTitle("📤 파일 목록 내보내기 (CSV / Markdown / HTML / TXT — Ctrl+Shift+E)")
+    dlg.setWindowTitle("파일 목록 내보내기 (CSV / Markdown / HTML / TXT — Ctrl+Shift+E)")
     dlg.resize(560, 310)
     dlg.setStyleSheet(build_addon_dialog_qss(dark_mode))
 
@@ -3513,7 +3513,7 @@ def _open_export_list_dialog(
     lay.addWidget(grp)
 
     btn_row = QtWidgets.QHBoxLayout()
-    btn_export = QtWidgets.QPushButton("💾 파일로 저장 (기존 파일 덮어쓰기 차단)")
+    btn_export = QtWidgets.QPushButton("파일로 저장 (기존 파일 덮어쓰기 차단)")
     btn_export.setObjectName("PrimaryActionBtn")
     btn_cancel = QtWidgets.QPushButton("취소")
     btn_row.addStretch(1)
@@ -3740,14 +3740,14 @@ def _open_file_diff_detail_dialog(
     dlg = QtWidgets.QDialog(parent)
     fname = Path(file_path).name
     engine_label = str(diff_bundle.get("source") or diff_bundle.get("engine") or "변경점").upper()
-    dlg.setWindowTitle(f"🔀 파일 변경점(Diff) 상세 보기 — {fname} [{engine_label}]")
+    dlg.setWindowTitle(f"파일 변경 비교 상세 보기 — {fname} [{engine_label}]")
     dlg.resize(920, 640)
     dlg.setStyleSheet(build_addon_dialog_qss(dark_mode))
     if hasattr(dlg, "setAttribute") and hasattr(QtCore.Qt, "WidgetAttribute"):
         dlg.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose, True)
 
     lay = QtWidgets.QVBoxLayout(dlg)
-    hdr_lbl = QtWidgets.QLabel(f"📄 {fname}   —   {file_path}")
+    hdr_lbl = QtWidgets.QLabel(f"{fname}   —   {file_path}")
     if hasattr(hdr_lbl, "setWordWrap"):
         hdr_lbl.setWordWrap(True)
     lay.addWidget(hdr_lbl)
@@ -3762,7 +3762,7 @@ def _open_file_diff_detail_dialog(
     lay.addWidget(browser, stretch=1)
 
     btn_row = QtWidgets.QHBoxLayout()
-    btn_copy = QtWidgets.QPushButton("📋 Unified Diff 클립보드 복사")
+    btn_copy = QtWidgets.QPushButton("Unified Diff 클립보드 복사")
     if hasattr(btn_copy, "setObjectName"):
         btn_copy.setObjectName("PrimaryActionBtn")
     btn_close = QtWidgets.QPushButton("닫기")
@@ -3780,7 +3780,7 @@ def _open_file_diff_detail_dialog(
             clip = qapp.clipboard()
             if clip is not None:
                 clip.setText(raw_diff)
-        btn_copy.setText("✅ Unified Diff 복사 완료")
+        btn_copy.setText("변경 비교 복사 완료")
         if on_copied_cb is not None:
             on_copied_cb(raw_diff)
 
@@ -3814,7 +3814,7 @@ def save_tk_directory_snapshot(dir_path: str, owner: Any = None) -> str:
     meta = store.save_snapshot(norm_dir)
     file_cnt = meta.get("file_count", meta.get("count", "")) if isinstance(meta, dict) else ""
     cnt_note = f" (파일 {file_cnt}개)" if file_cnt != "" else ""
-    return f"현재 폴더 기준선(Snapshot)을 저장했습니다{cnt_note}:\n{norm_dir}\n저장소: {storage_dir}"
+    return f"현재 폴더 기준선을 저장했습니다{cnt_note}:\n{norm_dir}\n저장소: {storage_dir}"
 
 
 def format_tk_directory_change_summary(dir_path: str, owner: Any = None) -> Tuple[str, str]:
@@ -3822,7 +3822,7 @@ def format_tk_directory_change_summary(dir_path: str, owner: Any = None) -> Tupl
     xd = _get_xray_diff_module()
     if xd is None or not hasattr(xd, "scan_directory_change_radar"):
         msg = "변경점 분석 모듈(pyquaddir_xray_diff)이 설치되어 있지 않습니다."
-        return (f"ℹ️ {msg}", msg)
+        return (f"{msg}", msg)
     norm_dir = safe_norm_path(dir_path)
     storage_dir = resolve_snapshot_storage_dir(owner)
     store = (
@@ -3833,11 +3833,11 @@ def format_tk_directory_change_summary(dir_path: str, owner: Any = None) -> Tupl
     radar = xd.scan_directory_change_radar(norm_dir, snapshot_store=store)
     if not radar or int(radar.get("total_changed", 0)) <= 0:
         summary = "변경 항목 없음 (Git / Snapshot 기준선 대비 깨끗함)"
-        return (f"✅ {summary}", f"대상 폴더: {norm_dir}\n\n{summary}")
+        return (f"{summary}", f"대상 폴더: {norm_dir}\n\n{summary}")
 
     engine = "Git" if str(radar.get("engine", "")).lower() == "git" else "Snapshot"
     total_changed = int(radar.get("total_changed", 0))
-    summary = f"📡 [{engine}] 변경 항목 총 {total_changed:,}건"
+    summary = f"[{engine}] 변경 항목 총 {total_changed:,}건"
     lines = [f"대상 폴더: {norm_dir}", f"감지 엔진: {engine} (총 {total_changed:,}건 변경)", ""]
 
     for fname, badge in sorted((radar.get("direct_file_badges") or {}).items()):
@@ -3858,7 +3858,7 @@ def install_tk_addons(
     messagebox_mod: Optional[Any] = None,
 ) -> Dict[str, Callable[[], None]]:
     """
-    Tkinter 폴백(`TkQDirApp`) 도구 메뉴에 기준선(Snapshot) 저장 및 변경 항목 요약 보기 명령을
+    Tkinter 폴백(`TkQDirApp`) 도구 메뉴에 기준선 저장 및 변경 항목 요약 보기 명령을
     비침투적으로 장착하고 `atexit` 정리 루틴을 연결합니다.
     """
     existing = getattr(tk_app, "_tk_addons_handlers", None)
@@ -3886,9 +3886,9 @@ def install_tk_addons(
         try:
             msg = save_tk_directory_snapshot(tab.current_path, owner=tk_app)
             if hasattr(tab, "summary_var"):
-                tab.summary_var.set(f"📸 기준선(Snapshot) 저장 완료: {tab.current_path}")
+                tab.summary_var.set(f"기준선 저장 완료: {tab.current_path}")
             if hasattr(mbox, "showinfo"):
-                mbox.showinfo("현재 폴더 기준선(Snapshot) 저장", msg)
+                mbox.showinfo("현재 폴더 기준선 저장", msg)
         except Exception as exc:
             if hasattr(mbox, "showwarning"):
                 mbox.showwarning("기준선 스냅샷 오류", str(exc))
@@ -3930,7 +3930,7 @@ def install_tk_addons(
     if target_menu is not None and hasattr(target_menu, "add_command"):
         if hasattr(target_menu, "add_separator"):
             target_menu.add_separator()
-        target_menu.add_command(label="📸 현재 폴더 기준선(Snapshot) 저장", command=_save_snapshot)
+        target_menu.add_command(label="현재 폴더 기준선 저장", command=_save_snapshot)
         target_menu.add_command(label="Δ 변경 항목 요약 보기", command=_show_change_summary)
 
     handlers: Dict[str, Callable[[], None]] = {
@@ -3978,7 +3978,7 @@ class PyQuadDirAddonController:
 
         if hasattr(self.win, "cmd_tb"):
             self.btn_tools = QtWidgets.QToolButton()
-            self.btn_tools.setText("🧰 도구 ▾")
+            self.btn_tools.setText("도구 ▼")
             self.btn_tools.setToolTip(
                 "부가기능 도구 모음: 일괄 이름 바꾸기(Ctrl+M), 패널 비교(Shift+F2), 폴더 용량(Alt+Shift+Enter), 해시/중복 찾기, 목록 내보내기, 플랫 뷰(Ctrl+B)"
             )
@@ -3996,11 +3996,11 @@ class PyQuadDirAddonController:
                 def _wrapped_compact(tier: str) -> None:
                     orig_compact(tier)
                     if tier == "mobile_portrait":
-                        self.btn_tools.setText("🧰")
+                        self.btn_tools.setText("")
                     elif tier == "mobile_landscape":
-                        self.btn_tools.setText("🧰도구▾")
+                        self.btn_tools.setText("도구▼")
                     else:
-                        self.btn_tools.setText("🧰 도구 ▾")
+                        self.btn_tools.setText("도구 ▼")
 
                 self.win._set_toolbar_compact_mode = _wrapped_compact
 
@@ -4095,7 +4095,7 @@ class PyQuadDirAddonController:
         def _wrapped_close_tab(index: int) -> None:
             w = pane.tab_widget.widget(index)
             if w is not None and not self.tab_locks.can_close_tab(w):
-                self._notify("🔒 잠긴 탭은 닫을 수 없습니다. (Ctrl+Shift+L로 탭 잠금 해제 후 닫기)")
+                self._notify("잠긴 탭은 닫을 수 없습니다. (Ctrl+Shift+L로 탭 잠금 해제 후 닫기)")
                 return
             if w is not None:
                 self.tab_locks.unregister(w)
@@ -4115,7 +4115,7 @@ class PyQuadDirAddonController:
                     txt = pane.tab_widget.tabText(i)
                     badges = ""
                     if self.tab_locks.is_locked(w):
-                        badges += "🔒 "
+                        badges += "[잠금] "
                     if getattr(w, "_flat_view_enabled", False):
                         badges += "[플랫] "
                     if getattr(w, "_changes_only_enabled", False):
@@ -4157,19 +4157,19 @@ class PyQuadDirAddonController:
         if idx < 0:
             idx = pane.tab_widget.currentIndex()
         w = pane.tab_widget.widget(idx)
-        if w is None:
+        if w is None or hasattr(w, "cancel_search"):
             return
 
         menu = QtWidgets.QMenu(pane)
-        act_dup = menu.addAction("📑 이 탭 복제 (Ctrl+Shift+K)")
+        act_dup = menu.addAction("이 탭 복제 (Ctrl+Shift+K)")
         is_locked = self.tab_locks.is_locked(w)
-        act_lock = menu.addAction("🔓 탭 잠금 해제 (Ctrl+Shift+L)" if is_locked else "🔒 이 탭 잠금 (Ctrl+Shift+L)")
+        act_lock = menu.addAction("탭 잠금 해제 (Ctrl+Shift+L)" if is_locked else "이 탭 잠금 (Ctrl+Shift+L)")
         act_root = None
         if is_locked:
             root_p = self.tab_locks.locked_root(w)
-            act_root = menu.addAction(f"📂 잠금 기준 경로로 복귀 ({Path(root_p).name or root_p})")
+            act_root = menu.addAction(f"잠금 기준 경로로 복귀 ({Path(root_p).name or root_p})")
         menu.addSeparator()
-        act_close_others = menu.addAction("❌ 잠기지 않은 다른 탭 모두 닫기")
+        act_close_others = menu.addAction("잠기지 않은 다른 탭 모두 닫기")
 
         ui = getattr(self.win, "workspace_ui", None)
         if ui:
@@ -4332,14 +4332,14 @@ class PyQuadDirAddonController:
                 prefix_tags: List[str] = []
                 if getattr(tab, "_flat_view_enabled", False):
                     trunc_note = " · 상한 도달" if getattr(tab, "_flat_view_truncated", False) else ""
-                    prefix_tags.append(f"🗂️ 플랫 뷰 ON{trunc_note}")
+                    prefix_tags.append(f"플랫 뷰 ON{trunc_note}")
                 if getattr(tab, "_changes_only_enabled", False):
                     prefix_tags.append("Δ 변경된 항목만 보기 ON")
                 curr_norm = safe_norm_path(getattr(tab, "current_path", "")) if getattr(tab, "current_path", "") else ""
                 radar = self._radar_cache.get(curr_norm) if curr_norm else None
                 if radar and int(radar.get("total_changed", 0)) > 0:
                     eng_lbl = "Git" if str(radar.get("engine", "")).lower() == "git" else "Snapshot"
-                    prefix_tags.append(f"📡 {eng_lbl} 변경 {int(radar['total_changed']):,}건")
+                    prefix_tags.append(f"{eng_lbl} 변경 {int(radar['total_changed']):,}건")
                 sel = tab.selected_file_paths()
                 sel_dirs_cached = [
                     self.folder_size_cache[safe_norm_path(sp)]
@@ -4411,66 +4411,66 @@ class PyQuadDirAddonController:
         xd_available = _get_xray_diff_module() is not None
         has_snap = self._has_covering_snapshot(getattr(tab, "current_path", "") if tab else "")
 
-        menu.addAction("✏️ 일괄 이름 바꾸기 (Multi-Rename)...\tCtrl+M").triggered.connect(self.open_multi_rename)
+        menu.addAction("일괄 이름 바꾸기...\tCtrl+M").triggered.connect(self.open_multi_rename)
         a_undo = menu.addAction(
-            f"↩️ 직전 일괄 이름 변경 실행 취소 ({len(self.undo_stack[-1].entries)}개)\tCtrl+Shift+Z"
+            f"직전 일괄 이름 변경 실행 취소 ({len(self.undo_stack[-1].entries)}개)\tCtrl+Shift+Z"
             if self.undo_stack
-            else "↩️ 직전 일괄 이름 변경 실행 취소 (내역 없음)\tCtrl+Shift+Z"
+            else "직전 일괄 이름 변경 실행 취소 (내역 없음)\tCtrl+Shift+Z"
         )
         a_undo.setEnabled(bool(self.undo_stack))
         a_undo.triggered.connect(self.undo_last_multi_rename)
 
         menu.addSeparator()
-        menu.addAction("⚖️ 패널 간 폴더 비교 · 동기화 미리보기...\tShift+F2").triggered.connect(self.open_compare_panes)
-        menu.addAction("📊 폴더 실제 용량 계산 (<DIR> → 실제 크기)\tAlt+Shift+Enter").triggered.connect(
+        menu.addAction("패널 간 폴더 비교 · 동기화 미리보기...\tShift+F2").triggered.connect(self.open_compare_panes)
+        menu.addAction("폴더 실제 용량 계산 (<DIR> → 실제 크기)\tAlt+Shift+Enter").triggered.connect(
             self.calculate_active_folder_sizes
         )
-        menu.addAction("🔐 파일 해시(MD5/SHA) 검증 · 중복 파일 찾기...\tCtrl+Shift+H").triggered.connect(
+        menu.addAction("파일 해시(MD5/SHA) 검증 · 중복 파일 찾기...\tCtrl+Shift+H").triggered.connect(
             self.open_checksum_and_duplicates
         )
 
         menu.addSeparator()
-        a_snap_save = menu.addAction("📸 현재 폴더 기준선(Snapshot) 저장 (Ctrl+Shift+S)")
+        a_snap_save = menu.addAction("현재 폴더 기준선 저장 (Ctrl+Shift+S)")
         a_snap_save.setEnabled(bool(xd_available and tab is not None))
         a_snap_save.triggered.connect(self.save_current_directory_snapshot)
 
-        a_snap_del = menu.addAction("🗑️ 현재 폴더 기준선(Snapshot) 해제")
+        a_snap_del = menu.addAction("현재 폴더 기준선 해제")
         a_snap_del.setEnabled(bool(xd_available and has_snap))
         a_snap_del.triggered.connect(self.delete_current_directory_snapshot)
 
         a_chg_filter = menu.addAction(
-            f"{'✅ ' if changes_only_on else ''}Δ 변경 항목만 필터링 토글 (Ctrl+Shift+D)"
+            f"{'' if changes_only_on else ''}Δ 변경 항목만 필터링 토글 (Ctrl+Shift+D)"
         )
         a_chg_filter.setEnabled(bool(xd_available and tab is not None))
         a_chg_filter.triggered.connect(self.toggle_active_changes_only_filter)
 
-        a_diff_dlg = menu.addAction("🔀 선택 파일 변경점(Diff) 상세 창 열기 (Ctrl+D)")
+        a_diff_dlg = menu.addAction("선택 파일 변경 비교 (Ctrl+D)")
         a_diff_dlg.setEnabled(bool(xd_available and tab is not None))
         a_diff_dlg.triggered.connect(self.open_selected_file_diff_dialog)
 
         menu.addSeparator()
-        menu.addAction("📤 현재 파일 목록 내보내기 (CSV/MD/HTML/TXT)...\tCtrl+Shift+E").triggered.connect(
+        menu.addAction("현재 파일 목록 내보내기 (CSV/MD/HTML/TXT)...\tCtrl+Shift+E").triggered.connect(
             self.open_export_file_list
         )
         a_flat = menu.addAction(
-            f"{'✅ ' if flat_on else ''}🗂️ 플랫 뷰 (하위 폴더 파일 모아보기 토글)\tCtrl+B"
+            f"{'' if flat_on else ''}플랫 뷰 (하위 폴더 파일 모아보기 토글)\tCtrl+B"
         )
         a_flat.triggered.connect(self.toggle_active_flat_view)
 
         menu.addSeparator()
-        menu.addAction("📑 현재 탭 복제 (Duplicate Tab)\tCtrl+Shift+K").triggered.connect(self.duplicate_active_tab)
+        menu.addAction("현재 탭 복제\tCtrl+Shift+K").triggered.connect(self.duplicate_active_tab)
         menu.addAction(
-            f"{'🔓 현재 탭 잠금 해제' if locked_on else '🔒 현재 탭 잠금 (닫기 방지)'}\tCtrl+Shift+L"
+            f"{'현재 탭 잠금 해제' if locked_on else '현재 탭 잠금 (닫기 방지)'}\tCtrl+Shift+L"
         ).triggered.connect(self.toggle_active_tab_lock)
         menu.addSeparator()
-        menu.addAction("⚡ 빠른 폴더 이동 · 명령 팔레트 (Quick Palette)...\tCtrl+P").triggered.connect(
+        menu.addAction("빠른 폴더 이동 · 명령 팔레트 (Quick Palette)...\tCtrl+P").triggered.connect(
             self.open_quick_palette
         )
 
     def populate_tab_context_menu(self, menu: Any, tab: Any, _selected_paths: Sequence[str]) -> None:
         """DirectoryTab 우클릭 메뉴(`_show_context_menu`) 하단에 부가기능 서브메뉴를 주입합니다."""
         menu.addSeparator()
-        sub = menu.addMenu("🧰 고급 부가기능 (이름변경·패널비교·해시·내보내기)") if hasattr(menu, "addMenu") else menu
+        sub = menu.addMenu("고급 부가기능 (이름변경·패널비교·해시·내보내기)") if hasattr(menu, "addMenu") else menu
         self.populate_tools_menu(sub)
 
     def _reselect_paths_in_tab(self, tab: Any, paths: Sequence[str]) -> None:
@@ -4548,7 +4548,7 @@ class PyQuadDirAddonController:
             return
         self.undo_stack.pop()
         self.win.refresh_all_panes()
-        self._notify(f"↩️ 직전 일괄 이름 변경({len(last_batch.entries)}개)을 원본 이름으로 안전하게 복원했습니다.")
+        self._notify(f"직전 일괄 이름 변경({len(last_batch.entries)}개)을 원본 이름으로 안전하게 복원했습니다.")
 
     def open_compare_panes(self) -> None:
         panes = getattr(self.win, "panes", [])
@@ -4607,7 +4607,7 @@ class PyQuadDirAddonController:
         total_b = sum(s.total_bytes for s in computed.values())
         total_f = sum(s.file_count for s in computed.values())
         self._notify(
-            f"📊 폴더 {len(computed):,}개 실제 용량 계산 완료: 총 {format_bytes(total_b)} (하위 파일 {total_f:,}개)"
+            f"폴더 {len(computed):,}개 실제 용량 계산 완료: 총 {format_bytes(total_b)} (하위 파일 {total_f:,}개)"
         )
         return computed
 
@@ -4623,7 +4623,7 @@ class PyQuadDirAddonController:
             if safe_norm_path(tab.current_path).casefold() != first_parent.casefold():
                 tab.navigate_to(first_parent, record_history=True)
             self._reselect_paths_in_tab(tab, paths)
-            self._notify(f"🔍 중복 확인 대상 {len(paths)}개 항목을 선택했습니다. (자동 삭제 없음)")
+            self._notify(f"중복 확인 대상 {len(paths)}개 항목을 선택했습니다. (자동 삭제 없음)")
 
         _open_checksum_duplicate_dialog(
             self.win,
@@ -4649,7 +4649,7 @@ class PyQuadDirAddonController:
         )
         if saved:
             tab.refresh()
-            self._notify(f"📤 파일 목록 내보내기 완료: {saved}")
+            self._notify(f"파일 목록 내보내기 완료: {saved}")
         return saved
 
     def toggle_active_flat_view(self) -> bool:
@@ -4663,16 +4663,16 @@ class PyQuadDirAddonController:
         if hasattr(pane, "_refresh_all_tab_titles"):
             pane._refresh_all_tab_titles()
         self._notify(
-            "🗂️ 플랫 뷰 활성화: 하위 폴더의 모든 파일을 한 화면에 모아 표시합니다. (Ctrl+B로 해제)"
+            "플랫 뷰 활성화: 하위 폴더의 모든 파일을 한 화면에 모아 표시합니다. (Ctrl+B로 해제)"
             if new_state
-            else "📁 일반 폴더 뷰로 복귀했습니다."
+            else "일반 폴더 뷰로 복귀했습니다."
         )
         return new_state
 
     def duplicate_tab_in_pane(self, pane: Any, tab_index: Optional[int] = None) -> Any:
         idx = pane.tab_widget.currentIndex() if tab_index is None else tab_index
         src_tab = pane.tab_widget.widget(idx)
-        if src_tab is None:
+        if src_tab is None or hasattr(src_tab, "cancel_search"):
             return None
         new_tab = pane.add_new_tab(src_tab.current_path)
         for attr in ("sort_by", "sort_asc", "group_by"):
@@ -4681,7 +4681,7 @@ class PyQuadDirAddonController:
         if hasattr(src_tab, "view_mode") and hasattr(new_tab, "set_view_mode"):
             new_tab.set_view_mode(src_tab.view_mode)
         new_tab.refresh()
-        self._notify(f"📑 탭 복제 완료: {src_tab.current_path}")
+        self._notify(f"탭 복제 완료: {src_tab.current_path}")
         return new_tab
 
     def duplicate_active_tab(self) -> Any:
@@ -4691,15 +4691,15 @@ class PyQuadDirAddonController:
     def toggle_tab_lock_in_pane(self, pane: Any, tab_index: Optional[int] = None) -> Optional[TabLockState]:
         idx = pane.tab_widget.currentIndex() if tab_index is None else tab_index
         tab = pane.tab_widget.widget(idx)
-        if tab is None:
+        if tab is None or hasattr(tab, "cancel_search"):
             return None
         st = self.tab_locks.toggle_lock(tab, tab.current_path)
         if hasattr(pane, "_refresh_all_tab_titles"):
             pane._refresh_all_tab_titles()
         self._notify(
-            f"🔒 탭 잠금 설정됨 (기준 경로: {st.locked_root_path})"
+            f"탭 잠금 설정됨 (기준 경로: {st.locked_root_path})"
             if st.locked
-            else "🔓 탭 잠금이 해제되었습니다."
+            else "탭 잠금이 해제되었습니다."
         )
         return st
 
@@ -4720,10 +4720,10 @@ class PyQuadDirAddonController:
         items.append(("명령 · 플랫 뷰 토글 (Ctrl+B)", "command:flat-view", lambda: (self.toggle_active_flat_view(), None)[1]))
         items.append(("명령 · 현재 탭 복제 (Ctrl+Shift+K)", "command:duplicate-tab", lambda: (self.duplicate_active_tab(), None)[1]))
         items.append(("명령 · 현재 탭 잠금 토글 (Ctrl+Shift+L)", "command:lock-tab", lambda: (self.toggle_active_tab_lock(), None)[1]))
-        items.append(("명령 · 현재 폴더 기준선(Snapshot) 저장 (Ctrl+Shift+S)", "command:snapshot-save", lambda: (self.save_current_directory_snapshot(), None)[1]))
-        items.append(("명령 · 현재 폴더 기준선(Snapshot) 해제", "command:snapshot-delete", lambda: (self.delete_current_directory_snapshot(), None)[1]))
+        items.append(("명령 · 현재 폴더 기준선 저장 (Ctrl+Shift+S)", "command:snapshot-save", lambda: (self.save_current_directory_snapshot(), None)[1]))
+        items.append(("명령 · 현재 폴더 기준선 해제", "command:snapshot-delete", lambda: (self.delete_current_directory_snapshot(), None)[1]))
         items.append(("명령 · Δ 변경된 항목만 보기 토글 (Ctrl+Shift+D)", "command:changes-only-filter", lambda: (self.toggle_active_changes_only_filter(), None)[1]))
-        items.append(("명령 · 선택 파일 변경점(Diff) 상세 창 열기 (Ctrl+D)", "command:open-file-diff", lambda: (self.open_selected_file_diff_dialog(), None)[1]))
+        items.append(("명령 · 선택 파일 변경 비교 (Ctrl+D)", "command:open-file-diff", lambda: (self.open_selected_file_diff_dialog(), None)[1]))
 
         seen_paths: Set[str] = set()
         for fav in getattr(self.win, "favorites", []):
@@ -4731,7 +4731,7 @@ class PyQuadDirAddonController:
             fn = str(fav.get("name", "")).strip() or fp
             if fp and fp.casefold() not in seen_paths:
                 seen_paths.add(fp.casefold())
-                items.append((f"⭐ 즐겨찾기 · {fn}", fp, _go_dir(fp)))
+                items.append((f"즐겨찾기 · {fn}", fp, _go_dir(fp)))
 
         for p_idx, pane in enumerate(getattr(self.win, "panes", [])):
             for t_idx in range(pane.tab_widget.count()):
@@ -4741,11 +4741,11 @@ class PyQuadDirAddonController:
                     key = f"tab:{p_idx}:{t_idx}:{cp.casefold()}"
                     if key not in seen_paths:
                         seen_paths.add(key)
-                        items.append((f"🗂️ {p_idx + 1}번 창 탭 #{t_idx + 1} · {Path(cp).name or cp}", cp, _go_dir(cp)))
+                        items.append((f"{p_idx + 1}번 창 탭 #{t_idx + 1} · {Path(cp).name or cp}", cp, _go_dir(cp)))
                 for hp in reversed(getattr(w, "history", [])):
                     if hp and hp.casefold() not in seen_paths:
                         seen_paths.add(hp.casefold())
-                        items.append((f"🕘 최근 경로 · {Path(hp).name or hp}", hp, _go_dir(hp)))
+                        items.append((f"최근 경로 · {Path(hp).name or hp}", hp, _go_dir(hp)))
 
         return items
 
@@ -4753,7 +4753,7 @@ class PyQuadDirAddonController:
         QtCore, QtWidgets = self.qt["QtCore"], self.qt["QtWidgets"]
         dark_mode = bool(getattr(self.win, "dark_mode", True))
         dlg = QtWidgets.QDialog(self.win)
-        dlg.setWindowTitle("⚡ 빠른 폴더 이동 · 명령 팔레트 (Ctrl+P)")
+        dlg.setWindowTitle("빠른 폴더 이동 · 명령 팔레트 (Ctrl+P)")
         dlg.resize(680, 440)
         dlg.setStyleSheet(build_addon_dialog_qss(dark_mode))
 
@@ -4801,7 +4801,7 @@ class PyQuadDirAddonController:
         return self.toggle_tab_lock_in_pane(pane) if pane is not None else None
 
     # -----------------------------------------------------------------------
-    # Phase 1: 변경점 레이더(Radar) · 기준선(Snapshot) · 인라인/상세 Diff · X-Ray 연동
+    # Phase 1: 변경점 레이더(Radar) · 기준선 · 인라인/상세 Diff · X-Ray 연동
     # -----------------------------------------------------------------------
     def get_snapshot_storage_dir(self) -> Path:
         return resolve_snapshot_storage_dir(self.win)
@@ -5007,6 +5007,8 @@ class PyQuadDirAddonController:
                         target_tabs.append(w)
 
         for tab in target_tabs:
+            if hasattr(tab, "cancel_search"):
+                continue
             if safe_norm_path(getattr(tab, "current_path", "")).casefold() != norm_dir.casefold():
                 continue
             if prev_changed == 0 and new_changed == 0 and not getattr(tab, "_changes_only_enabled", False):
@@ -5192,7 +5194,7 @@ class PyQuadDirAddonController:
             return None
         store = self._get_snapshot_store(create=True)
         if store is None:
-            self._notify("ℹ️ 변경점 스냅샷 모듈(pyquaddir_xray_diff)을 사용할 수 없습니다.")
+            self._notify("변경점 스냅샷 모듈(pyquaddir_xray_diff)을 사용할 수 없습니다.")
             return None
         norm_dir = safe_norm_path(tab.current_path)
         try:
@@ -5206,7 +5208,7 @@ class PyQuadDirAddonController:
         inspector = getattr(self.win, "inspector_pane", None)
         if inspector is not None and hasattr(inspector, "isVisible") and inspector.isVisible():
             inspector.inspect_path(inspector.current_target_path or norm_dir)
-        self._notify(f"📸 현재 폴더 기준선(Snapshot)을 저장했습니다: {norm_dir}")
+        self._notify(f"현재 폴더 기준선을 저장했습니다: {norm_dir}")
         return meta
 
     def delete_current_directory_snapshot(self) -> bool:
@@ -5216,7 +5218,7 @@ class PyQuadDirAddonController:
         store = self._get_snapshot_store(create=False)
         norm_dir = safe_norm_path(tab.current_path)
         if store is None:
-            self._notify("ℹ️ 현재 폴더에 저장된 기준선(Snapshot)이 없습니다.")
+            self._notify("현재 폴더에 저장된 기준선이 없습니다.")
             return False
         target_snap = norm_dir
         try:
@@ -5227,7 +5229,7 @@ class PyQuadDirAddonController:
                     target_snap = safe_norm_path(str(cov))
                     has_direct = True
             if not has_direct:
-                self._notify("ℹ️ 현재 폴더에 저장된 기준선(Snapshot)이 없습니다.")
+                self._notify("현재 폴더에 저장된 기준선이 없습니다.")
                 return False
             store.delete_snapshot(target_snap)
         except Exception as exc:
@@ -5240,7 +5242,7 @@ class PyQuadDirAddonController:
         inspector = getattr(self.win, "inspector_pane", None)
         if inspector is not None and hasattr(inspector, "isVisible") and inspector.isVisible():
             inspector.inspect_path(inspector.current_target_path or norm_dir)
-        self._notify(f"🗑️ 기준선(Snapshot)을 해제했습니다: {target_snap}")
+        self._notify(f"기준선을 해제했습니다: {target_snap}")
         return True
 
     def toggle_active_changes_only_filter(self) -> bool:
@@ -5261,7 +5263,7 @@ class PyQuadDirAddonController:
         self._notify(
             "Δ 변경된 항목만 보기 활성화: 변경된 파일 및 하위 변경이 있는 폴더만 표시합니다. (Ctrl+Shift+D로 해제)"
             if new_state
-            else "📁 전체 항목 보기로 복원했습니다."
+            else "전체 항목 보기로 복원했습니다."
         )
         return new_state
 
@@ -5273,21 +5275,21 @@ class PyQuadDirAddonController:
             return None
         xd = _get_xray_diff_module()
         if xd is None or not hasattr(xd, "compute_file_diff_bundle") or not hasattr(xd, "render_unified_diff_html"):
-            self._notify("ℹ️ 변경점 분석 모듈(pyquaddir_xray_diff)을 사용할 수 없습니다.")
+            self._notify("변경점 분석 모듈(pyquaddir_xray_diff)을 사용할 수 없습니다.")
             return None
         sel_files = [p for p in tab.selected_file_paths() if os.path.isfile(p)]
         if not sel_files:
-            self._notify("ℹ️ 변경점(Diff)을 확인할 파일을 먼저 선택해 주세요.")
+            self._notify("변경 비교을 확인할 파일을 먼저 선택해 주세요.")
             return None
         target_file = safe_norm_path(sel_files[0])
         store = self._get_snapshot_store(create=False)
         try:
             bundle = xd.compute_file_diff_bundle(target_file, snapshot_store=store)
         except Exception as exc:
-            self.qt["QtWidgets"].QMessageBox.warning(self.win, "Diff 계산 오류", str(exc))
+            self.qt["QtWidgets"].QMessageBox.warning(self.win, "변경 비교 오류", str(exc))
             return None
         if not bundle or not bundle.get("has_changes", True):
-            self._notify(f"ℹ️ '{Path(target_file).name}' 파일에서 감지된 변경점이 없습니다.")
+            self._notify(f"'{Path(target_file).name}' 파일에서 감지된 변경점이 없습니다.")
             return None
         dark_mode = bool(getattr(self.win, "dark_mode", True))
         diff_html = xd.render_unified_diff_html(bundle, dark_mode=dark_mode, max_lines=2000)
@@ -5299,7 +5301,7 @@ class PyQuadDirAddonController:
             dark_mode=dark_mode,
             qt_mods=self.qt,
             modal=modal,
-            on_copied_cb=lambda _raw: self._notify(f"📋 '{Path(target_file).name}' Unified Diff를 클립보드에 복사했습니다."),
+            on_copied_cb=lambda _raw: self._notify(f"'{Path(target_file).name}' Unified Diff를 클립보드에 복사했습니다."),
         )
         self._active_diff_dialogs.append(dlg)
         return dlg

@@ -115,6 +115,17 @@ class WorkspaceUI:
         restore.hide()
         self.restore_buttons[pane.pane_index] = restore
         self._update_header(pane)
+        header.removeWidget(button)
+        pane.path_title_label.hide()
+        pane.layout().takeAt(0)
+        header.setParent(None)
+        from PyQt6.QtWidgets import QWidget
+        corner = QWidget(pane.tab_widget)
+        header.setContentsMargins(0, 0, 1, 0)
+        corner.setLayout(header)
+        pane.tab_widget.setCornerWidget(button, Qt.Corner.TopLeftCorner)
+        pane.tab_widget.setCornerWidget(corner, Qt.Corner.TopRightCorner)
+        pane.layout().setContentsMargins(1, 1, 1, 1)
 
     def _update_header(self, pane):
         i = pane.pane_index

@@ -48,6 +48,7 @@ def contains(path, needle, read_text, stop):
 
 def search(root, selected, options, read_text, text_types, stop, emit):
     mode = options.get("scope", 1)
+    hidden = options.get("hidden", False)
     term = options.get("name", "").casefold()
     content = options.get("content", "").casefold()
     ext = options.get("extension", "").casefold().lstrip(".")
@@ -100,6 +101,8 @@ def search(root, selected, options, read_text, text_types, stop, emit):
                 for entry in entries:
                     if stop.is_set():
                         return
+                    if not hidden and entry.name.startswith("."):
+                        continue
                     try:
                         info = entry.stat(follow_symlinks=False)
                         if is_reparse_or_symlink(entry):
@@ -215,7 +218,11 @@ class Results(QWidget):
                 return
         self.win._set_active_pane(dest.pane_index)
         tab = dest.add_new_tab(os.path.dirname(path))
-        tab.select_specific_file(path)
+        if not tab.select_specific_file(path):
+            def check():
+                if not tab.selected_file_paths():
+                    self.win.show_status_message("파일을 찾을 수 없거나 숨겨져 있습니다.")
+            tab._after_load.append(check)
         tab.stack.currentWidget().setFocus()
 
     def receive(self, message):
@@ -242,6 +249,7 @@ class Results(QWidget):
 
 
 def start(win, pane, root, selected, options, api):
+    options = dict(options, hidden=win.show_hidden_files)
     page = Results(win, pane, root)
     index = pane.tab_widget.addTab(page, "검색 결과")
     pane.tab_widget.setCurrentIndex(index)

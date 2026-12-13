@@ -35,26 +35,26 @@ def probe(module_name, folder):
             for width in (360, 780, 1520):
                 win.resize(width, 940)
                 app.processEvents()
-                bar = win.menuBar()
-                assert bar.isVisible()
-                tools_rect = bar.actionGeometry(win.tools_access_menu.menuAction())
-                assert tools_rect.isValid() and tools_rect.right() < win.width()
+                assert win.overflow.isVisible() and win.overflow.geometry().right() < win.width()
+                assert not win.menuBar().isVisible()
+                menu = win.overflow.menu()
                 with mock.patch.object(controller, "open_multi_rename") as open_rename:
-                    QTest.mouseClick(bar, Qt.MouseButton.LeftButton, pos=tools_rect.center())
+                    menu.popup(win.overflow.mapToGlobal(QPoint(0, 20)))
                     app.processEvents()
-                    menu = win.tools_access_menu
-                    assert menu.isVisible(), (module_name, width)
-                    action = next(a for a in menu.actions() if "일괄 이름 바꾸기" in a.text())
+                    tools = win.tools_access_menu
+                    assert tools.menuAction() in menu.actions()
+                    menu.setActiveAction(tools.menuAction())
+                    QTest.keyClick(menu, Qt.Key.Key_Right)
+                    QTest.qWait(60)
+                    assert tools.isVisible(), (module_name, width)
+                    action = next(a for a in tools.actions() if "일괄 이름 바꾸기" in a.text())
                     assert action.isEnabled()
-                    QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
+                    QTest.mouseClick(tools, Qt.MouseButton.LeftButton, pos=tools.actionGeometry(action).center())
                     app.processEvents()
                     assert open_rename.call_count == 1, width
-                help_rect = bar.actionGeometry(win.help_access_menu.menuAction())
-                assert help_rect.isValid() and help_rect.right() < win.width()
                 with mock.patch.object(QDialog, "exec", return_value=0) as about_dialog:
-                    QTest.mouseClick(bar, Qt.MouseButton.LeftButton, pos=help_rect.center())
+                    menu.popup(win.overflow.mapToGlobal(QPoint(0, 20)))
                     app.processEvents()
-                    menu = win.help_access_menu
                     assert menu.isVisible()
                     action = next(a for a in menu.actions() if a.text() == "버전정보")
                     QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())

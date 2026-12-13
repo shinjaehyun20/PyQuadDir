@@ -1,17 +1,17 @@
 {
   "name": {
-    "first_ms": 17.57,
-    "total_ms": 305.78,
+    "first_ms": 17.53,
+    "total_ms": 299.7,
     "count": 100000,
-    "max_gap_ms": 14.99,
+    "max_gap_ms": 13.96,
     "over_16_67_ms": 0
   },
   "content": {
-    "first_ms": 15.05,
-    "total_ms": 595.53,
+    "first_ms": 16.47,
+    "total_ms": 706.51,
     "count": 500,
-    "max_gap_ms": 12.38,
+    "max_gap_ms": 14.35,
     "over_16_67_ms": 0
   },
-  "cancel_ms": 1.28
+  "cancel_ms": 1.43
 }
