@@ -3959,6 +3959,8 @@ class PyQuadDirAddonController:
         self._installed_tabs: Set[int] = set()
         self._installed_panes: Set[int] = set()
         self._radar_cache: Dict[str, Optional[Dict[str, Any]]] = {}
+        from weakref import WeakValueDictionary
+        self._snapshot_writes = WeakValueDictionary()
         self._snapshot_store: Optional[Any] = None
         self._snapshot_store_dir: str = ""
         self._custom_snapshot_store: Optional[Any] = None
@@ -5189,6 +5191,15 @@ class PyQuadDirAddonController:
             if k_cf == norm_base or k_cf.startswith(sep_prefix) or norm_base.startswith(k_cf.rstrip("/\\") + os.sep):
                 self._radar_cache.pop(k, None)
 
+    def _saving_snapshot(self, path):
+        # The future can still be running after Esc or after the owning tab closes.
+        key = os.path.normcase(os.path.abspath(path))
+        future = self._snapshot_writes.get(key)
+        if future is not None and not future.done():
+            self._notify("이 폴더의 기준선을 저장하고 있습니다. 저장이 끝나면 다시 시도하세요.")
+            return True
+        return False
+
     def save_current_directory_snapshot(self) -> Optional[Any]:
         if hasattr(self.win, "_is_text_input_focused") and self.win._is_text_input_focused():
             return None
@@ -5201,11 +5212,18 @@ class PyQuadDirAddonController:
             return None
         norm_dir = safe_norm_path(tab.current_path)
         if hasattr(self.win, "jobs"):
+            if self._saving_snapshot(norm_dir):
+                return None
+            key = os.path.normcase(os.path.abspath(norm_dir))
+
             def capture(stop, emit):
                 return store.save_snapshot(norm_dir, cancel_event=stop,
                     progress=lambda i, n: emit(f"기준선 저장 중 · {i:,}/{n:,} · Esc 취소"))
 
             def saved(meta):
+                if self._snapshot_writes.get(key) is not future:
+                    return
+                self._snapshot_writes.pop(key)
                 self._invalidate_radar_cache_for_tree(norm_dir)
                 if safe_norm_path(tab.current_path) == norm_dir:
                     self._refresh_tab_preserving_view_state(tab)
@@ -5217,7 +5235,8 @@ class PyQuadDirAddonController:
                 self._notify(f"기준선 저장 · {meta['file_count']:,}개{suffix}")
 
             self._notify("기준선 저장 중… Esc로 취소")
-            self.win.jobs.start(tab, "snapshot", capture, self._notify, saved)
+            future = self.win.jobs.start(tab, "snapshot", capture, self._notify, saved)
+            self._snapshot_writes[key] = future
             return None
         try:
             meta = store.save_snapshot(norm_dir)
@@ -5242,6 +5261,8 @@ class PyQuadDirAddonController:
         if store is None:
             self._notify("현재 폴더에 저장된 기준선이 없습니다.")
             return False
+        if self._saving_snapshot(norm_dir):
+            return False
         target_snap = norm_dir
         try:
             has_direct = bool(hasattr(store, "has_snapshot") and store.has_snapshot(norm_dir))
@@ -5253,7 +5274,10 @@ class PyQuadDirAddonController:
             if not has_direct:
                 self._notify("현재 폴더에 저장된 기준선이 없습니다.")
                 return False
+            if self._saving_snapshot(target_snap):
+                return False
             store.delete_snapshot(target_snap)
+            self._snapshot_writes.pop(os.path.normcase(os.path.abspath(target_snap)), None)
         except Exception as exc:
             self.qt["QtWidgets"].QMessageBox.warning(self.win, "스냅샷 해제 오류", str(exc))
             return False

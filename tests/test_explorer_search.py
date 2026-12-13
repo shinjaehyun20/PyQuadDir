@@ -96,3 +96,34 @@ def test_cancelled_snapshot_does_not_replace_baseline(tmp_path):
     with pytest.raises(CancelledError):
         store.save_snapshot(folder, cancel_event=stop, progress=lambda *_: stop.set())
     assert store.compare_directory(folder)["total_changed"] == 1
+
+
+def test_two_tabs_do_not_remove_snapshot_during_save(tmp_path):
+    from concurrent.futures import Future
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from pyquaddir_addons import PyQuadDirAddonController
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    (folder / "note.txt").write_text("old")
+    store = SnapshotStore(tmp_path / "snapshots")
+    store.save_snapshot(folder)
+    pending = Future()
+    jobs = SimpleNamespace(start=Mock(return_value=pending))
+    controller = PyQuadDirAddonController(SimpleNamespace(jobs=jobs))
+    controller.snapshot_store = store
+    controller._notify = Mock()
+    controller.schedule_tab_radar_scan = Mock()
+    controller._refresh_tab_preserving_view_state = Mock()
+    tab = SimpleNamespace(current_path=str(folder))
+    controller._active_tab = lambda: tab
+    controller.save_current_directory_snapshot()
+    write = jobs.start.call_args.args[2]
+    tab = SimpleNamespace(current_path=str(folder) + os.sep + ".")
+    removed = controller.delete_current_directory_snapshot()
+    controller.save_current_directory_snapshot()
+    pending.set_result(write(Event(), lambda _: None))
+    assert not (removed and store.has_snapshot(folder)), "deleted snapshot reappeared"
+    assert not removed and jobs.start.call_count == 1
+    assert controller.delete_current_directory_snapshot()
+    assert not store.has_snapshot(folder)

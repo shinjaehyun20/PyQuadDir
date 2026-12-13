@@ -41,6 +41,7 @@ class Jobs:
                                            future=future, receive=receive, finish=finish, error=error)
         if not self.timer.isActive():
             self.timer.start(3)
+        return future
 
     def cancel(self, owner, kind=None):
         for key, job in list(self.active.items()):
