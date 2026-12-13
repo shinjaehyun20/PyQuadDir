@@ -2,8 +2,8 @@
 from pathlib import Path
 from datetime import datetime
 from PyQt6.QtCore import QSize, Qt
-from PyQt6.QtGui import QImageReader, QPixmap
-from PyQt6.QtWidgets import QTableWidgetItem
+from PyQt6.QtGui import QImage, QImageReader, QPixmap
+from pyquaddir_render import RICH
 
 
 def inspect(panel, path, api, limit=65536):
@@ -43,19 +43,22 @@ def inspect(panel, path, api, limit=65536):
         if not preview:
             return st, "details", api["diagnose_file_health"](path)
         if ext == ".hwp":
-            from pyquaddir_hwp_preview import legacy_preview
-            return st, "text", legacy_preview(path)
-        if ext in (".hwpx", ".docx"):
-            from pyquaddir_document_edit import read_document_preview
-            return st, "text", read_document_preview(path) or "(빈 문서)"
-        if ext in api["EXCEL_EXTENSIONS"]:
-            sheets, error = api["parse_xlsx_preview_sheets"](path, max_rows=80)
-            if not sheets or not sheets[0][1]:
-                return st, "text", error or "표시할 시트가 없습니다."
-            return st, "sheet", sheets[0][1]
-        if ext in api["HTML_EXTENSIONS"] or ext in api["TEXT_PREVIEW_EXTENSIONS"]:
+            from pyquaddir_hwp_preview import legacy_preview, cover_image
+            text = legacy_preview(path)
+            if text.startswith("문서에 저장된 미리 보기"):
+                return st, "hwp", (QImage.fromData(cover_image(path)), text)
+            return st, "text", text
+        if ext in RICH:
+            from pyquaddir_viewer import prepare
+            return st, "rich", prepare(p, stop)
+        if ext in api["TEXT_PREVIEW_EXTENSIONS"]:
+            with p.open("rb") as f:
+                head = f.read(512)
+            if (head.startswith((b"PK\x03\x04", b"%PDF-", b"\xd0\xcf\x11\xe0")) or
+                    (b"\0" in head and not head.startswith((b"\xff\xfe", b"\xfe\xff")))):
+                return st, "text", "바이너리 파일입니다. 연결 앱에서 확인하세요."
             content, _ = api["read_text_file_smart"](path, max_bytes=limit)
-            return st, "html" if ext in api["HTML_EXTENSIONS"] else "plain", content
+            return st, "plain", content
         return st, "text", "기본 앱에서 열어 내용을 확인하세요."
 
     def show(result):
@@ -87,14 +90,22 @@ def inspect(panel, path, api, limit=65536):
                 panel.img_label.setText("이미지를 읽을 수 없습니다.")
             else:
                 panel.img_label.setPixmap(QPixmap.fromImage(value[1]))
-        elif kind == "sheet":
-            panel.excel_table.clearContents()
-            panel.excel_table.setRowCount(len(value))
-            panel.excel_table.setColumnCount(max(map(len, value)))
-            for i, row in enumerate(value):
-                for j, text in enumerate(row):
-                    panel.excel_table.setItem(i, j, QTableWidgetItem(str(text)))
-            panel.excel_table.show()
+        elif kind == "hwp":
+            image, text = value
+            if not image.isNull():
+                panel.img_label.setPixmap(QPixmap.fromImage(image).scaled(
+                    300, 245, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                panel.img_label.show()
+            panel.text_preview.setPlainText(text)
+            panel.text_preview.show()
+        elif kind == "rich":
+            from pyquaddir_viewer import DocumentView
+            panel.meta_label.hide()
+            view = panel.rich = DocumentView(panel, p, value)
+            panel.split_view.insertWidget(0, view)
+            panel.split_view.setSizes([3, 2])
+            panel.split_view.show()
+            view.show()
         elif kind in ("html", "diff"):
             panel._set_html_browser_content(value)
             panel.html_browser.show()
@@ -104,5 +115,8 @@ def inspect(panel, path, api, limit=65536):
         panel.more.setVisible(kind in ("plain", "html") and st.st_size > limit)
         panel.preview_limit = limit
 
-    jobs.start(panel, "preview", read, None, show,
-               lambda reason: panel.img_label.setText("미리보기 실패 · " + reason))
+    def failed(reason):
+        if seq == panel._inspect_seq:
+            panel.img_label.show()
+            panel.img_label.setText("미리보기 실패 · " + reason)
+    jobs.start(panel, "preview", read, None, show, error=failed)

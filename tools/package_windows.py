@@ -1,4 +1,4 @@
-"""Package an unchanged, verified v3.3.0 dependency set with the new app."""
+"""Verify the original runtime and the viewer modules from the same pinned Qt wheels."""
 import hashlib
 import json
 import os
@@ -50,13 +50,41 @@ def pack():
                     dependency_source_sha256=digest(sources))
     current = CArchiveReader(str(exe))
     members = {n for n in current.toc if n.lower().endswith((".dll", ".pyd"))}
-    if members != set(manifest["runtime_native_members"]):
+    original_members = set(manifest["runtime_native_members"])
+    # QtPdfWidgets depends on QtNetwork. Verify the new files against the
+    # installed wheels' RECORDs as well as their bytes inside the executable.
+    from importlib.metadata import distribution
+    import base64
+    extra = {}
+    for package_name, version, paths in [
+        ("PyQt6", "6.11.0", ["QtNetwork.pyd", "QtPdf.pyd", "QtPdfWidgets.pyd"]),
+        ("PyQt6-Qt6", "6.11.2", ["Qt6/bin/Qt6PdfWidgets.dll",
+            "Qt6/plugins/networkinformation/qnetworklistmanager.dll",
+            "Qt6/plugins/tls/qcertonlybackend.dll", "Qt6/plugins/tls/qopensslbackend.dll",
+            "Qt6/plugins/tls/qschannelbackend.dll"]),
+    ]:
+        wheel = distribution(package_name)
+        if wheel.version != version:
+            raise ValueError(f"Unexpected {package_name} version")
+        records = {str(f): f for f in wheel.files}
+        for path in paths:
+            name = "PyQt6/" + path
+            record = records[name]
+            member = name.replace("/", "\\")
+            value = hashlib.sha256(current.extract(member)).digest()
+            if (record.hash.mode != "sha256" or base64.urlsafe_b64encode(value).rstrip(b"=").decode() != record.hash.value
+                    or value.hex() != digest(record.locate())):
+                raise ValueError(f"Unexpected viewer module: {name}")
+            extra[member] = value.hex()
+    manifest["viewer_module_sha256"] = extra
+    manifest["runtime_native_members"] = sorted(members)
+    if members != original_members | set(extra):
         raise ValueError("Native member drift. Review sources and notices.")
     with ZipFile(binary) as old:
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             previous = CArchiveReader(old.extract("PyQuadDir.exe", tmp))
-            changed = [n for n in members if previous.extract(n) != current.extract(n)]
+            changed = [n for n in original_members if previous.extract(n) != current.extract(n)]
             if changed:
                 raise ValueError(f"Native binary changed: {changed}")
     print(f"Verified {len(members)} native binaries")

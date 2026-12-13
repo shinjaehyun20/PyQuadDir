@@ -42,6 +42,20 @@ def legacy_preview(path):
         return "이 HWP 문서의 미리 보기를 읽을 수 없습니다. 연결 앱에서 열 수 있습니다."
 
 
+def cover_image(path):
+    """Use only the HWP application's stored preview of an unrestricted file."""
+    import olefile
+    try:
+        with olefile.OleFileIO(str(path)) as book:
+            header = book.openstream("FileHeader").read(48)
+            if (len(header) >= 40 and header.startswith(b"HWP Document File") and not _protected(header)
+                    and book.exists("PrvImage") and book.get_size("PrvImage") < 4 * 1024**2):
+                return book.openstream("PrvImage").read()
+    except (OSError, ValueError, TypeError):
+        pass
+    return b""
+
+
 def _section_content(raw, compressed, remaining):
     if not compressed:
         if len(raw) > remaining:

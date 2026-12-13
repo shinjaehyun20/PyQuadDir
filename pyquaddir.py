@@ -1803,104 +1803,12 @@ def read_text_file_smart(file_path: str, max_bytes: int = 262144) -> Tuple[str, 
 
 
 def parse_xlsx_preview_sheets(file_path: str, max_rows: int = 200) -> Tuple[List[Tuple[str, List[List[str]]]], str]:
-    """
-    외부 패키지 없이 Python 표준 `zipfile` + `xml.etree.ElementTree`만으로
-    `.xlsx` 엑셀 파일의 시트 목록과 셀 데이터를 추출합니다.
-    반환값: ([(시트명, 2차원 문자열 배열), ...], 오류메시지)
-    """
-    norm_p = safe_norm_path(file_path)
+    """Compatibility adapter; the two Qt surfaces share the sparse sheet model."""
+    from pyquaddir_sheets import workbook
     try:
-        with zipfile.ZipFile(norm_p, "r") as zf:
-            # 1) 공유 문자열(sharedStrings.xml) 파싱
-            shared_strings: List[str] = []
-            if "xl/sharedStrings.xml" in zf.namelist():
-                ss_xml = zf.read("xl/sharedStrings.xml")
-                ss_root = ET.fromstring(ss_xml)
-                for si in ss_root.iter():
-                    if si.tag.endswith("}si") or si.tag == "si":
-                        texts = [
-                            t.text or ""
-                            for t in si.iter()
-                            if (t.tag.endswith("}t") or t.tag == "t") and t.text
-                        ]
-                        shared_strings.append("".join(texts))
-
-            # 2) 시트 이름(workbook.xml) 파싱
-            sheet_names: List[str] = []
-            if "xl/workbook.xml" in zf.namelist():
-                wb_xml = zf.read("xl/workbook.xml")
-                wb_root = ET.fromstring(wb_xml)
-                for elem in wb_root.iter():
-                    if elem.tag.endswith("}sheet") or elem.tag == "sheet":
-                        s_name = elem.attrib.get("name", f"Sheet{len(sheet_names)+1}")
-                        sheet_names.append(s_name)
-
-            # 3) xl/worksheets/sheet*.xml 파싱
-            ws_files = sorted(
-                [n for n in zf.namelist() if n.startswith("xl/worksheets/sheet") and n.endswith(".xml")]
-            )
-            result_sheets: List[Tuple[str, List[List[str]]]] = []
-
-            def _col_letters_to_idx(cell_ref: str) -> int:
-                letters = "".join(ch for ch in cell_ref if ch.isalpha()).upper()
-                idx = 0
-                for ch in letters:
-                    idx = idx * 26 + (ord(ch) - ord("A") + 1)
-                return max(0, idx - 1)
-
-            for s_idx, ws_path in enumerate(ws_files):
-                title = sheet_names[s_idx] if s_idx < len(sheet_names) else f"Sheet{s_idx+1}"
-                ws_root = ET.fromstring(zf.read(ws_path))
-                rows_data: List[List[str]] = []
-                max_col_seen = 0
-
-                for row_elem in ws_root.iter():
-                    if not (row_elem.tag.endswith("}row") or row_elem.tag == "row"):
-                        continue
-                    if len(rows_data) >= max_rows:
-                        break
-                    row_dict: Dict[int, str] = {}
-                    for c_elem in row_elem:
-                        if not (c_elem.tag.endswith("}c") or c_elem.tag == "c"):
-                            continue
-                        ref = c_elem.attrib.get("r", "")
-                        col_i = _col_letters_to_idx(ref) if ref else len(row_dict)
-                        c_type = c_elem.attrib.get("t", "")
-                        val_str = ""
-                        for child in c_elem:
-                            if child.tag.endswith("}v") or child.tag == "v":
-                                raw_v = child.text or ""
-                                if c_type == "s":
-                                    try:
-                                        s_i = int(raw_v)
-                                        val_str = shared_strings[s_i] if 0 <= s_i < len(shared_strings) else raw_v
-                                    except Exception:
-                                        val_str = raw_v
-                                else:
-                                    val_str = raw_v
-                            elif child.tag.endswith("}is") or child.tag == "is":
-                                texts = [
-                                    t.text or ""
-                                    for t in child.iter()
-                                    if (t.tag.endswith("}t") or t.tag == "t") and t.text
-                                ]
-                                val_str = "".join(texts)
-                        row_dict[col_i] = val_str
-                        if col_i + 1 > max_col_seen:
-                            max_col_seen = min(50, col_i + 1)
-
-                    if row_dict:
-                        row_list = [row_dict.get(c, "") for c in range(max_col_seen)]
-                        rows_data.append(row_list)
-
-                # 열 개수 정규화
-                for r in rows_data:
-                    if len(r) < max_col_seen:
-                        r.extend([""] * (max_col_seen - len(r)))
-
-                result_sheets.append((title, rows_data))
-
-            return result_sheets, ""
+        sheets = workbook(Path(file_path).read_bytes(), max_rows=max_rows, max_cols=50)
+        return [(sheet.title, [[sheet.cells.get((r, c), ("",))[0] for c in range(1, sheet.cols + 1)]
+                               for r in range(1, sheet.rows + 1)]) for sheet in sheets], ""
     except Exception as exc:
         return [], str(exc)
 
@@ -2881,99 +2789,56 @@ def run_pyqt6_app() -> None:
             return super().__lt__(other)
 
     # -----------------------------------------------------------------------
-    # 내장 통합 뷰어 다이얼로그 (HTML 렌더링 + Excel .xlsx 시트 표 뷰어 + 텍스트/헤더 진단)
-    # -----------------------------------------------------------------------
+    # The standalone viewer and preview pane use the same file dispatch and editor.
     class BuiltinFileViewerDialog(QDialog):
-        def __init__(self, file_path: str, parent: Optional[QWidget] = None):
+        def __init__(self, file_path, parent):
             super().__init__(parent)
             self.file_path = safe_norm_path(file_path)
-            p = Path(self.file_path)
-            ext = p.suffix.lower()
-            try:
-                size_b = p.stat().st_size
-            except Exception:
-                size_b = 0
-
-            diag = diagnose_file_health(self.file_path)
-            self.setWindowTitle(f"PyQuadDir 파일 뷰어 — {p.name} ({format_size(size_b)})")
-            self.resize(940, 660)
-
+            self.setWindowTitle("PyQuadDir  ·  " + Path(file_path).name)
+            self.resize(1160, 800)
             layout = QVBoxLayout(self)
+            layout.setContentsMargins(0, 0, 0, 0)
+            pane = self.viewer = InspectorPane(parent.main_window, self)
+            pane.standalone = True
+            pane.setMinimumWidth(0)
+            pane.setMaximumWidth(16777215)
+            pane.btn_diff_mode.setChecked(False)
+            pane._diff_mode_checked = False
+            pane.btn_diff_mode.hide()
+            pane.wide_button.hide()
+            pane.btn_close.clicked.disconnect()
+            pane.btn_close.clicked.connect(self.reject)
+            pane.btn_close.setText("닫기")
+            pane.title_lbl.setTextFormat(Qt.TextFormat.PlainText)
+            pane.title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            pane.title_lbl.setText(Path(file_path).name)
+            pane.title_lbl.setToolTip(self.file_path)
+            pane.name_heading.hide()
+            header = pane.layout().itemAt(0).layout()
+            for button in (pane.btn_copy_path, pane.doc_editor.edit_button,
+                           pane.btn_hwp_copy, pane.btn_native_edit):
+                header.insertWidget(header.indexOf(pane.btn_close), button)
+            pane.btn_native_edit.setText("연결 앱에서 열기")
+            pane.setObjectName("DocumentWindow")
+            pane.setStyleSheet(pane.styleSheet() + """
+                QFrame#DocumentWindow { border: none; }
+                QToolButton { padding: 4px 8px; border: 1px solid #899bb0; border-radius: 5px; }
+                QToolButton:hover, QToolButton:checked { color: white; background: #2563eb; }
+                QToolButton#EditSource { color: white; background: #2563eb; border-color: #2563eb; }
+                QToolButton#EditSource:hover { background: #1d4ed8; }
+                QComboBox, QSpinBox, QLineEdit { min-height: 22px; }
+                QSplitter::handle { background-color: #94a3b8; }
+            """)
+            pane.doc_editor.edit_button.setObjectName("EditSource")
+            layout.addWidget(pane)
+            pane.inspect_path(self.file_path)
 
-            info_bar = QHBoxLayout()
-            info_lbl = QLabel(
-                f"경로: {self.file_path}   |   크기: {format_size(size_b)} ({size_b:,} B)   |   헤더: {diag.get('header_hex', '')}"
-            )
-            info_bar.addWidget(info_lbl, stretch=1)
-
-            btn_open_cache = QPushButton("로컬 캐시(C:)로 복사 후 외부 실행")
-            btn_open_cache.setToolTip("가상 드라이브(G:) 오류를 우회하기 위해 C: 임시 폴더로 복사한 뒤 실행합니다")
-            btn_open_cache.clicked.connect(lambda: open_path_with_os(self.file_path, use_local_cache_for_virtual=True))
-            info_bar.addWidget(btn_open_cache)
-
-            btn_open_ext = QPushButton("기본 프로그램으로 열기")
-            btn_open_ext.clicked.connect(lambda: open_path_with_os(self.file_path))
-            info_bar.addWidget(btn_open_ext)
-            layout.addLayout(info_bar)
-
-            if diag["status"] != "ok":
-                warn_lbl = QLabel(f"[{diag['title']}]\n{diag['detail']}")
-                warn_lbl.setWordWrap(True)
-                warn_lbl.setStyleSheet(
-                    "background-color: #1E293B; color: #FBBF24; font-weight: bold; padding: 10px; border: 1px solid #FBBF24; border-radius: 6px;"
-                )
-                layout.addWidget(warn_lbl)
-
-            # 1) Excel (.xlsx / .xlsm) 내장 시트 표 뷰어
-            if ext in EXCEL_EXTENSIONS and diag["status"] == "ok":
-                sheets, err_str = parse_xlsx_preview_sheets(self.file_path, max_rows=300)
-                if sheets:
-                    sheet_tabs = QTabWidget()
-                    for s_name, rows_data in sheets:
-                        tbl = QTableWidget()
-                        r_cnt = len(rows_data)
-                        c_cnt = max((len(r) for r in rows_data), default=0)
-                        tbl.setRowCount(r_cnt)
-                        tbl.setColumnCount(c_cnt)
-                        for r_i, row_vals in enumerate(rows_data):
-                            for c_i, cell_val in enumerate(row_vals):
-                                tbl.setItem(r_i, c_i, QTableWidgetItem(str(cell_val)))
-                        tbl.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-                        tbl.setAlternatingRowColors(True)
-                        sheet_tabs.addTab(tbl, f"{s_name} ({r_cnt}행)")
-                    layout.addWidget(sheet_tabs, stretch=1)
-                else:
-                    err_edit = QPlainTextEdit(f"엑셀 내부 구조 파싱 실패: {err_str}")
-                    err_edit.setReadOnly(True)
-                    layout.addWidget(err_edit, stretch=1)
-
-            # 2) HTML (또는 확장자는 .xlsx/.pdf이지만 실제 내용이 HTML인 경우)
-            elif ext in HTML_EXTENSIONS or diag.get("suggested_ext") == ".html" or "HTML" in str(diag.get("title", "")):
-                text_content, _ = read_text_file_smart(self.file_path, max_bytes=524288)
-                tabs = QTabWidget()
-                browser = QTextBrowser()
-                browser.setOpenExternalLinks(True)
-                browser.setSearchPaths([str(p.parent)])
-                browser.setHtml(text_content)
-                tabs.addTab(browser, "웹(HTML) 렌더링 화면")
-
-                raw_edit = QPlainTextEdit()
-                raw_edit.setReadOnly(True)
-                raw_edit.setPlainText(text_content)
-                tabs.addTab(raw_edit, "원본 소스 코드")
-                layout.addWidget(tabs, stretch=1)
-
-            # 3) 일반 텍스트 / 마크다운 / 기타 파일 바이너리 프리뷰
-            else:
-                text_content, _ = read_text_file_smart(self.file_path, max_bytes=262144)
-                raw_edit = QPlainTextEdit()
-                raw_edit.setReadOnly(True)
-                raw_edit.setPlainText(text_content)
-                layout.addWidget(raw_edit, stretch=1)
-
-            close_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-            close_box.rejected.connect(self.reject)
-            layout.addWidget(close_box)
+        def done(self, result):
+            if not self.viewer.doc_editor.request_leave():
+                return
+            self.viewer.clear_document()
+            self.viewer.main_window.jobs.cancel(self.viewer)
+            super().done(result)
 
     def perform_file_transfer_qt(
         parent_widget: QWidget,
@@ -5050,6 +4915,7 @@ def run_pyqt6_app() -> None:
         def open_builtin_viewer(self, file_path: str) -> None:
             dlg = BuiltinFileViewerDialog(file_path, self)
             dlg.exec()
+            dlg.deleteLater()
 
         def _on_files_dropped(
             self, src_paths: List[str], target_dir: str, modifiers: Qt.KeyboardModifier
@@ -5644,6 +5510,7 @@ def run_pyqt6_app() -> None:
             if hasattr(self, "metaObject"):
                 from pyquaddir_document_edit import DocumentEditPane
                 self.doc_editor = DocumentEditPane(self, lambda: self.inspect_path(self.doc_editor.target_path))
+                self.doc_editor.saved.connect(lambda path: self.main_window.show_status_message(f"저장됨 · {path}"))
                 tools_row.addWidget(self.doc_editor.edit_button)
                 self.btn_hwp_copy = QToolButton(self)
                 self.btn_hwp_copy.setText("문구 수정")
@@ -5702,7 +5569,13 @@ def run_pyqt6_app() -> None:
             self.meta_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             layout.addWidget(self.meta_label, stretch=1)
             if self.doc_editor is not None:
-                layout.addWidget(self.doc_editor, stretch=1)
+                self.rich = None
+                self.split_view = QSplitter(Qt.Orientation.Horizontal)
+                self.split_view.setChildrenCollapsible(False)
+                self.split_view.addWidget(self.doc_editor)
+                self.doc_editor.editor.textChanged.connect(self.preview_draft)
+                self.split_view.hide()
+                layout.addWidget(self.split_view, stretch=4)
             self.apply_theme(getattr(self.main_window, "dark_mode", True))
 
         def apply_theme(self, dark_mode: bool) -> None:
@@ -5889,17 +5762,42 @@ def run_pyqt6_app() -> None:
                 self.btn_diff_mode.setVisible(mode == "preview")
             self.inspect_path(self.current_target_path)
 
+        def clear_document(self):
+            if getattr(self, "rich", None) is not None:
+                self.rich.stop()
+                self.rich.hide()
+                self.rich.deleteLater()
+                self.rich = None
+            if hasattr(self, "split_view"):
+                self.split_view.hide()
+
+        def preview_draft(self):
+            if self.rich and self.rich.kind == "source" and self.doc_editor.document:
+                self.rich.display(self.doc_editor.editor.toPlainText(), draft=True)
+
+        def resizeEvent(self, event):
+            super().resizeEvent(event)
+            if hasattr(self, "split_view"):
+                self.split_view.setOrientation(Qt.Orientation.Horizontal if self.width() >= 720
+                                               else Qt.Orientation.Vertical)
+
         def inspect_path(self, path_str: str) -> None:
             if getattr(self, "doc_editor", None) is not None:
                 if self.doc_editor.set_target(path_str, self.mode == "preview"):
                     return
+                if self.current_target_path != path_str:
+                    self.css_companion = None
+                    self.last_page = 1
+                elif self.rich:
+                    self.last_page = self.rich.page.value()
+                self.clear_document()
                 extension = Path(path_str or "").suffix.lower()
                 self.btn_hwp_copy.setVisible(self.mode == "preview" and extension == ".hwp" and os.name == "nt")
-                self.btn_native_edit.setVisible(self.mode == "preview" and extension in {".hwp", ".hwpx", ".docx"})
+                self.btn_native_edit.setVisible(self.mode == "preview" and (getattr(self, "standalone", False) or extension in {".hwp", ".hwpx", ".docx", ".pptx", ".xlsx", ".xlsm", ".pdf"}))
             self._inspect_seq += 1
             req_seq = self._inspect_seq
             if hasattr(self, "btn_diff_mode"):
-                self.btn_diff_mode.setVisible(self.mode == "preview")
+                self.btn_diff_mode.setVisible(self.mode == "preview" and not getattr(self, "standalone", False))
             if hasattr(self.meta_label, "setMaximumHeight"):
                 self.meta_label.setMaximumHeight(16777215 if self.mode == "details" else 44)
             self.current_target_path = path_str
@@ -7349,6 +7247,10 @@ def run_pyqt6_app() -> None:
                 self.btn_preview_toggle.setChecked(self.inspector_pane.mode == "preview")
                 self.btn_details_toggle.setChecked(self.inspector_pane.mode == "details")
                 return
+            if hasattr(self.inspector_pane, "clear_document"):
+                self.inspector_pane.clear_document()
+                if hasattr(self, "jobs"):
+                    self.jobs.cancel(self.inspector_pane, "preview")
             self.inspector_pane.hide()
             self._fit_inspector_surface()
             self.btn_preview_toggle.setChecked(False)
@@ -8177,6 +8079,35 @@ def run_pyqt6_app() -> None:
                                 (profile / "menu-selftest.json").write_text(
                                     json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
                                 )
+                            viewer_sample = getattr(sys, "_qdir_viewer_sample", None)
+                            if viewer_sample:
+                                from pyquaddir_menu_selftest import wait_for_jobs
+                                from PyQt6.QtCore import QEventLoop
+                                from PyQt6.QtGui import QFontDatabase
+                                profile = get_active_profile_dir()
+                                for font in ("malgun", "malgunbd", "segoeui", "seguisym"):
+                                    file = Path(os.environ.get("WINDIR", ".")) / "Fonts" / (font + ".ttf")
+                                    if file.is_file():
+                                        QFontDatabase.addApplicationFont(str(file))
+                                dialog = BuiltinFileViewerDialog(viewer_sample, win.active_pane().current_tab())
+                                dialog.show()
+                                try:
+                                    wait_for_jobs(win, 150)
+                                    surface = dialog.viewer.rich
+                                    if surface is None:
+                                        raise RuntimeError(dialog.viewer.img_label.text())
+                                    loop = QEventLoop()
+                                    QTimer.singleShot(350, loop.quit)
+                                    loop.exec()
+                                    if not dialog.grab().save(str(profile / "viewer.png")):
+                                        raise RuntimeError("뷰어 화면을 기록할 수 없습니다.")
+                                    pages = surface.doc.pageCount() if surface.doc else 0
+                                    info = dict(kind=surface.kind, pages=pages, message=surface.note.text())
+                                    (profile / "viewer.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf8")
+                                    if surface.ext in (".pptx", ".docx", ".pdf", ".html", ".css") and not pages:
+                                        raise RuntimeError(surface.note.text())
+                                finally:
+                                    dialog.reject()
                             note = left / "문서.txt"
                             note.write_text("원문", encoding="utf-8")
                             (right / note.name).write_text("대조", encoding="utf-8")
@@ -9235,7 +9166,12 @@ def parse_cli_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         "--self-test-menu", action="store_true",
         help="격리된 Qt GUI에서 상단과 우클릭의 새로 만들기 명령을 검사합니다.",
     )
+    parser.add_argument("--self-test-viewer", metavar="FILE",
+                        help="격리된 Qt 프로필에 내장 뷰어의 첫 화면과 쪽 수를 기록합니다.")
     args, remaining = parser.parse_known_args(argv)
+    if args.self_test_viewer and not (args.self_test_gui and args.profile_dir and args.engine == "qt"):
+        parser.error("--self-test-viewer에는 --self-test-gui --engine qt --profile-dir 옵션이 필요합니다.")
+    sys._qdir_viewer_sample = args.self_test_viewer
     if args.self_test_menu and not (args.self_test_gui and args.profile_dir and args.engine == "qt"):
         parser.error("--self-test-menu에는 --self-test-gui --engine qt --profile-dir 옵션이 필요합니다.")
     sys._qdir_self_test_menu = args.self_test_menu

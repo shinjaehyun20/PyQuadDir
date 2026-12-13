@@ -29,7 +29,9 @@ Windows 전체 테스트와 두 진입점의 GUI·메뉴 자체 검사, 전후 �
 
 [PyQt의 배포 조건](https://www.riverbankcomputing.com/software/pyqt/intro/)과 [GPLv3 6(d)](https://gcc.gnu.org/onlinedocs/libstdc%2B%2B/manual/appendix_gpl.html)를 고려해 바이너리 옆에 앱 소스와 구성 요소 소스의 직접 다운로드 경로를 명시한다. 같은 조건으로 소스를 계속 내려받을 수 있어야 한다.
 [기존 대응 소스 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.3.0/PyQuadDir-v3.3.0-sources.zip)의 upstream 폴더를 재사용한다. 기존 앱 코드는 v3.4.0 소스의 대체물이 아니다.
-버전과 해시 목록은 두 ZIP의 source-manifest.json에 있다. 기존 ZIP 2개와 그 안의 소스 20개, 네이티브 DLL·PYD 56개의 일치 여부를 검사한다. 구성 요소 또는 고지가 달라지거나 보존본 접근이 끊기면 게시 전 새 대응 소스를 준비한다.
+버전과 해시 목록은 두 ZIP의 `source-manifest.json`에 있다. 기존 ZIP 2개와 소스 20개를 확인하고 DLL·PYD 56개는 기존 EXE와 바이트 단위로 비교한다. 뷰어에 추가된 8개는 PyQt6 6.11.0과 PyQt6-Qt6 6.11.2 설치 파일 및 휠의 RECORD 해시와 대조한다. 구성 요소 또는 고지가 달라지거나 보존본 접근이 끊기면 게시 전 새 대응 소스를 준비한다.
+
+기본 뷰어는 전용 시험 프로필에서 `PyQuadDir.exe --engine qt --self-test-gui --profile-dir <시험폴더> --self-test-viewer <파일경로>`로 검사한다. 시험 폴더의 `viewer.json`에서 쪽 수와 변환 메시지를 확인하고 `viewer.png`를 열어 화면을 확인한다. PPTX·DOCX는 LibreOffice, HTML·CSS는 Edge 또는 Chrome이 설치된 PC에서 페이지 출력을 점검한다. 시험 화면에는 문서 내용이 나오므로 공개 자료만 배포에 사용한다.
 
 ## Windows 빌드 기준
 

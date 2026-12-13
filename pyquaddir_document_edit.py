@@ -23,7 +23,7 @@ TEXT_EXTENSIONS = set((
     ".ini .cfg .conf .log .bat .cmd .ps1 .sh .csv .tsv .sql .c .cpp .h .java .cs "
     ".go .rs .toml .env"
 ).split())
-OFFICE_EXTENSIONS = {".hwpx", ".docx"}
+OFFICE_EXTENSIONS = {".hwpx", ".docx", ".pptx"}
 _WORD_NS = {
     "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
     "http://purl.oclc.org/ooxml/wordprocessingml/main",
@@ -116,7 +116,11 @@ def _xml_segments(part, data, word, layout_base=0):
     if b"\0" in data[:32] or (encoding and encoding[1].lower() not in (b"utf-8", b"utf8")):
         raise DocumentEditError("이 문서의 본문 XML은 UTF-8 형식이 아닙니다.")
     parser = expat.ParserCreate(namespace_separator=" ")
+    presentation = part.startswith("ppt/slides/")
     namespaces = _WORD_NS if word else _HWP_NS
+    if presentation:
+        namespaces = {"http://schemas.openxmlformats.org/drawingml/2006/main",
+                      "http://purl.oclc.org/ooxml/drawingml/main"}
     nodes, paragraphs, cells, preview = [], [], [], []
     layout = io.StringIO()
     rows, cell_paragraphs = [], []
@@ -124,7 +128,7 @@ def _xml_segments(part, data, word, layout_base=0):
     paragraph_count = cell_count = depth = 0
     text_depth = None
     pending = None
-    section = "" if word else f"구역 {int(_SECTION.fullmatch(part)[1]) + 1} · "
+    section = "" if word or presentation else f"구역 {int(_SECTION.fullmatch(part)[1]) + 1} · "
 
     def start(name, attrs):
         nonlocal depth, paragraph_count, cell_count, pending, text_depth, outer_paragraphs
@@ -370,17 +374,23 @@ class EditableDocument:
                    n.lower().endswith(("documentsignatures.xml", "/signatures.xml")) for n in names):
                 raise DocumentEditError("전자 서명된 문서는 전용 편집기로 여세요.")
             word = self.kind == ".docx"
-            if not word:
+            if self.kind == ".hwpx":
                 self.thumbnails = {name for name in names if _HWP_THUMB.fullmatch(name)}
             parts = (["word/document.xml"] if word and "word/document.xml" in names else
                      sorted((n for n in names if not word and _SECTION.fullmatch(n)),
                             key=lambda n: int(_SECTION.fullmatch(n)[1])))
+            if self.kind == ".pptx":
+                from pyquaddir_render import slides
+                parts = slides(package)
             if not parts:
                 raise DocumentEditError("문서 본문을 찾을 수 없습니다.")
             preview, layouts = [], []
             layout_base = 0
-            for part in parts:
+            for number, part in enumerate(parts, 1):
                 nodes, text, layout = _xml_segments(part, package.read(part), word, layout_base)
+                if self.kind == ".pptx":
+                    from dataclasses import replace
+                    nodes = [replace(node, label=f"슬라이드 {number} · {node.label}") for node in nodes]
                 self.segments.extend(nodes)
                 preview.append(text)
                 layouts.append(layout)
@@ -508,6 +518,7 @@ def __getattr__(name):
             self.selector.currentIndexChanged.connect(self._select)
             layout.addWidget(self.selector)
             self.editor = QPlainTextEdit()
+            self.editor.setMinimumWidth(0)
             self.editor.setAccessibleName("선택한 본문 편집")
             self.editor.textChanged.connect(self._capture)
             layout.addWidget(self.editor, 1)
@@ -517,6 +528,9 @@ def __getattr__(name):
             layout.addWidget(self.status_label)
             actions = QHBoxLayout()
             actions.addStretch()
+            self.copy_button = QPushButton("사본 저장")
+            self.copy_button.clicked.connect(self.save_copy)
+            actions.addWidget(self.copy_button)
             self.cancel_button = QPushButton("닫기")
             self.cancel_button.clicked.connect(self.request_leave)
             actions.addWidget(self.cancel_button)
@@ -547,6 +561,8 @@ def __getattr__(name):
                 QMessageBox.warning(self, "본문 편집", str(exc))
                 return
             self.document = doc
+            if hasattr(self._host, "split_view"):
+                self._host.split_view.show()
             self._changes.clear()
             if hasattr(self._host, "_inspect_seq"):
                 self._host._inspect_seq += 1
@@ -563,6 +579,8 @@ def __getattr__(name):
                                      if is_office else f"{doc.encoding.upper()} · 기존 줄바꿈 유지")
             if doc.thumbnails:
                 self.scope_label.setText(self.scope_label.text() + "\n저장하면 기존 표지 미리보기 그림을 제거합니다.")
+            if doc.kind == ".pptx":
+                self.scope_label.setText("슬라이드에 있는 문구를 수정합니다. 저장 후 줄바꿈을 확인하세요.")
             self.selector.setVisible(is_office)
             with QSignalBlocker(self.selector):
                 self.selector.clear()
@@ -572,16 +590,29 @@ def __getattr__(name):
                     if is_office:
                         self.selector.setItemData(self.selector.count() - 1, node.label + "\n" + node.text[:256],
                                                   Qt.ItemDataRole.ToolTipRole)
-            self._select(0)
+            view = getattr(self._host, "rich", None)
+            selected = 0
+            if view and doc.kind == ".pptx":
+                prefix = f"슬라이드 {view.page.value()} · "
+                selected = next((i for i, item in enumerate(doc.segments) if item.label.startswith(prefix)), 0)
+            self.selector.setCurrentIndex(selected)
+            self._select(selected)
             self._status()
             self.edit_button.hide()
             self.show()
             self.editor.setFocus()
+            if view:
+                self._host.split_view.setSizes([600, 420])
 
         def _select(self, index):
             if self.document is None or index < 0:
                 return
             self.selector.setToolTip(self.document.segments[index].label)
+            view = getattr(self._host, "rich", None)
+            if view and self.document.kind == ".pptx":
+                slide = int(self.document.segments[index].label.split()[1])
+                if slide != view.page.value():
+                    view.page.setValue(slide)
             with QSignalBlocker(self.editor):
                 self.editor.setPlainText(self._changes.get(index, self.document.segments[index].text))
 
@@ -600,6 +631,28 @@ def __getattr__(name):
             self.save_button.setEnabled(bool(self._changes))
             self.status_label.setText("저장하지 않은 변경 사항이 있습니다." if self._changes else "")
             self.status_label.setVisible(bool(self._changes))
+
+        def save_copy(self):
+            from PyQt6.QtWidgets import QFileDialog
+            doc = self.document
+            if not doc:
+                return
+            out, _ = QFileDialog.getSaveFileName(self, "새 사본 저장", str(doc.path.with_stem(doc.path.stem + "_수정")))
+            if not out:
+                return
+            try:
+                if Path(out).suffix.lower() != doc.path.suffix.lower():
+                    raise ValueError("같은 확장자로 저장하세요.")
+                doc._check_source()
+                data = doc._encoded(self._changes) if self._changes else doc.original
+                with open(out, "xb") as stream:
+                    stream.write(data)
+                self._finish()
+                self.saved.emit(out)
+                return
+            except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
+                self.status_label.setText(f"사본을 저장하지 못했습니다. {exc}")
+            self.status_label.show()
 
         def save_document(self):
             """Keep both the current selection and its draft if the save fails."""
