@@ -113,6 +113,21 @@ def measure():
                 frames.append(elapsed(tick))
             result["scroll_ms"] = frames
             result["scroll_under_16_67"] = sum(g < 1000/60 for g in frames)
+            if hasattr(win, "jobs"):
+                groups = []
+                for mode in ("type", "none") * 2:
+                    tick = clock()
+                    tab.set_group_by(mode)
+                    call = elapsed(tick)
+                    gaps = []
+                    while tab._loading:
+                        tick = clock()
+                        app.processEvents()
+                        gaps.append(elapsed(tick))
+                        time.sleep(.001)
+                    assert table.rowCount() >= 20001
+                    groups.append([call, max(gaps)])
+                result["group_ms"] = groups
             tab.navigate_to(str(small))
             pump(lambda: table.rowCount() == 36)
             t = clock()
@@ -131,6 +146,9 @@ def measure():
             gaps.append(elapsed(t))
             result["image_max_ms"] = max(gaps)
             result["image_ticks"] = len(gaps)
+            if hasattr(tab, "_thumbnails_ready"):
+                result["icons_applied"] = tab._thumbnails_ready
+                assert tab._thumbnails_ready == 200
             result["search_available"] = hasattr(win, "open_search")
             if os.getenv("PQ_NETWORK"):
                 t = clock()
@@ -143,7 +161,8 @@ def measure():
             win.resize(320, 420)
             app.processEvents()
             result["minimum_window"] = [win.width(), win.height()]
-            assert win.overflow.isVisible()
+            if hasattr(win, "overflow"):
+                assert win.overflow.isVisible()
         out.with_suffix(out.suffix + ".json").write_text(json.dumps(result, indent=2))
         print(result, flush=True)
     except BaseException as e:

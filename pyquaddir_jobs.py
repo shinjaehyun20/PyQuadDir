@@ -109,8 +109,34 @@ def load_directory(tab, collect, extensions, complete):
     details = tab.view_mode in ("details", "content")
     view = tab.table if details else tab.icon_list
     tab.stack.setCurrentWidget(view)
-    tab.table.setRowCount(0)
-    tab.icon_list.clear()
+    # Keep stale rows inaccessible until the last batch has gone. Clearing
+    # 20k rows at once can block the event loop even before the first scan.
+    if hasattr(tab, "_clear_timer"):
+        tab._clear_timer.stop()
+        tab._clear_timer.deleteLater()
+    timer = tab._clear_timer = QTimer(tab)
+    cleared = Event()
+    tab._thumbnails_ready = 0
+    tab.table.clearSelection()
+    tab.icon_list.clearSelection()
+
+    def discard():
+        rows = tab.table.rowCount()
+        count = tab.icon_list.count()
+        if rows:
+            tab.table.setRowCount(max(0, rows - 768))
+        if count:
+            tab.icon_list.model().removeRows(max(0, count - 768), min(count, 768))
+        if rows <= 768 and count <= 768:
+            timer.stop()
+            tab.stack.setEnabled(True)
+            cleared.set()
+
+    timer.timeout.connect(discard)
+    discard()
+    if not cleared.is_set():
+        tab.stack.setEnabled(False)
+        timer.start(2)
     if hasattr(tab, "_filter_timer"):
         tab._filter_timer.stop()
     tab._loading = True
@@ -123,6 +149,9 @@ def load_directory(tab, collect, extensions, complete):
     tab.statusUpdated.emit("폴더 읽는 중…")
 
     def scan(stop, emit):
+        while not cleared.wait(.02):
+            if stop.is_set():
+                return
         targets = []
         failures = []
         def send(batch):
@@ -160,6 +189,7 @@ def load_directory(tab, collect, extensions, complete):
             item = items.get(name)
             if item is not None and not sip.isdeleted(item):
                 item.setIcon(QIcon(QPixmap.fromImage(img)))
+                tab._thumbnails_ready += 1
         elif kind == "rows":
             start = tab.table.rowCount() if details else tab.icon_list.count()
             populate = tab._populate_table_view if details else tab._populate_icon_view
