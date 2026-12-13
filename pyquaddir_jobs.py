@@ -43,6 +43,9 @@ class Jobs:
             self.timer.start(3)
         return future
 
+    def is_active(self, owner, kind):
+        return f"{kind}:{id(owner)}" in self.active
+
     def cancel(self, owner, kind=None):
         for key, job in list(self.active.items()):
             if job.owner is owner and (kind is None or key.startswith(kind + ":")):

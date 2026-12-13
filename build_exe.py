@@ -40,6 +40,7 @@ BUNDLED_LOCAL_MODULES = (
     "pyquaddir_addons",
     "pyquaddir_xray_diff",
     "pyquaddir_workspace_ui",
+    "pyquaddir_presets",
     "pyquaddir_document_edit",
     "pyquaddir_hwp_preview",
     "pyquaddir_folder_compare",

@@ -4083,10 +4083,10 @@ class PyQuadDirAddonController:
 
         orig_add_tab = pane.add_new_tab
 
-        def _wrapped_add_tab(path_str: Optional[str] = None) -> Any:
-            tab = orig_add_tab(path_str)
+        def _wrapped_add_tab(path_str: Optional[str] = None, **kwargs) -> Any:
+            tab = orig_add_tab(path_str, **kwargs)
             self._hook_tab(tab)
-            if pane is self._active_pane():
+            if not kwargs.get("preset_tab") and pane is self._active_pane():
                 self.schedule_tab_radar_scan(tab)
             return tab
 
@@ -4101,7 +4101,15 @@ class PyQuadDirAddonController:
                 return
             if w is not None:
                 self.tab_locks.unregister(w)
+            count = pane.tab_widget.count()
             orig_close_tab(index)
+            if w is not None and pane.tab_widget.count() < count:
+                key = id(w)
+                self._tab_refs.pop(key, None)
+                self._installed_tabs.discard(key)
+                timer = self._debounce_timers.pop(key, None)
+                if timer is not None:
+                    timer.stop()
 
         pane.close_tab = _wrapped_close_tab
 

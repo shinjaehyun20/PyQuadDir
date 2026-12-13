@@ -3952,6 +3952,7 @@ def run_pyqt6_app() -> None:
             main_window: "QDirMainWindow",
             pane: "ExplorerPane",
             parent: Optional[QWidget] = None,
+            *, preset_tab=None,
         ):
             super().__init__(parent)
             self.main_window = main_window
@@ -3971,7 +3972,13 @@ def run_pyqt6_app() -> None:
 
             self._build_ui()
             self.refresh_nav_icons()
-            self.navigate_to(initial_path, record_history=True)
+            if preset_tab is not None:
+                # The preset worker has already checked this exact folder.
+                self.view_mode = preset_tab["view"]
+                self.setProperty("workspaceName", preset_tab["name"])
+                self._enter_directory(initial_path, True)
+            else:
+                self.navigate_to(initial_path, record_history=True)
 
         def _build_ui(self) -> None:
             layout = QVBoxLayout(self)
@@ -4333,7 +4340,9 @@ def run_pyqt6_app() -> None:
                 self.address_edit.setText(self.current_path)
                 return False
 
-            norm_path = str(resolved["target_dir"])
+            return self._enter_directory(str(resolved["target_dir"]), record_history)
+
+        def _enter_directory(self, norm_path: str, record_history: bool) -> bool:
             self.current_path = norm_path
             self.address_edit.setText(norm_path)
             self.address_edit.setToolTip(f"전체 경로: {norm_path}\n(클릭하여 직접 경로 편집 후 Enter)")
@@ -6154,10 +6163,12 @@ def run_pyqt6_app() -> None:
             self.style().unpolish(self)
             self.style().polish(self)
 
-        def add_new_tab(self, path_str: Optional[str] = None) -> DirectoryTab:
-            restorable = resolve_restorable_dir(path_str or "")
-            target = restorable if restorable else str(Path.home())
-            tab = DirectoryTab(target, self.main_window, self)
+        def add_new_tab(self, path_str: Optional[str] = None, *, preset_tab=None) -> DirectoryTab:
+            if preset_tab is None:
+                target = resolve_restorable_dir(path_str or "") or str(Path.home())
+            else:
+                target = preset_tab["path"]
+            tab = DirectoryTab(target, self.main_window, self, preset_tab=preset_tab)
             tab.pathChanged.connect(lambda new_p, t=tab: self._update_tab_title(t, new_p))
             tab.statusUpdated.connect(lambda text: self.main_window.show_status_message(text)
                                       if self.current_tab() is tab and self.main_window.active_pane_index == self.pane_index else None)
@@ -6541,6 +6552,7 @@ def run_pyqt6_app() -> None:
                 widths if isinstance(widths, list) and len(widths) == 4
                 and all(type(w) is int and 0 < w <= 100000 for w in widths) else [1000] * 4
             )
+            self.desktop_splits = self.config.get("desktop_splits", {})
             self.preferred_desktop_geometry: List[object] = (
                 list(geom) if isinstance(geom, list) and len(geom) >= 4 and int(geom[2]) > 860
                 else [80, 60, 1520, 940, False]
@@ -6583,6 +6595,8 @@ def run_pyqt6_app() -> None:
             if hasattr(self, "metaObject"):
                 from pyquaddir_workspace_ui import install_workspace_ui
                 install_workspace_ui(self)
+                from pyquaddir_presets import Presets
+                self.presets = Presets(self, load_app_config, VIEW_MODE_LABELS)
                 from pyquaddir_controls import install
                 install(self, create_ui_icon)
             self._apply_responsive_viewport(self.width(), force=True)
@@ -6619,7 +6633,7 @@ def run_pyqt6_app() -> None:
             elided = metrics.elidedText(msg, Qt.TextElideMode.ElideMiddle, avail_w)
             sb.showMessage(elided, timeout)
 
-        def save_config(self) -> None:
+        def save_config(self, *, preset_records=None) -> None:
             if getattr(self, "_session_closed", False) or getattr(self, "_is_initializing", False) or len(self.panes) < 4:
                 return
             self._config_dirty = True
@@ -6660,6 +6674,8 @@ def run_pyqt6_app() -> None:
                 "layout_mode": saved_layout,
                 "preferred_desktop_layout": self.preferred_desktop_layout,
                 "four_column_widths": self.four_column_widths,
+                "desktop_splits": self.desktop_splits,
+                **({"workspace_presets": preset_records} if preset_records is not None else {}),
                 "default_view_mode": self.default_view_mode,
                 "show_icons": self.show_icons,
                 "show_file_extensions": self.show_file_extensions,
@@ -6878,6 +6894,8 @@ def run_pyqt6_app() -> None:
             self.main_splitter.splitterMoved.connect(self._remember_column_widths)
             self.top_splitter.splitterMoved.connect(self._on_top_splitter_moved)
             self.bottom_splitter.splitterMoved.connect(self._on_bottom_splitter_moved)
+            for splitter in (self.main_splitter, self.top_splitter, self.bottom_splitter):
+                splitter.splitterMoved.connect(self._remember_desktop_splits)
 
             central_layout.addWidget(self.main_splitter, stretch=1)
 
@@ -7111,6 +7129,9 @@ def run_pyqt6_app() -> None:
 
         def _populate_layout_menu(self) -> None:
             self.layout_menu.clear()
+            if hasattr(self, "presets"):
+                self.layout_menu.addMenu(self.presets.menu)
+                self.layout_menu.addSeparator()
             layouts_meta = [
                 ("quad", "4분할 (2×2 격자)", "Ctrl+1"),
                 ("4h", "4분할 (가로 한 줄)", ""),
@@ -7403,6 +7424,10 @@ def run_pyqt6_app() -> None:
                 page.step(amount)
 
         def cancel_current(self):
+            if self.jobs.is_active(self, "preset"):
+                self.jobs.cancel(self, "preset")
+                self.show_status_message("프리셋 전환을 취소했습니다.", 4000)
+                return
             page = self.active_pane().tab_widget.currentWidget()
             if hasattr(page, "filter_edit") and page.filter_edit.hasFocus() and page.filter_edit.text():
                 page._on_filter_escaped()
@@ -7643,6 +7668,8 @@ def run_pyqt6_app() -> None:
                 self.workspace_ui.restore_focus()
             self.current_layout_mode = mode
             if remember_desktop and getattr(self, "viewport_tier", "desktop") == "desktop":
+                if mode != self.preferred_desktop_layout:
+                    self.desktop_splits = {}
                 self.preferred_desktop_layout = mode
             short_names = {
                 "quad": "4분할(2×2)",
@@ -7749,22 +7776,42 @@ def run_pyqt6_app() -> None:
                     # Store in memory during a drag. The normal session save writes it on exit.
                     self.four_column_widths = widths
 
+        def _remember_desktop_splits(self, *_):
+            if self.viewport_tier == "desktop" and self.current_layout_mode != "4h":
+                self.desktop_splits = {
+                    name: sp.sizes() for name, sp in self._splitters()
+                    if sp.count() == 2 and min(sp.sizes()) > 0
+                }
+
+        def _splitters(self):
+            return (("main", self.main_splitter), ("top", self.top_splitter),
+                    ("bottom", self.bottom_splitter))
+
         def _restore_splitter_sizes(self) -> None:
             if self.current_layout_mode == "4h":
                 for i in range(4):
                     self.main_splitter.setStretchFactor(i, 1)
                 self.main_splitter.setSizes(self.four_column_widths)
-            else:
-                self.equalize_splitters()
+                return
+            self._set_equal_sizes()
+            if self.viewport_tier == "desktop" and isinstance(self.desktop_splits, dict):
+                for name, sp in self._splitters():
+                    sizes = self.desktop_splits.get(name)
+                    if (sp.count() == 2 and isinstance(sizes, list) and len(sizes) == 2
+                            and all(type(n) is int and 0 < n <= 100000 for n in sizes)):
+                        sp.setSizes(sizes)
 
         def equalize_splitters(self) -> None:
+            if getattr(self, "workspace_ui", None):
+                self.workspace_ui.restore_focus()
             if self.current_layout_mode == "4h":
-                if getattr(self, "workspace_ui", None):
-                    self.workspace_ui.restore_focus()
                 self.four_column_widths = [1000] * 4
-                self._restore_splitter_sizes()
-                self.save_config()
-                return
+            elif self.viewport_tier == "desktop":
+                self.desktop_splits = {}
+            self._restore_splitter_sizes()
+            self.save_config()
+
+        def _set_equal_sizes(self) -> None:
             self._syncing_splitters = True
             try:
                 total_w = max(1000, self.main_splitter.width())
