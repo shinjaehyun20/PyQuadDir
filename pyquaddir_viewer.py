@@ -3,7 +3,7 @@ from pathlib import Path
 import json
 
 from PyQt6.QtCore import (Qt, QAbstractTableModel, QBuffer, QIODevice, QPointF, QTimer,
-                          QSignalBlocker)
+                          QSignalBlocker, QModelIndex)
 from PyQt6.QtGui import QColor, QFont, QTextDocument
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QToolButton, QComboBox,
     QLineEdit, QLabel, QTextBrowser, QTreeWidget, QTreeWidgetItem, QStackedWidget,
@@ -329,11 +329,12 @@ class DocumentView(QWidget):
                     editor.selector.setCurrentIndex(row)
 
     def next_match(self):
-        if self.match.rowCount():
-            i = (self.pdf.currentSearchResultIndex() + 1) % self.match.rowCount()
+        count = self.match.rowCount(QModelIndex())
+        if count:
+            i = (self.pdf.currentSearchResultIndex() + 1) % count
             self.pdf.setCurrentSearchResultIndex(i)
             self.pdf.pageNavigator().jump(self.match.resultAtIndex(i))
-            self.note.setText(f"검색 결과 {i+1} / {self.match.rowCount()}")
+            self.note.setText(f"검색 결과 {i+1} / {count}")
         else:
             self.note.setText("검색 결과가 없습니다.")
 

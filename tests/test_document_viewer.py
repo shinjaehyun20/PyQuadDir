@@ -1,6 +1,7 @@
 """Regressions for the standalone viewer and the shared inspector."""
 from io import BytesIO
 import os
+from pathlib import Path
 from threading import Event
 from zipfile import ZipFile
 
@@ -107,7 +108,9 @@ def test_static_web_preview_links_local_styles_only(tmp_path):
 def test_rich_widgets_and_pdf_navigation(tmp_path):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PyQt6.QtWidgets import QApplication, QWidget
-    from PyQt6.QtGui import QPainter, QPdfWriter, QColor
+    from PyQt6.QtGui import QPainter, QPdfWriter, QColor, QFont, QFontDatabase
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtCore import QModelIndex
     from pyquaddir_viewer import DocumentView, prepare
     from pyquaddir_jobs import Jobs
     app = QApplication.instance() or QApplication([])
@@ -128,16 +131,29 @@ def test_rich_widgets_and_pdf_navigation(tmp_path):
     assert tree.stack.currentWidget() == tree.text
     path = tmp_path / "sample.pdf"
     writer = QPdfWriter(str(path))
+    # The Windows offscreen platform can start with an empty font database.
+    if os.name == "nt":
+        QFontDatabase.addApplicationFont(str(Path(os.environ["SystemRoot"]) / "Fonts" / "arial.ttf"))
     pen = QPainter(writer)
+    pen.setFont(QFont("Arial", 10))
     pen.fillRect(100, 100, 300, 300, QColor("red"))
     writer.newPage()
     pen.fillRect(100, 100, 300, 300, QColor("blue"))
+    pen.drawText(100, 750, "second")
     pen.end()
     del pen, writer
     pdf = DocumentView(host, path, prepare(path, Event()))
     assert pdf.doc.pageCount() == 2
     pdf.page.setValue(2)
     assert pdf.pdf.pageNavigator().currentPage() == 1
+    pdf.page.setValue(1)
+    pdf.query.setText("second")
+    for _ in range(100):
+        if pdf.match.rowCount(QModelIndex()):
+            break
+        QTest.qWait(25)
+    pdf.next_match()
+    assert pdf.page.value() == 2 and "1 / 1" in pdf.note.text()
     path.rename(tmp_path / "renamed.pdf")
     host.jobs.shutdown()
     host.close()
