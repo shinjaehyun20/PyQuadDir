@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 r"""
-PyQuadDir Desktop Explorer v3.3.0 (Quad-View File Manager for Windows)
+PyQuadDir Desktop Explorer (Quad-View File Manager for Windows)
 ================================================================
 [v3.1 보안·무결성·트랜잭션 아카이브 엔진 & 프로필 격리/호환 패치 (기준본 v3.0 B3810E3827B1)]
 1. [사전 전수 검사 (Pre-Write Full Inspection)] 첫 바이트 쓰기 전 ZIP·TAR 모든 엔트리 및 대상 경로 검증:
@@ -111,7 +111,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 # ---------------------------------------------------------------------------
 CONFIG_PATH = Path.home() / ".qdir_py_config.json"
 APP_NAME = "PyQuadDir Desktop Explorer"
-APP_VERSION = "3.3.0"
+from pyquaddir_version import APP_VERSION
 RELEASES_URL = "https://github.com/shinjaehyun20/PyQuadDir/releases/latest"
 
 IMAGE_EXTENSIONS = {
@@ -6395,7 +6395,7 @@ def run_pyqt6_app() -> None:
             self._syncing_splitters: bool = False
             self.panes: List[ExplorerPane] = []
 
-            self.setWindowTitle(APP_NAME)
+            self.setWindowTitle(f"{APP_NAME} v{APP_VERSION}")
             self.setMinimumSize(320, 420)
 
             self.config = load_app_config()
@@ -8597,7 +8597,7 @@ def run_tkinter_app() -> None:
         def __init__(self) -> None:
             self._is_initializing = True
             self.root = tk.Tk()
-            self.root.title("PyQuadDir Desktop Explorer v3.3.0 (Tkinter Engine)")
+            self.root.title(f"{APP_NAME} v{APP_VERSION} (Tkinter Engine)")
             self.root.geometry("1440x880")
             self.root.minsize(320, 420)
 
@@ -9014,7 +9014,7 @@ def run_tkinter_app() -> None:
 def parse_cli_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="q_dir.py",
-        description="PyQuadDir Desktop Explorer v3.3.0 (Quad-View File Manager for Windows)",
+        description="PyQuadDir Desktop Explorer (Quad-View File Manager for Windows)",
         add_help=True,
     )
     parser.add_argument(

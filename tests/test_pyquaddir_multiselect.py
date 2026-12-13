@@ -2035,6 +2035,9 @@ class _TkMessageBox:
 # 3. `pyquaddir.py` 실제 코드 추출 로더 (AST 정밀 추출 — 코드 복제 제로)
 # ===========================================================================
 def load_pyquaddir_symbols(target_file: Path) -> Dict[str, Any]:
+    if target_file.name == "q_dir.py":
+        import q_dir
+        target_file = Path(q_dir.__file__)
     spec = importlib.util.spec_from_file_location("pyquaddir_under_test", str(target_file))
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)

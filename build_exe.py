@@ -32,7 +32,8 @@ from typing import List
 
 
 APP_NAME = "PyQuadDir"
-APP_VERSION = (3, 3, 0, 0)
+from pyquaddir_version import APP_VERSION as VERSION
+APP_VERSION = (*map(int, VERSION.split(".")), 0)
 SOURCE_SCRIPT = "pyquaddir.py"
 BUNDLED_LOCAL_MODULES = (
     "archive_safe_core",
@@ -278,6 +279,7 @@ def build_pyinstaller_command(
         "--noconfirm",
         "--windowed",  # 콘솔 창 숨김 (GUI 전용)
         f"--name={APP_NAME}",
+        f"--add-data={script_path.with_name('pyproject.toml')}{os.pathsep}.",
         f"--icon={icon_path}",
         # Qt 바인딩 및 Tkinter 폴백 모듈 명시적 포함
         f"--hidden-import={qt_pkg}.QtCore",

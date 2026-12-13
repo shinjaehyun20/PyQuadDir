@@ -4,7 +4,7 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.3.0` (`2026-12-01`)
+- **Source Version**: `v3.4.0` (개발 브랜치)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
 
 ## v3.3.0 changes

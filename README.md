@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Tested_Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Tested Python Version" />
   <img src="https://img.shields.io/badge/Engine-PyQt6%20%7C%20Tkinter-41CD52?style=for-the-badge&logo=qt&logoColor=white" alt="GUI Engine" />
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Platform" />
-  <img src="https://img.shields.io/badge/Source-v3.3.0-2563EB?style=for-the-badge" alt="Source Version" />
+  <img src="https://img.shields.io/badge/Source-v3.4.0-2563EB?style=for-the-badge" alt="Source Version" />
   <img src="https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge" alt="License" />
 </p>
 

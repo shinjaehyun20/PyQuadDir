@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-PyQuadDir v3.3.0 Phase 1 Integration & Regression Test Suite (`test_phase1_integration.py`)
+PyQuadDir v3.4.0 Phase 1 Integration & Regression Test Suite (`test_phase1_integration.py`)
 ===========================================================================================
 듀얼 모드(Dual-Mode) 통합 검증 스위트:
   1. [Mode A — AST + Stateful Qt6/Tk Semantic Harness]:
      `PyQt6` / `tkinter` 미설치 CI 샌드박스에서도 실제 `pyquaddir.py`, `q_dir.py`, `pyquaddir_addons.py`,
      `build_exe.py`의 AST 및 런타임 코드를 100% 직접 컴파일·구동하여 다음 계약을 전수 검증합니다:
-       - `APP_VERSION == "3.3.0"` 유지 및 `pyquaddir.py` ↔ `q_dir.py` 4줄 브랜딩 외 완전 동일성
+       - `APP_VERSION == "3.4.0"` 유지 및 `pyquaddir.py` ↔ `q_dir.py` 공통 진입점 확인
        - `build_exe.py`의 `PyQt6` 단일 바인딩 계약, `--hidden-import=pyquaddir_xray_diff`, `packaging_environment()`,
          `--system-msvc-runtime` 보존
        - `pyquaddir_addons.py` 쓰기 안전성 핵심 함수 4종(`_copy_file_exclusive_no_overwrite`, `export_file_list_safe`,
@@ -1923,6 +1923,9 @@ def build_phase1_qt_harness() -> Tuple[Dict[str, Any], Any]:
 
 def load_entry_bundle(entry_filename: str) -> Tuple[Any, Dict[str, Any], Dict[str, Any], Dict[str, Any], Any]:
     target_file = ROOT / entry_filename
+    if entry_filename == 'q_dir.py':
+        import q_dir
+        target_file = Path(q_dir.__file__)
     mod_name = f"_phase1_entry_{target_file.stem}"
     spec = importlib.util.spec_from_file_location(mod_name, str(target_file))
     assert spec is not None and spec.loader is not None
@@ -2138,20 +2141,15 @@ def load_entry_bundle(entry_filename: str) -> Tuple[Any, Dict[str, Any], Dict[st
 class TestPhase1ContractsAndPackaging(unittest.TestCase):
     def test_01_version_and_entry_parity_preserved(self) -> None:
         import build_exe
-        pyq_text = (ROOT / "pyquaddir.py").read_text(encoding="utf-8")
-        qdir_text = (ROOT / "q_dir.py").read_text(encoding="utf-8")
-
-        self.assertIn('APP_VERSION = "3.3.0"', pyq_text)
-        self.assertIn('APP_VERSION = "3.3.0"', qdir_text)
-        self.assertEqual(build_exe.APP_VERSION, (3, 3, 0, 0))
-
-        pyq_lines = pyq_text.splitlines()
-        qdir_lines = qdir_text.splitlines()
-        self.assertEqual(len(pyq_lines), len(qdir_lines))
-        diffs = [(i + 1, a, b) for i, (a, b) in enumerate(zip(pyq_lines, qdir_lines)) if a != b]
-        self.assertEqual(len(diffs), 4, f"Unexpected drift between pyquaddir.py and q_dir.py: {diffs}")
-        for _, line_a, line_b in diffs:
-            self.assertEqual(line_a.replace("PyQuadDir Desktop Explorer", "Q-Dir Desktop Explorer"), line_b)
+        import pyquaddir, q_dir, tomllib
+        expected = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
+        self.assertIs(q_dir.main, pyquaddir.main)
+        self.assertLessEqual(len((ROOT / "q_dir.py").read_text().splitlines()), 10)
+        self.assertEqual(pyquaddir.APP_VERSION, expected)
+        self.assertEqual(build_exe.APP_VERSION, (*map(int, expected.split(".")), 0))
+        for file, marker in [("README.md", "Source-v"), ("STATUS.md", "Source Version**: `v"),
+                             ("version_info.txt", "FileVersion', '")]:
+            self.assertIn(marker + expected, (ROOT / file).read_text("utf-8"))
 
     def test_02_build_exe_pyqt6_only_and_xray_diff_packaging(self) -> None:
         import build_exe
