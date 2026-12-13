@@ -51,7 +51,7 @@ import shutil
 import stat
 import threading
 import uuid
-from concurrent.futures import CancelledError, ThreadPoolExecutor
+from concurrent.futures import CancelledError
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
@@ -2091,6 +2091,7 @@ def collect_export_records(
     root_dir: str,
     options: Optional[ExportOptions] = None,
     folder_size_cache: Optional[Dict[str, FolderSizeSummary]] = None,
+    cancel_event=None,
 ) -> List[ExportRecord]:
     """지정 폴더(단일 계층 또는 하위 재귀)의 파일 목록을 수집하여 정렬된 ExportRecord 리스트로 반환합니다."""
     opts = options or ExportOptions()
@@ -2118,6 +2119,8 @@ def collect_export_records(
             return
 
         for entry in entries:
+            if cancel_event is not None and cancel_event.is_set():
+                raise CancelledError
             if not opts.include_hidden and entry.name.startswith("."):
                 continue
             full_p = safe_norm_path(entry.path)
@@ -2162,7 +2165,7 @@ def collect_export_records(
                 sha_val = ""
                 if opts.include_sha256:
                     try:
-                        sha_val = _sha256_file_quick(full_p)
+                        sha_val = _sha256_file_quick(full_p, cancel_event=cancel_event)
                     except OSError:
                         sha_val = ""
                 records.append(
@@ -2303,6 +2306,7 @@ def export_file_list_safe(
     output_path: str,
     options: Optional[ExportOptions] = None,
     folder_size_cache: Optional[Dict[str, FolderSizeSummary]] = None,
+    cancel_event=None,
 ) -> Tuple[str, int]:
     """
     파일 목록을 지정 형식(CSV/MD/HTML/TXT)으로 안전하게 내보냅니다.
@@ -2321,8 +2325,10 @@ def export_file_list_safe(
     if _find_case_insensitive_entry(parent, base) is not None or os.path.lexists(norm_out):
         raise FileExistsError(f"기존 파일 보호(덮어쓰기 차단): '{norm_out}' 파일이 이미 존재합니다.")
 
-    records = collect_export_records(root_dir, opts, folder_size_cache=folder_size_cache)
+    records = collect_export_records(root_dir, opts, folder_size_cache=folder_size_cache, cancel_event=cancel_event)
     rendered = render_export_content(root_dir, records, opts)
+    if cancel_event is not None and cancel_event.is_set():
+        raise CancelledError
     encoding = "utf-8-sig" if opts.fmt == ExportFormat.CSV else "utf-8"
 
     anchor = Path(os.path.abspath(parent)).anchor
@@ -2891,7 +2897,8 @@ def _open_compare_panes_dialog(
     lay.addLayout(act_bar)
 
     state: Dict[str, Any] = {"summary": None, "visible_entries": []}
-    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pyquaddir_compare")
+    from pyquaddir_xray_diff import AsyncScanCoordinator
+    pool = AsyncScanCoordinator(max_workers=1)
     cancel_event = threading.Event()
     pending = None
     poll = QtCore.QTimer(dlg)
@@ -3017,7 +3024,7 @@ def _open_compare_panes_dialog(
         )
         lbl_summary.setText("폴더를 비교하고 있습니다…")
         btn_run_cmp.setText("비교 중지")
-        pending = pool.submit(compare_directories, l_dir, r_dir, opts, cancel_event=cancel_event)
+        _, pending = pool.submit_latest("compare", compare_directories, l_dir, r_dir, opts, cancel_event=cancel_event)
         poll.start()
 
     def _receive_compare() -> None:
@@ -3108,7 +3115,7 @@ def _open_compare_panes_dialog(
 
     def _dispose_worker(*_) -> None:
         cancel_event.set()
-        pool.shutdown(wait=False, cancel_futures=True)
+        pool.shutdown(wait=False)
 
     def _check_by_status(target_status: CompareStatus) -> None:
         vis: List[CompareEntry] = state["visible_entries"]
@@ -3316,16 +3323,29 @@ def _open_checksum_duplicate_dialog(
     root_lay.addWidget(close_btn, alignment=Qt.AlignmentFlag.AlignRight)
 
     hash_records: List[FileHashRecord] = []
-    for sp in selected_paths:
-        norm_sp = safe_norm_path(sp)
-        if os.path.isfile(norm_sp) and not is_symlink_or_reparse_point(norm_sp):
-            try:
-                hash_records.append(compute_file_hashes(norm_sp))
-            except Exception:
-                continue
+    from pyquaddir_jobs import dialog_job
 
-    if not hash_records:
-        tabs.setCurrentIndex(1)
+    def hash_files(stop, emit):
+        failures = []
+        records = []
+        for sp in selected_paths:
+            if stop.is_set():
+                break
+            try:
+                if os.path.isfile(sp) and not is_symlink_or_reparse_point(sp):
+                    records.append(compute_file_hashes(sp, cancel_event=stop))
+            except (OSError, ValueError, RuntimeError) as exc:
+                failures.append(str(exc))
+        return records, failures
+
+    def hashed(result):
+        records, failures = result
+        hash_records.extend(records)
+        lbl_verify_badge.setText(f"해시 {len(records)}개 · 실패 {len(failures)}개 " +
+                                 (failures[0] if failures else ""))
+        _render_hashes()
+        if not records:
+            tabs.setCurrentIndex(1)
 
     def _render_hashes() -> None:
         tbl_hash.setRowCount(len(hash_records))
@@ -3368,12 +3388,13 @@ def _open_checksum_duplicate_dialog(
 
     def _run_dup_scan() -> None:
         min_b = max(1, sp_min_kb.value() * 1024)
-        res = find_duplicate_files_3stage(
-            current_dir,
-            recursive=chk_dup_rec.isChecked(),
-            min_size_bytes=min_b,
-            include_hidden=include_hidden,
-        )
+        recursive = chk_dup_rec.isChecked()
+        dialog_job(dlg, lbl_dup_summary,
+                   lambda stop, emit: find_duplicate_files_3stage(
+                       current_dir, recursive=recursive, min_size_bytes=min_b,
+                       include_hidden=include_hidden, cancel_event=stop), _duplicates, "duplicates")
+
+    def _duplicates(res):
         dup_rows_meta.clear()
         for grp in res.groups:
             for idx_in_grp, fe in enumerate(grp.files):
@@ -3438,11 +3459,10 @@ def _open_checksum_duplicate_dialog(
             dlg, "SHA-256 체크섬 매니페스트 저장 (비덮어쓰기)", default_out, "SHA-256 Checksum (*.sha256)"
         )
         if out_file:
-            try:
-                saved = export_hash_manifest(hash_records, out_file, "sha256")
-                QtWidgets.QMessageBox.information(dlg, "저장 완료", f"체크섬 파일을 저장했습니다:\n{saved}")
-            except Exception as exc:
-                QtWidgets.QMessageBox.warning(dlg, "저장 차단", str(exc))
+            records = list(hash_records)
+            dialog_job(dlg, lbl_verify_badge,
+                       lambda stop, emit: export_hash_manifest(records, out_file, "sha256"),
+                       lambda saved: lbl_verify_badge.setText(f"저장 완료 · {saved}"), "manifest")
 
     ed_expected.textChanged.connect(lambda *_: _render_hashes())
     btn_paste_clip.clicked.connect(_paste_clip)
@@ -3452,7 +3472,7 @@ def _open_checksum_duplicate_dialog(
     btn_mark_newer.clicked.connect(_mark_duplicates_keep_oldest)
     btn_select_in_pane.clicked.connect(_select_checked_in_explorer)
 
-    _render_hashes()
+    dialog_job(dlg, lbl_verify_badge, hash_files, hashed, "hash")
     dlg.exec()
     return dlg
 
@@ -3524,17 +3544,16 @@ def _open_export_list_dialog(
             include_sha256=chk_sha.isChecked(),
             dark_html=dark_mode,
         )
-        try:
-            saved_p, row_cnt = export_file_list_safe(
-                current_dir, out_path, opts, folder_size_cache=folder_size_cache
-            )
-            saved_holder.append(saved_p)
-            QtWidgets.QMessageBox.information(
-                dlg, "내보내기 완료", f"총 {row_cnt:,}개 항목을 안전하게 저장했습니다:\n{saved_p}"
-            )
-            dlg.accept()
-        except Exception as exc:
-            QtWidgets.QMessageBox.warning(dlg, "내보내기 차단", str(exc))
+        from pyquaddir_jobs import dialog_job
+        cache = dict(folder_size_cache or {})
+        dialog_job(dlg, btn_export, lambda stop, emit: export_file_list_safe(
+            current_dir, out_path, opts, folder_size_cache=cache, cancel_event=stop), _saved)
+
+    def _saved(result):
+        saved_p, row_cnt = result
+        saved_holder.append(saved_p)
+        QtWidgets.QMessageBox.information(dlg, "내보내기 완료", f"{row_cnt:,}개 항목 · {saved_p}")
+        dlg.accept()
 
     btn_export.clicked.connect(_do_export)
     btn_cancel.clicked.connect(dlg.reject)
@@ -4193,71 +4212,89 @@ class PyQuadDirAddonController:
 
         orig_collect = tab._collect_sorted_entries
 
-        def _wrapped_collect(p: Path) -> List[Dict[str, object]]:
+        def _prepare_records(p: Path):
             norm_dir = safe_norm_path(str(p))
             changes_only = bool(getattr(tab, "_changes_only_enabled", False))
             radar = self._radar_cache.get(norm_dir)
-            if changes_only and norm_dir not in self._radar_cache:
-                radar = self._scan_radar_sync(norm_dir)
-                self._radar_cache[norm_dir] = radar
+            flat = getattr(tab, "_flat_view_enabled", False)
+            hidden = bool(getattr(self.win, "show_hidden_files", False))
+            extensions = bool(getattr(self.win, "show_file_extensions", True))
+            sort_by = getattr(tab, "sort_by", "name")
+            ascending = bool(getattr(tab, "sort_asc", True))
+            sizes = self.folder_size_cache.copy()
+            missing = norm_dir not in self._radar_cache
 
-            if getattr(tab, "_flat_view_enabled", False):
-                recs, truncated = collect_flat_view_records(
-                    str(p),
-                    show_hidden=bool(getattr(self.win, "show_hidden_files", False)),
-                    show_extensions=bool(getattr(self.win, "show_file_extensions", True)),
-                    sort_by=getattr(tab, "sort_by", "name"),
-                    sort_asc=bool(getattr(tab, "sort_asc", True)),
-                )
-                tab._flat_view_truncated = truncated
-                filtered_flat: List[Dict[str, object]] = []
-                for r in recs:
+            def decorate(records):
+                nonlocal radar
+                if changes_only and missing:
+                    radar = self._scan_radar_sync(norm_dir)
+                    self._radar_cache[norm_dir] = radar
+
+                if flat:
+                    recs, truncated = collect_flat_view_records(
+                        str(p),
+                        show_hidden=hidden,
+                        show_extensions=extensions,
+                        sort_by=sort_by,
+                        sort_asc=ascending,
+                    )
+                    decorate.truncated = truncated
+                    filtered_flat: List[Dict[str, object]] = []
+                    for r in recs:
+                        badge = format_radar_badge_for_entry(
+                            radar,
+                            str(r.get("name", "")),
+                            bool(r.get("is_dir", False)),
+                            rel_disp_name=str(r.get("disp_name", "")),
+                        )
+                        if badge:
+                            r["type_str"] = f"{r.get('type_str', '파일')} {badge}"
+                            r["_radar_badge"] = badge
+                        if not changes_only or badge:
+                            filtered_flat.append(r)
+                    return filtered_flat
+
+                any_cached_dir = False
+                filtered_records: List[Dict[str, object]] = []
+                for r in records:
+                    is_d = bool(r.get("is_dir"))
+                    if is_d:
+                        f_path = safe_norm_path(str(r.get("path", "")))
+                        cached = sizes.get(f_path)
+                        if cached is not None:
+                            r["size_b"] = cached.total_bytes
+                            r["size_str"] = f"{cached.formatted_size} ({cached.file_count:,}파일)"
+                            any_cached_dir = True
+
                     badge = format_radar_badge_for_entry(
                         radar,
                         str(r.get("name", "")),
-                        bool(r.get("is_dir", False)),
-                        rel_disp_name=str(r.get("disp_name", "")),
+                        is_d,
                     )
                     if badge:
-                        r["type_str"] = f"{r.get('type_str', '파일')} {badge}"
+                        r["type_str"] = f"{r.get('type_str', '폴더' if is_d else '파일')} {badge}"
                         r["_radar_badge"] = badge
+
                     if not changes_only or badge:
-                        filtered_flat.append(r)
-                return filtered_flat
+                        filtered_records.append(r)
 
-            records = orig_collect(p)
-            any_cached_dir = False
-            filtered_records: List[Dict[str, object]] = []
-            for r in records:
-                is_d = bool(r.get("is_dir"))
-                if is_d:
-                    f_path = safe_norm_path(str(r.get("path", "")))
-                    cached = self.folder_size_cache.get(f_path)
-                    if cached is not None:
-                        r["size_b"] = cached.total_bytes
-                        r["size_str"] = f"{cached.formatted_size} ({cached.file_count:,}파일)"
-                        any_cached_dir = True
+                records = filtered_records
+                if any_cached_dir and sort_by == "size":
+                    dirs = [r for r in records if r["is_dir"]]
+                    files = [r for r in records if not r["is_dir"]]
+                    dirs.sort(key=lambda x: int(x["size_b"]), reverse=not ascending)
+                    records = dirs + files
+                return records
 
-                badge = format_radar_badge_for_entry(
-                    radar,
-                    str(r.get("name", "")),
-                    is_d,
-                )
-                if badge:
-                    r["type_str"] = f"{r.get('type_str', '폴더' if is_d else '파일')} {badge}"
-                    r["_radar_badge"] = badge
+            return decorate
 
-                if not changes_only or badge:
-                    filtered_records.append(r)
-
-            records = filtered_records
-            if any_cached_dir and getattr(tab, "sort_by", "name") == "size":
-                dirs = [r for r in records if r["is_dir"]]
-                files = [r for r in records if not r["is_dir"]]
-                dirs.sort(key=lambda x: int(x["size_b"]), reverse=not tab.sort_asc)
-                records = dirs + files
+        def _wrapped_collect(p):
+            decorate = _prepare_records(p)
+            records = decorate(orig_collect(p))
+            tab._flat_view_truncated = getattr(decorate, "truncated", False)
             return records
 
+        tab._prepare_records = _prepare_records
         tab._collect_sorted_entries = _wrapped_collect
 
         if hasattr(tab, "refresh"):
@@ -4439,6 +4476,9 @@ class PyQuadDirAddonController:
     def _reselect_paths_in_tab(self, tab: Any, paths: Sequence[str]) -> None:
         if not paths:
             return
+        if getattr(tab, "_loading", False):
+            tab._after_load = [lambda: self._reselect_paths_in_tab(tab, paths)]
+            return
         targets_cf = {safe_norm_path(p).casefold() for p in paths}
         Qt = self.qt["QtCore"].Qt
         if hasattr(tab, "table") and hasattr(tab.table, "rowCount"):
@@ -4537,6 +4577,23 @@ class PyQuadDirAddonController:
         if tab is None or not tab.current_path:
             return {}
         prev_selected = tab.selected_file_paths()
+        if hasattr(self.win, "jobs"):
+            path = tab.current_path
+            hidden = self.win.show_hidden_files
+            def compute(stop, emit):
+                dirs = [p for p in prev_selected if os.path.isdir(p)]
+                return calculate_immediate_subfolders_sizes(path, target_folders=dirs or None,
+                                                           include_hidden=hidden, cancel_event=stop)
+            def publish(computed):
+                self.folder_size_cache.update(computed)
+                if tab.current_path == path:
+                    tab.refresh_preserving_view()
+                total = sum(r.total_bytes for r in computed.values())
+                errors = sum(r.error_count for r in computed.values())
+                self._notify(f"폴더 {len(computed)}개 · {format_bytes(total)} · 읽기 실패 {errors}개")
+            self._notify("용량 계산 중… Esc로 취소")
+            self.win.jobs.start(tab, "sizes", compute, None, publish)
+            return {}
         sel_dirs = [p for p in prev_selected if os.path.isdir(p)]
         computed = calculate_immediate_subfolders_sizes(
             tab.current_path,
@@ -4993,6 +5050,9 @@ class PyQuadDirAddonController:
             if hasattr(tab, "blockSignals"):
                 blocked = tab.blockSignals(True)
             try:
+                if hasattr(self.win, "jobs"):
+                    tab.refresh_preserving_view()
+                    return
                 tab.refresh()
                 if prev_selected:
                     self._reselect_paths_in_tab(tab, prev_selected)

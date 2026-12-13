@@ -1788,7 +1788,8 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
 def read_text_file_smart(file_path: str, max_bytes: int = 262144) -> Tuple[str, str]:
     """UTF-8, UTF-8-SIG, CP949, UTF-16 순으로 텍스트/HTML 파일을 안전하게 읽어 (내용, 인코딩)을 반환합니다."""
     try:
-        raw = Path(file_path).read_bytes()[:max_bytes]
+        with open(file_path, "rb") as stream:
+            raw = stream.read(max_bytes)
     except Exception as exc:
         return f"파일 읽기 오류: {exc}", "오류"
     if not raw:
@@ -2845,56 +2846,12 @@ def run_pyqt6_app() -> None:
         p.end()
         return QIcon(pix)
 
-    THUMBNAIL_CACHE: Dict[Tuple[str, int, int], QIcon] = {}
-
-    def get_entry_icon_or_thumbnail(
-        icon_provider: QFileIconProvider,
-        path_str: str,
-        is_dir: bool,
-        ext: str,
-        mtime: float,
-        icon_px: int,
-        show_icons: bool = True,
-    ) -> QIcon:
+    def get_entry_icon_or_thumbnail(icon_provider, path_str, is_dir, ext, mtime, icon_px, show_icons=True):
+        # Avoid blocking shell icon lookups for remote files. Images arrive separately.
         if not show_icons:
             return QIcon()
-        if not is_dir and ext in IMAGE_EXTENSIONS and icon_px >= 20:
-            key = (path_str, int(mtime * 1000), icon_px)
-            cached = THUMBNAIL_CACHE.get(key)
-            if cached is not None:
-                return cached
-            try:
-                reader = QImageReader(path_str)
-                reader.setAutoTransform(True)
-                orig_size = reader.size()
-                if orig_size.isValid() and (orig_size.width() > icon_px or orig_size.height() > icon_px):
-                    scaled_size = orig_size.scaled(
-                        QSize(icon_px, icon_px), Qt.AspectRatioMode.KeepAspectRatio
-                    )
-                    reader.setScaledSize(scaled_size)
-                img = reader.read()
-                if not img.isNull():
-                    canvas = QPixmap(icon_px, icon_px)
-                    canvas.fill(Qt.GlobalColor.transparent)
-                    pix = QPixmap.fromImage(img).scaled(
-                        icon_px,
-                        icon_px,
-                        Qt.AspectRatioMode.KeepAspectRatio,
-                        Qt.TransformationMode.SmoothTransformation,
-                    )
-                    painter = QPainter(canvas)
-                    x_off = (icon_px - pix.width()) // 2
-                    y_off = (icon_px - pix.height()) // 2
-                    painter.drawPixmap(x_off, y_off, pix)
-                    painter.end()
-                    ic = QIcon(canvas)
-                    if len(THUMBNAIL_CACHE) > 1500:
-                        THUMBNAIL_CACHE.clear()
-                    THUMBNAIL_CACHE[key] = ic
-                    return ic
-            except Exception:
-                pass
-        return icon_provider.icon(QFileInfo(path_str))
+        kind = QFileIconProvider.IconType
+        return icon_provider.icon(kind.Folder if is_dir else kind.File)
 
     class SortableTableWidgetItem(QTableWidgetItem):
         def __init__(
@@ -4146,6 +4103,11 @@ def run_pyqt6_app() -> None:
                             break
 
         def select_specific_file(self, target_file_path: str) -> bool:
+            if getattr(self, "_loading", False):
+                self._select_after_load = target_file_path
+            return self._select_loaded(target_file_path)
+
+        def _select_loaded(self, target_file_path):
             norm_target = safe_norm_path(target_file_path).casefold()
             if self.filter_edit.text().strip():
                 target_name_cf = Path(target_file_path).name.casefold()
@@ -4358,14 +4320,24 @@ def run_pyqt6_app() -> None:
 
         def _collect_sorted_entries(self, p: Path) -> List[Dict[str, object]]:
             raw_entries: List[os.DirEntry] = []
+            stop = getattr(self, "stop", None)
             with os.scandir(p) as it:
                 for entry in it:
+                    if stop and stop.is_set():
+                        return []
                     if not self.main_window.show_hidden_files and entry.name.startswith("."):
                         continue
                     raw_entries.append(entry)
 
             records: List[Dict[str, object]] = []
+            if getattr(self, "stream", None):
+                raw_entries.sort(key=lambda e: e.name.casefold(), reverse=not self.sort_asc)
+                if self.folders_first:
+                    raw_entries.sort(key=lambda e: not e.is_dir(follow_symlinks=False))
             for entry in raw_entries:
+                if stop and stop.is_set():
+                    return []
+                error = ""
                 try:
                     is_dir = entry.is_dir(follow_symlinks=False)
                 except Exception:
@@ -4378,7 +4350,8 @@ def run_pyqt6_app() -> None:
                     ctime = stat.st_ctime
                     date_str = datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M")
                     day_group = datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d")
-                except Exception:
+                except Exception as exc:
+                    error = f"{entry.name} · {exc}"
                     size_b = 0
                     mtime = 0.0
                     ctime = 0.0
@@ -4411,7 +4384,11 @@ def run_pyqt6_app() -> None:
                     "ctime": ctime,
                     "date_str": date_str,
                     "day_group": day_group,
+                    "error": error,
                 })
+                if getattr(self, "stream", None) and len(records) == 96:
+                    self.stream(records)
+                    records = []
 
             def _key_fn(r: Dict[str, object]) -> object:
                 if self.sort_by == "modified":
@@ -4426,6 +4403,8 @@ def run_pyqt6_app() -> None:
                     return str(r["ext"]).lower()
                 return str(r["name"]).lower()
 
+            if not getattr(self, "folders_first", True):
+                return sorted(records, key=_key_fn, reverse=not self.sort_asc)
             dirs = [r for r in records if r["is_dir"]]
             files = [r for r in records if not r["is_dir"]]
             dirs.sort(key=_key_fn, reverse=not self.sort_asc)
@@ -4437,6 +4416,13 @@ def run_pyqt6_app() -> None:
                 return
 
             p = Path(self.current_path)
+            if hasattr(self.main_window, "jobs"):
+                from pyquaddir_jobs import load_directory, collector
+                factory = getattr(self, "_prepare_records", None)
+                work = collector(self, DirectoryTab._collect_sorted_entries, factory)
+                load_directory(self, work, IMAGE_EXTENSIONS, getattr(self, "_restore_view", None))
+                self._restore_view = None
+                return
             try:
                 records = self._collect_sorted_entries(p)
             except PermissionError:
@@ -4482,40 +4468,46 @@ def run_pyqt6_app() -> None:
             horizontal = view.horizontalScrollBar()
             scroll = (vertical.value(), horizontal.value())
 
-            blocked = view.blockSignals(True)
-            try:
-                self.refresh()
-                model = view.model()
-                selection = QItemSelection()
-                for row in range(model.rowCount()):
-                    index = model.index(row, 0)
-                    path = index.data(role)
-                    if not path or view.isRowHidden(row):
-                        continue
-                    key = os.path.normcase(path)
-                    if key in selected:
-                        selection.select(index, index)
-                    if key == current_key:
-                        view.selectionModel().setCurrentIndex(index, QItemSelectionModel.SelectionFlag.NoUpdate)
-                if not selection.isEmpty():
-                    view.selectionModel().select(
-                        selection, QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
-                    )
-                vertical.setValue(scroll[0])
-                horizontal.setValue(scroll[1])
-            finally:
-                view.blockSignals(blocked)
-            self.update_status_summary()
-            win = self.main_window
-            if win.inspector_pane.isVisible() and win.active_pane().current_tab() is self:
-                remaining = self.selected_file_paths()
-                win.on_active_selection_changed(remaining[0] if remaining else "")
+            def restore():
+                blocked = view.blockSignals(True)
+                try:
+                    model = view.model()
+                    selection = QItemSelection()
+                    for row in range(model.rowCount()):
+                        index = model.index(row, 0)
+                        path = index.data(role)
+                        if not path or view.isRowHidden(row):
+                            continue
+                        key = os.path.normcase(path)
+                        if key in selected:
+                            selection.select(index, index)
+                        if key == current_key:
+                            view.selectionModel().setCurrentIndex(index, QItemSelectionModel.SelectionFlag.NoUpdate)
+                    if not selection.isEmpty():
+                        view.selectionModel().select(
+                            selection, QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+                        )
+                    vertical.setValue(scroll[0])
+                    horizontal.setValue(scroll[1])
+                finally:
+                    view.blockSignals(blocked)
+                self.update_status_summary()
+                win = self.main_window
+                if win.inspector_pane.isVisible() and win.active_pane().current_tab() is self:
+                    remaining = self.selected_file_paths()
+                    win.on_active_selection_changed(remaining[0] if remaining else "")
+
+            self._restore_view = restore
+            self.refresh()
+            if not hasattr(self.main_window, "jobs"):
+                restore()
 
         def _populate_table_view(
-            self, p: Path, records: List[Dict[str, object]], has_parent: bool
+            self, p: Path, records: List[Dict[str, object]], has_parent: bool, append=False
         ) -> None:
             self.table.setSortingEnabled(False)
-            self.table.setRowCount(0)
+            if not append:
+                self.table.setRowCount(0)
 
             icon_px = 40 if self.view_mode == "content" else 22
             row_h = 52 if self.view_mode == "content" else 34
@@ -4546,9 +4538,8 @@ def run_pyqt6_app() -> None:
                         grouped_rows.append(("item", r))
 
             total_rows = len(grouped_rows) + (1 if has_parent else 0)
-            self.table.setRowCount(total_rows)
-
-            row_idx = 0
+            row_idx = self.table.rowCount() if append else 0
+            self.table.setRowCount(row_idx + total_rows)
             if has_parent:
                 parent_str = safe_norm_path(str(p.parent))
                 item_name = SortableTableWidgetItem("📁 .. (상위 폴더)", "", is_dir=True, is_parent=True)
@@ -4640,15 +4631,16 @@ def run_pyqt6_app() -> None:
                 self.table.setItem(row_idx, 3, item_date)
                 row_idx += 1
 
-            if self.group_by == "none":
+            if self.group_by == "none" and not hasattr(self.main_window, "jobs"):
                 self.table.setSortingEnabled(True)
 
         def _populate_icon_view(
-            self, p: Path, records: List[Dict[str, object]], has_parent: bool
+            self, p: Path, records: List[Dict[str, object]], has_parent: bool, append=False
         ) -> None:
             self.icon_list.setUpdatesEnabled(False)
             try:
-                self.icon_list.clear()
+                if not append:
+                    self.icon_list.clear()
 
                 xl_px = self.extra_zoom_px
                 mode_specs = {
@@ -4822,18 +4814,12 @@ def run_pyqt6_app() -> None:
 
         def update_status_summary(self) -> None:
             selected_paths = self.selected_file_paths()
-            free_b, total_b = _safe_disk_usage(self.current_path)
+            free_b, total_b = 0, 0
             free_str = f"여유 {format_size(free_b)}" if total_b > 0 else ""
             mode_kr = VIEW_MODE_LABELS.get(self.view_mode, self.view_mode)
 
             if selected_paths:
-                sel_bytes = 0
-                for p in selected_paths:
-                    try:
-                        if os.path.isfile(p):
-                            sel_bytes += os.path.getsize(p)
-                    except Exception:
-                        pass
+                sel_bytes = sum(getattr(self, "_sizes", {}).get(p, 0) for p in selected_paths)
                 msg = (
                     f"[{mode_kr}] 선택: {len(selected_paths)}개 ({format_size(sel_bytes)})  |  "
                     f"폴더 {getattr(self, '_dir_count', 0)}개, 파일 {getattr(self, '_file_count', 0)}개 "
@@ -5590,6 +5576,13 @@ def run_pyqt6_app() -> None:
             self.text_preview.setReadOnly(True)
             self.text_preview.hide()
             layout.addWidget(self.text_preview, stretch=1)
+            if hasattr(self.main_window, "jobs"):
+                self.more = QPushButton("더 보기")
+                self.more.hide()
+                layout.addWidget(self.more)
+                from pyquaddir_preview import inspect
+                self.more.clicked.connect(lambda: inspect(self, self.current_target_path, globals(),
+                                                          self.preview_limit + 65536))
 
             self.meta_label = QTextBrowser()
             self.meta_label.setPlainText("파일이나 폴더를 선택하면 여기에 정보가 표시됩니다.")
@@ -5809,6 +5802,10 @@ def run_pyqt6_app() -> None:
             self.excel_table.hide()
             self.text_preview.hide()
 
+            if hasattr(self.main_window, "jobs"):
+                from pyquaddir_preview import inspect
+                inspect(self, path_str, globals())
+                return
             if not path_str or not os.path.exists(path_str):
                 self.img_label.show()
                 self.img_label.setPixmap(QPixmap())
@@ -6087,6 +6084,8 @@ def run_pyqt6_app() -> None:
                 controller.tab_locks.unregister(w)
             self.tab_widget.removeTab(index)
             if w is not None:
+                if hasattr(self.main_window, "jobs"):
+                    self.main_window.jobs.cancel(w)
                 w.deleteLater()
             self.main_window.save_config()
 
@@ -6451,6 +6450,9 @@ def run_pyqt6_app() -> None:
             self.clipboard_mode: str = "copy"
 
             self._config_dirty: bool = False
+            if hasattr(self, "metaObject"):
+                from pyquaddir_jobs import Jobs
+                self.jobs = Jobs(self)
             self._build_ui()
             self._apply_theme()
             self._refresh_toolbar_icons()
@@ -6567,6 +6569,8 @@ def run_pyqt6_app() -> None:
                 self._session_closed = True
                 self._config_dirty = False
                 atexit.unregister(self._save_config_on_exit)
+            if hasattr(self, "jobs"):
+                self.jobs.shutdown()
             addons_ctrl = getattr(self, "_addons_controller", None)
             if addons_ctrl is not None and hasattr(addons_ctrl, "cleanup"):
                 try:
@@ -7248,7 +7252,20 @@ def run_pyqt6_app() -> None:
             if t:
                 t.create_new_text_file(default_name)
 
+        def cancel_current(self):
+            page = self.active_pane().tab_widget.currentWidget()
+            if hasattr(page, "cancel_search"):
+                page.cancel_search()
+            else:
+                self.jobs.cancel(page)
+                self.jobs.cancel(self.inspector_pane)
+                page._loading = False
+                page._after_load = []
+                self.show_status_message("작업 취소 · 지금까지 읽은 항목만 표시합니다.")
+
         def _register_shortcuts(self) -> None:
+            if hasattr(self, "jobs"):
+                QShortcut(QKeySequence("Esc"), self, activated=self.cancel_current)
             QShortcut(QKeySequence("Ctrl+1"), self, activated=lambda: self.set_layout_mode("quad"))
             QShortcut(QKeySequence("Ctrl+2"), self, activated=lambda: self.set_layout_mode("2h"))
             QShortcut(QKeySequence("Ctrl+3"), self, activated=lambda: self.set_layout_mode("2v"))

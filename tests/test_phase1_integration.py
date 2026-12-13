@@ -2750,16 +2750,17 @@ def _run_real_pyqt6_offscreen_probe(module_name: str, work_folder: Path) -> None
             ctrl._invalidate_radar_cache_for_tree(str(repo))
             ctrl.schedule_tab_radar_scan(tab, immediate=True)
             ctrl.wait_for_radar_scans(timeout=4.0)
-            app.processEvents()
+            from pyquaddir_menu_selftest import wait_for_jobs
+            wait_for_jobs(win)
 
             row = next(i for i in range(tab.table.rowCount()) if tab.table.item(i, 0).text() == long_name)
             assert "[" in tab.table.item(row, 2).text()
             tab.table.selectRow(row)
-            app.processEvents()
+            wait_for_jobs(win)
 
             # Verify details regression at 780x420
             win.resize(780, 360)
-            app.processEvents()
+            wait_for_jobs(win)
             tab.table.verticalScrollBar().setValue(12)
             before = (
                 win.active_pane_index,
@@ -2768,7 +2769,7 @@ def _run_real_pyqt6_offscreen_probe(module_name: str, work_folder: Path) -> None
                 tab.table.verticalScrollBar().value(),
             )
             win.toggle_inspector_pane("details", True)
-            app.processEvents()
+            wait_for_jobs(win)
             insp = win.inspector_pane
             assert not insp.btn_diff_mode.isVisible()
             assert not insp.img_label.isVisible()
@@ -2778,7 +2779,7 @@ def _run_real_pyqt6_offscreen_probe(module_name: str, work_folder: Path) -> None
             vbar = insp.meta_label.verticalScrollBar()
             assert vbar.maximum() > 0
             QTest.mouseClick(insp.btn_close, Qt.MouseButton.LeftButton)
-            app.processEvents()
+            wait_for_jobs(win)
             after = (
                 win.active_pane_index,
                 win.active_pane().tab_widget.currentIndex(),
@@ -2790,27 +2791,27 @@ def _run_real_pyqt6_offscreen_probe(module_name: str, work_folder: Path) -> None
             # Verify preview inline diff & directory X-Ray
             win.resize(1520, 940)
             win.toggle_inspector_pane("preview", True)
-            app.processEvents()
+            wait_for_jobs(win)
             assert insp.btn_diff_mode.isVisible()
             assert insp.html_browser.isVisible()
             assert "added line 2" in insp.html_browser.toPlainText()
 
             QTest.mouseClick(insp.btn_diff_mode, Qt.MouseButton.LeftButton)
-            app.processEvents()
+            wait_for_jobs(win)
             assert insp.text_preview.isVisible()
 
             insp.inspect_path(str(repo))
             ctrl.wait_for_radar_scans(timeout=4.0)
-            app.processEvents()
+            wait_for_jobs(win)
             assert insp.html_browser.isVisible()
 
             # Detailed diff dialog + clipboard copy
             tab.select_specific_file(str(repo / long_name))
             dlg = ctrl.open_selected_file_diff_dialog(modal=False)
-            app.processEvents()
+            wait_for_jobs(win)
             assert dlg is not None and dlg.isVisible()
             QTest.mouseClick(dlg.btn_copy_diff, Qt.MouseButton.LeftButton)
-            app.processEvents()
+            wait_for_jobs(win)
             assert "+added line 2" in app.clipboard().text()
         except BaseException:
             import traceback

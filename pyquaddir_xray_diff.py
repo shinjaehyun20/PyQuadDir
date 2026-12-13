@@ -817,7 +817,7 @@ class SnapshotStore:
             return tail.replace("\\", "/").strip("/")
 
     def compare_directory(
-        self, dir_path: str | Path, verify_hash_on_same_mtime: bool = False
+        self, dir_path: str | Path, verify_hash_on_same_mtime: bool = True
     ) -> dict | None:
         """Compare `dir_path` against its covering snapshot using the unified radar schema."""
         raw_dir = Path(os.path.abspath(os.fspath(dir_path)))

@@ -77,6 +77,19 @@ def _trigger(action, name, *, cancel=False):
     _check(not errors and observed == [name], "Name dialog failed: " + "\n".join(errors))
 
 
+def wait_for_jobs(win, timeout=6):
+    """Drive the actual Qt event loop in isolated tests until delivery is complete."""
+    import time
+    from PyQt6.QtWidgets import QApplication
+    deadline = time.monotonic() + timeout
+    while win.jobs.active:
+        if time.monotonic() > deadline:
+            raise TimeoutError(list(win.jobs.active))
+        QApplication.processEvents()
+        time.sleep(.002)
+    QApplication.processEvents()
+
+
 def verify_menu_actions(win, root, snapshot=None):
     """Return the checks exercised through the toolbar and the panel's real popup."""
     root = Path(root)
@@ -88,6 +101,7 @@ def verify_menu_actions(win, root, snapshot=None):
     tabs = [pane.current_tab() for pane in win.panes[:2]]
     tabs[0].navigate_to(str(first))
     tabs[1].navigate_to(str(other))
+    wait_for_jobs(win)
     failures = []
     def capture(kind, exception, tb):
         failures.append("".join(traceback.format_exception(kind, exception, tb)))
@@ -109,6 +123,7 @@ def verify_menu_actions(win, root, snapshot=None):
             names = []
             for action, name in zip(actions, DEFAULT_NAMES):
                 _trigger(action, name)
+                wait_for_jobs(win)
                 target = base / name
                 _check(target.is_dir() if name == DEFAULT_NAMES[0]
                        else target.is_file() and target.stat().st_size == 0, f"Creation failed: {name}")

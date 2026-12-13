@@ -95,6 +95,8 @@ def probe(module_name, folder):
                 dst.navigate_to(str(target))
                 src.set_view_mode(mode)
                 dst.set_view_mode(mode)
+                from pyquaddir_menu_selftest import wait_for_jobs
+                wait_for_jobs(win)
                 app.processEvents()
                 view = src.table if mode == "details" else src.icon_list
                 view.selectAll()

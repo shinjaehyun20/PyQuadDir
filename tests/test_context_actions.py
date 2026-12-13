@@ -41,6 +41,8 @@ def run_qt_check(directory):
             tab = win.panes[0].current_tab()
             for mode, view in (("details", tab.table), ("large_icons", tab.icon_list)):
                 tab.set_view_mode(mode)
+                from pyquaddir_menu_selftest import wait_for_jobs
+                wait_for_jobs(win)
                 assert tab.select_specific_file(str(item))
                 seen = []
                 with patch.object(tab, "_show_context_menu", side_effect=lambda p: seen.append(p)):
@@ -112,6 +114,7 @@ def run_qt_check(directory):
             assert len(tab._panel_destinations()) == 2
             win.set_layout_mode("2h")
             assert tab._panel_destinations() == []
+            wait_for_jobs(win)
             assert tab.select_specific_file(str(item))
             menu = tab._build_context_menu()
             assert not any("다른 패널" in a.text() for a in menu.actions())
