@@ -1,0 +1,59 @@
+from pathlib import Path
+import os
+import subprocess
+from threading import Event
+
+from pyquaddir import read_text_file_smart
+from pyquaddir_search import search
+from pyquaddir_xray_diff import SnapshotStore
+
+
+def run(folder, selected=(), **options):
+    rows = []
+    search(str(folder), selected, options, read_text_file_smart, {".txt"}, Event(),
+           lambda message: rows.extend(Path(p) for p in message[0]))
+    return rows
+
+
+def test_scope_and_content(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    file = sub / "한글.TXT"
+    file.write_bytes("본문 검색".encode("cp949"))
+    (tmp_path / "other.bin").write_bytes(file.read_bytes())
+    assert not run(tmp_path, scope=0, content="본문")
+    assert run(tmp_path, content="검색", name="글", extension=".txt") == [file]
+    assert run(tmp_path, [str(sub)], scope=2) == [file]
+    assert not run(tmp_path, [str(file)], scope=2, minimum=100)
+    assert not run(tmp_path, until="2000-01-01")
+
+
+def test_exclusions_and_junction(tmp_path):
+    root = tmp_path / "tree"
+    excluded = root / ".git"
+    excluded.mkdir(parents=True)
+    target = tmp_path / "outside"
+    target.mkdir()
+    (target / "ignore.txt").touch()
+    (excluded / "hidden.txt").touch()
+    link = root / "linked"
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True)
+    else:
+        link.symlink_to(target, target_is_directory=True)
+    assert not run(root)
+    assert run(root, exclude="") == [excluded / "hidden.txt"]
+
+
+def test_snapshot_same_mtime_and_size(tmp_path):
+    path = tmp_path / "folder"
+    path.mkdir()
+    file = path / "value.txt"
+    file.write_text("old")
+    st = file.stat()
+    store = SnapshotStore(tmp_path / "baseline")
+    store.save_snapshot(path)
+    file.write_text("new")
+    os.utime(file, ns=(st.st_atime_ns, st.st_mtime_ns))
+    assert store.compare_directory(path)["total_changed"] == 1
+

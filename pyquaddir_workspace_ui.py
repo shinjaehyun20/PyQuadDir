@@ -65,7 +65,7 @@ class WorkspaceUI:
             panes.append({
                 "name": self.pane_alias(pane.pane_index),
                 "compact": pane.pane_index in self.compact,
-                "tabs": [{"path": tab.current_path, "name": self._tab_alias(tab)} for tab in tabs],
+                "tabs": [{"path": tab.current_path, "name": self._tab_alias(tab)} for tab in tabs if not hasattr(tab, "cancel_search")],
             })
         return {"panes": panes}
 

@@ -4135,7 +4135,12 @@ def run_pyqt6_app() -> None:
                         p = it.data(Qt.ItemDataRole.UserRole)
                         if p and safe_norm_path(str(p)).casefold() == norm_target:
                             self.table.setCurrentCell(row, 0)
-                            self.table.selectRow(row)
+                            if hasattr(self.table, "metaObject"):
+                                flags = QItemSelectionModel.SelectionFlag
+                                self.table.selectionModel().select(self.table.model().index(row, 0),
+                                                                   flags.ClearAndSelect | flags.Rows)
+                            else:
+                                self.table.selectRow(row)
                             self.table.scrollToItem(
                                 it, QAbstractItemView.ScrollHint.PositionAtCenter
                             )
@@ -6076,6 +6081,8 @@ def run_pyqt6_app() -> None:
             if self.tab_widget.count() <= 1:
                 return
             w = self.tab_widget.widget(index)
+            if isinstance(w, DirectoryTab) and len(self.get_all_tab_paths()) <= 1:
+                return
             controller = getattr(self.main_window, "_addons_controller", None)
             if controller is not None and w is not None:
                 if not controller.tab_locks.can_close_tab(w):
@@ -6513,7 +6520,11 @@ def run_pyqt6_app() -> None:
                 return
             self._config_dirty = True
             pane_tabs = [pane.get_all_tab_paths() for pane in self.panes]
-            pane_active_tab_indices = [pane.tab_widget.currentIndex() for pane in self.panes]
+            pane_active_tab_indices = [
+                max(0, sum(isinstance(pane.tab_widget.widget(i), DirectoryTab)
+                           for i in range(pane.tab_widget.currentIndex() + 1)) - 1)
+                for pane in self.panes
+            ]
             pane_tab_view_modes = [pane.get_all_tab_view_modes() for pane in self.panes]
             geom_rect = self.normalGeometry() if self.isMaximized() else self.geometry()
             v_tier = getattr(self, "viewport_tier", "desktop")
@@ -6550,6 +6561,7 @@ def run_pyqt6_app() -> None:
                 "show_hidden_files": self.show_hidden_files,
                 "active_pane_index": self.active_pane_index,
                 **({"workspace_ui": self.workspace_ui.snapshot()} if getattr(self, "workspace_ui", None) else {}),
+                **{k: self.config[k] for k in ("search_options", "search_history", "columns", "folders_first", "favorites_visible") if k in self.config},
                 "pane_tabs": pane_tabs,
                 "pane_active_tab_indices": pane_active_tab_indices,
                 "pane_tab_view_modes": pane_tab_view_modes,
@@ -7252,6 +7264,15 @@ def run_pyqt6_app() -> None:
             if t:
                 t.create_new_text_file(default_name)
 
+        def open_search(self):
+            from pyquaddir_search import prompt
+            prompt(self, globals())
+
+        def step_search(self, amount):
+            page = self.active_pane().tab_widget.currentWidget()
+            if hasattr(page, "step"):
+                page.step(amount)
+
         def cancel_current(self):
             page = self.active_pane().tab_widget.currentWidget()
             if hasattr(page, "cancel_search"):
@@ -7266,6 +7287,9 @@ def run_pyqt6_app() -> None:
         def _register_shortcuts(self) -> None:
             if hasattr(self, "jobs"):
                 QShortcut(QKeySequence("Esc"), self, activated=self.cancel_current)
+                QShortcut(QKeySequence("Ctrl+F"), self, activated=self.open_search)
+                QShortcut(QKeySequence("F3"), self, activated=lambda: self.step_search(1))
+                QShortcut(QKeySequence("Shift+F3"), self, activated=lambda: self.step_search(-1))
             QShortcut(QKeySequence("Ctrl+1"), self, activated=lambda: self.set_layout_mode("quad"))
             QShortcut(QKeySequence("Ctrl+2"), self, activated=lambda: self.set_layout_mode("2h"))
             QShortcut(QKeySequence("Ctrl+3"), self, activated=lambda: self.set_layout_mode("2v"))
