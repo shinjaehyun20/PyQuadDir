@@ -24,6 +24,107 @@ KEYS = [
 ]
 
 
+def paint_command(p, kind, size, ink, accent, warm):
+    """Draw toolbar and menu glyphs on the existing 20-unit grid."""
+    from PyQt6.QtCore import QPointF, QRectF
+    from PyQt6.QtGui import QPainterPath, QPen
+    from math import sin, cos, pi
+
+    p.scale(size / 20, size / 20)
+    def stroke(color, width=1.6):
+        p.setPen(QPen(color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                      Qt.PenJoinStyle.RoundJoin))
+    def line(x, y, X, Y):
+        p.drawLine(QPointF(x, y), QPointF(X, Y))
+    def box(x, y, w, h):
+        p.drawRoundedRect(QRectF(x, y, w, h), 1.4, 1.4)
+
+    stroke(ink)
+    if kind == "cut":
+        line(7, 13, 17, 3)
+        line(7, 7, 17, 17)
+        stroke(accent, 1.8)
+        for y in (2.8, 11.8):
+            p.drawEllipse(QRectF(2, y, 5.4, 5.4))
+    elif kind == "copy":
+        p.drawPath(_polyline([(5, 13), (2, 13), (2, 2), (12, 2), (12, 5)]))
+        stroke(accent)
+        box(6, 6, 11, 12)
+    elif kind == "paste":
+        p.drawPath(_polyline([(6, 4), (3, 4), (3, 18), (17, 18), (17, 4), (14, 4)]))
+        stroke(accent)
+        box(6.5, 2, 7, 4)
+        line(7, 10, 13, 10)
+        line(7, 13.5, 11, 13.5)
+    elif kind == "rename":
+        line(10, 17, 18, 17)
+        stroke(accent)
+        p.drawPath(_polyline([(2, 17.5), (3, 13), (14, 2), (17.5, 5.5), (6.5, 16.5), (2, 17.5)]))
+        line(11.5, 4.5, 15, 8)
+    elif kind == "filter":
+        stroke(accent, 1.8)
+        p.drawPath(_polyline([(2, 3), (18, 3), (12, 10), (12, 15), (8, 17), (8, 10), (2, 3)]))
+    elif kind == "favorite":
+        stroke(warm, 1.6)
+        points = []
+        for i in range(10):
+            radius = 8.4 if i % 2 == 0 else 4.1
+            angle = i * pi / 5 - pi / 2
+            points.append((10 + radius * cos(angle), 10 + radius * sin(angle)))
+        p.drawPath(_polyline(points + [points[0]]))
+    elif kind == "path":
+        p.translate(10, 10)
+        p.rotate(-45)
+        box(-10, -3.5, 8, 7)
+        box(2, -3.5, 8, 7)
+        stroke(accent, 2)
+        line(-5, 0, 5, 0)
+    elif kind == "view":
+        for y in (4, 10, 16):
+            stroke(accent, 2.6)
+            line(2.7, y, 3.4, y)
+            stroke(ink, 1.7)
+            line(7.5, y, 17.5, y)
+    elif kind == "light":
+        stroke(warm)
+        p.drawEllipse(QRectF(6, 6, 8, 8))
+        for i in range(8):
+            x, y = cos(i*pi/4), sin(i*pi/4)
+            line(10+6.5*x, 10+6.5*y, 10+8.5*x, 10+8.5*y)
+    elif kind == "dark":
+        stroke(accent)
+        moon = QPainterPath(QPointF(10, 2))
+        moon.cubicTo(0, 2, 0, 18, 10, 18)
+        moon.quadTo(16, 18, 18, 12)
+        moon.cubicTo(11, 14, 7, 8, 10, 2)
+        p.drawPath(moon)
+
+
+def _polyline(points):
+    from PyQt6.QtGui import QPainterPath
+    path = QPainterPath()
+    path.moveTo(*points[0])
+    for point in points[1:]:
+        path.lineTo(*point)
+    return path
+
+
+def theme_choices(menu, win, icon):
+    from PyQt6.QtGui import QActionGroup
+    if not hasattr(menu, "theme_group"):
+        menu.theme_group = QActionGroup(menu)
+        menu.theme_group.setExclusive(True)
+    group = menu.theme_group
+    for dark, label in ((False, "라이트 모드"), (True, "다크 모드")):
+        a = menu.addAction(label + ("\t현재" if win.dark_mode == dark else ""))
+        group.addAction(a)
+        a.setCheckable(True)
+        a.setChecked(win.dark_mode == dark)
+        a.setIcon(icon("dark" if dark else "light", win.dark_mode))
+        a.triggered.connect(lambda checked, value=dark: win._toggle_theme() if value != win.dark_mode else None)
+    menu.addSeparator()
+
+
 def help_dialog(win):
     dialog = QDialog(win)
     dialog.setWindowTitle("단축키 일람")
@@ -40,6 +141,7 @@ def help_dialog(win):
 
 
 def install(win, icon):
+    win.command_icon = icon
     bar = win.cmd_tb
     win.menuBar().hide()
     keep = [win.btn_new, win.act_cut, win.act_copy, win.act_paste, win.act_rename,
@@ -48,8 +150,8 @@ def install(win, icon):
         if bar.widgetForAction(action) not in keep:
             action.setVisible(False)
     win.btn_find = QToolButton()
-    win.btn_find.setText("찾기")
-    win.btn_find.setToolTip("파일 이름과 내용 찾기 (Ctrl+F)")
+    win.btn_find.setText("파일 찾기")
+    win.btn_find.setToolTip("하위 폴더까지 이름과 내용으로 검색 (Ctrl+F)")
     win.btn_find.setIcon(icon("search", win.dark_mode))
     win.btn_find.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
     win.btn_find.clicked.connect(win.open_search)
@@ -68,6 +170,9 @@ def install(win, icon):
 
     def fill():
         menu.clear()
+        if not win.btn_view.isVisible():
+            win.view_menu.setTitle("보기")
+            menu.addMenu(win.view_menu)
         fav = menu.addAction("즐겨찾기 표시")
         fav.setCheckable(True)
         fav.setChecked(win.fav_tb.isVisible())
@@ -77,8 +182,8 @@ def install(win, icon):
             button.menu().setTitle(title)
             menu.addMenu(button.menu())
         for title, button in [("미리보기", win.btn_preview_toggle), ("세부 정보", win.btn_details_toggle),
-                              ("테마 전환", win.btn_theme), ("영구 삭제…", win.btn_del)]:
-            menu.addAction(title, button.click)
+                              ("라이트 모드로 전환" if win.dark_mode else "다크 모드로 전환", win.btn_theme), ("영구 삭제…", win.btn_del)]:
+            menu.addAction(button.icon(), title, button.click)
         if hasattr(win, "tools_access_menu"):
             menu.addMenu(win.tools_access_menu)
         menu.addAction("단축키 일람 (F1)", lambda: help_dialog(win))

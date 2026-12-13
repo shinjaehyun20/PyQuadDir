@@ -58,7 +58,9 @@ def probe(module, folder):
             assert inspector.name_heading.wordWrapMode() == QTextOption.WrapMode.WrapAnywhere
             assert inspector.meta_label.wordWrapMode() == QTextOption.WrapMode.WrapAnywhere
             assert not inspector.img_label.isVisible()
+            win.set_clipboard_files([str(files / name)], "move")
             QTest.mouseClick(inspector.btn_copy_path, Qt.MouseButton.LeftButton)
+            assert not win.clipboard_paths and win.clipboard_mode == "copy"
             assert q.safe_norm_path(app.clipboard().text()) == q.safe_norm_path(str(files / name))
             for width, height in [(1520,940), (360,780), (780,360)]:
                 win.close_inspector_pane()

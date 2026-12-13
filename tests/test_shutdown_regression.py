@@ -28,6 +28,10 @@ def probe(module_name, phase, folder):
             win = next(w for w in app.topLevelWidgets() if hasattr(w, 'panes'))
             win._is_initializing = False
             if phase == 'write':
+                win._populate_view_menu()
+                choice = "라이트 모드" if win.dark_mode else "다크 모드"
+                next(a for a in win.view_menu.actions() if a.text() == choice).trigger()
+                assert win.dark_mode == (choice == "다크 모드")
                 for i, pane in enumerate(win.panes):
                     pane.tab_widget.widget(0).navigate_to(str(folder / ('pane' + str(i))))
                     pane.tab_widget.widget(0).set_view_mode(['details', 'list', 'tiles', 'large_icons'][i])
@@ -48,6 +52,10 @@ def probe(module_name, phase, folder):
             if phase != 'write':
                 written = json.loads((folder / 'write.json').read_text(encoding='utf-8'))
                 assert state['window_geometry'] == written['window_geometry'], state
+                assert state['dark_mode'] == written['dark_mode'] == win.dark_mode
+                win._populate_view_menu()
+                selected = [a.text() for a in win.view_menu.actions()[:2] if a.isChecked()]
+                assert len(selected) == 1 and selected[0].startswith("다크 모드" if win.dark_mode else "라이트 모드")
             assert state['window_geometry'][2:4] == [1100, 760], state
             expected = folder / 'removed' if phase == 'write' else folder
             assert mod.safe_norm_path(state['pane_tabs'][1][1]) == mod.safe_norm_path(str(expected)), state

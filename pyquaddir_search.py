@@ -7,7 +7,7 @@ from time import monotonic
 
 from PyQt6.QtCore import QAbstractListModel, QModelIndex, Qt, QEvent
 from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel,
-                             QLineEdit, QTableView, QHeaderView, QVBoxLayout, QWidget)
+                             QLineEdit, QMenu, QTableView, QHeaderView, QVBoxLayout, QWidget)
 from pyquaddir_xray_diff import HEAVY_GENERATED_DIRS, is_reparse_or_symlink
 
 
@@ -181,14 +181,37 @@ class Results(QWidget):
         self.model = Paths()
         self.view.setModel(self.model)
         self.view.installEventFilter(self)
+        self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.view.customContextMenuRequested.connect(self.path_menu)
         self.view.doubleClicked.connect(lambda *_: self.reveal(False))
         layout.addWidget(self.progress)
         layout.addWidget(self.view)
         self.summary = ""
 
+    def path_menu(self, pos):
+        index = self.view.indexAt(pos)
+        if not index.isValid():
+            return
+        if not self.view.selectionModel().isSelected(index):
+            self.view.setCurrentIndex(index)
+        rows = sorted(i.row() for i in self.view.selectionModel().selectedIndexes())
+        paths = [self.model.paths[r] for r in rows] or [self.model.paths[index.row()]]
+        menu = QMenu(self)
+        text = "경로 복사" if len(paths) == 1 else f"경로 복사 ({len(paths)}개)"
+        action = menu.addAction(self.win.command_icon("path", self.win.dark_mode), text)
+        action.triggered.connect(lambda: self.win.copy_paths(paths))
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(self.view.viewport().mapToGlobal(pos))
+
     def eventFilter(self, obj, event):
         if event.type() == QEvent.Type.FocusIn:
             self.win._set_active_pane(self.pane.pane_index)
+        if event.type() == QEvent.Type.KeyPress and (
+            event.key() == Qt.Key.Key_Menu or
+            (event.key() == Qt.Key.Key_F10 and event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        ):
+            self.path_menu(self.view.visualRect(self.view.currentIndex()).center())
+            return True
         if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_F3:
             self.step(-1 if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1)
             return True

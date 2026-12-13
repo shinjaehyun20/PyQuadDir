@@ -39,6 +39,29 @@ def run_qt_check(directory):
             win.set_layout_mode("quad")
             app.processEvents()
             tab = win.panes[0].current_tab()
+            from pyquaddir_menu_selftest import wait_for_jobs
+            wait_for_jobs(win)
+            assert app.platformName() == "offscreen"  # only the isolated Qt clipboard
+            assert win.btn_find.text() == "파일 찾기"
+            assert tab.filter_edit.placeholderText() == "이름 필터"
+            assert not tab.filter_icon.icon().isNull()
+            for button in (win.act_copy, win.act_cut, win.act_paste, win.act_rename, win.btn_view):
+                assert not button.icon().isNull()
+            tab.filter_edit.setFocus()
+            tab.filter_edit.setText("does-not-match")
+            QTest.qWait(20)
+            assert tab.table.isRowHidden(1)
+            QTest.keyClick(tab.filter_edit, Qt.Key.Key_Escape)
+            QTest.qWait(20)
+            assert tab.filter_edit.text() == "" and not tab.table.isRowHidden(1)
+            for dark in (False, True):
+                win._populate_view_menu()
+                first, second = win.view_menu.actions()[:2]
+                assert first.text().startswith("라이트 모드") and second.text().startswith("다크 모드")
+                assert (first.isChecked(), second.isChecked()) == (not win.dark_mode, win.dark_mode)
+                (second if dark else first).trigger()
+                wait_for_jobs(win)
+                assert win.dark_mode == dark == pyquaddir.load_app_config()["dark_mode"]
             for mode, view in (("details", tab.table), ("large_icons", tab.icon_list)):
                 tab.set_view_mode(mode)
                 from pyquaddir_menu_selftest import wait_for_jobs
@@ -59,6 +82,19 @@ def run_qt_check(directory):
                 labels = [act.text() for act in menu.actions() if not act.isSeparator()]
                 assert labels[0].startswith("열기") and "새로 만들기" in labels and "더 보기" in labels
                 assert any(text.startswith("영구 삭제") for text in labels)
+                assert labels[labels.index("복사\tCtrl+C") + 1] == "경로 복사"
+                copy_path = next(a for a in menu.actions() if a.text() == "경로 복사")
+                assert not copy_path.icon().isNull()
+                view.clearSelection()
+                win.set_clipboard_files([str(item)], "move")
+                copy_path.trigger()
+                assert not win.clipboard_paths and win.clipboard_mode == "copy"
+                assert app.clipboard().text() == str(item)
+                empty = tab._build_context_menu()
+                assert empty.actions()[0].text() == "현재 폴더 경로 복사"
+                empty.actions()[0].trigger()
+                assert app.clipboard().text() == str(paths[0])
+                empty.deleteLater()
                 sub = next(a.menu() for a in menu.actions() if a.text() == "다른 패널로 복사")
                 choices = [action.text() for action in sub.actions()]
                 assert len(choices) == 3
@@ -121,6 +157,26 @@ def run_qt_check(directory):
             menu.deleteLater()
             win.set_layout_mode("single")
             assert tab._panel_destinations() == []
+            from pyquaddir_search import start
+            page = start(win, win.panes[0], str(paths[0]), [], {"name": "sample"}, vars(pyquaddir))
+            wait_for_jobs(win)
+            assert page.model.paths == [str(item)]
+            QTest.keyClick(page.view, Qt.Key.Key_F10, Qt.KeyboardModifier.ShiftModifier)
+            popup = app.activePopupWidget()
+            assert popup and popup.actions()[0].text() == "경로 복사"
+            waiting = paths[2] / "cut-me.txt"
+            waiting.write_text("unchanged")
+            win.set_clipboard_files([str(waiting)], "move")
+            popup.actions()[0].trigger()
+            popup.close()
+            assert app.clipboard().text() == str(item)
+            win.panes[0].tab_widget.setCurrentWidget(tab)
+            tab.stack.currentWidget().setFocus()
+            app.processEvents()
+            assert Path(tab.current_path) == paths[0]
+            tab.paste_files_here()
+            assert waiting.exists() and not (paths[0] / waiting.name).exists(), "stale cut moved after copy path"
+            assert not win.clipboard_paths and win.clipboard_mode == "copy"
             result = 0
         except BaseException:
             traceback.print_exc()

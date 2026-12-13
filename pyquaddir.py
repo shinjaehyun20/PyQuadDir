@@ -2734,15 +2734,13 @@ def run_pyqt6_app() -> None:
         accent_purple = QColor("#C084FC" if dark_mode else "#7C3AED")
         accent_red = QColor("#F87171" if dark_mode else "#DC2626")
 
-        if kind == "search":
+        if kind in ("cut", "copy", "paste", "rename", "filter", "path", "view", "light", "dark", "favorite"):
+            from pyquaddir_controls import paint_command
+            paint_command(p, kind, size, fg_main, accent_blue, accent_amber)
+        elif kind == "search":
             p.setPen(QPen(accent_blue, 2))
             p.drawEllipse(QRectF(2, 2, size - 8, size - 8))
             p.drawLine(size - 8, size - 8, size - 2, size - 2)
-        elif kind == "favorite":
-            p.setPen(QPen(accent_amber, 1.6))
-            p.drawRect(4, 2, size - 8, size - 5)
-            p.drawLine(6, size - 5, size // 2, size - 9)
-            p.drawLine(size // 2, size - 9, size - 6, size - 5)
         elif kind == "new":
             pen = QPen(accent_blue, 1.8)
             p.setPen(pen)
@@ -2766,17 +2764,6 @@ def run_pyqt6_app() -> None:
             p.drawLine(QPointF(14.0, 4.0), QPointF(14.0, 16.0))
             p.drawLine(QPointF(11.0, 12.5), QPointF(14.0, 16.0))
             p.drawLine(QPointF(17.0, 12.5), QPointF(14.0, 16.0))
-
-        elif kind == "view":
-            pen = QPen(accent_blue, 1.8)
-            p.setPen(pen)
-            p.setBrush(QColor(56, 189, 248, 55))
-            p.drawRoundedRect(QRectF(2.5, 2.5, 6.5, 6.5), 1.5, 1.5)
-            p.drawRoundedRect(QRectF(11.0, 2.5, 6.5, 6.5), 1.5, 1.5)
-            p.setPen(QPen(fg_main, 1.8))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(QRectF(2.5, 11.0, 6.5, 6.5), 1.5, 1.5)
-            p.drawRoundedRect(QRectF(11.0, 11.0, 6.5, 6.5), 1.5, 1.5)
 
         elif kind == "preview":
             p.setPen(QPen(fg_main, 1.8))
@@ -4016,7 +4003,13 @@ def run_pyqt6_app() -> None:
             self.btn_star.clicked.connect(self._add_current_to_favorites)
 
             self.filter_edit = FilterLineEdit()
-            self.filter_edit.setPlaceholderText("이름 좁히기")
+            self.filter_edit.setPlaceholderText("이름 필터")
+            self.filter_edit.setToolTip("현재 목록의 이름·확장자만 필터링합니다. 하위 폴더와 내용 검색은 Ctrl+F")
+            if hasattr(self.filter_edit, "metaObject"):
+                self.filter_edit.setAccessibleName("현재 목록 이름 필터")
+                self.filter_icon = self.filter_edit.addAction(
+                    create_ui_icon("filter", self.main_window.dark_mode), QLineEdit.ActionPosition.LeadingPosition)
+                self.filter_icon.triggered.connect(lambda: self.filter_edit.setFocus())
             self.filter_edit.setFixedWidth(135)
             self.filter_edit.setClearButtonEnabled(True)
             self.filter_edit.focused.connect(self.paneActivated.emit)
@@ -4029,6 +4022,10 @@ def run_pyqt6_app() -> None:
                 w.setIconSize(QSize(18, 18))
                 nav_layout.addWidget(w)
 
+            if hasattr(self, "metaObject"):
+                for btn in (self.btn_star, self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh):
+                    btn.setStyleSheet("QToolButton { padding: 1px; }")
+                    btn.setIconSize(QSize(18, 18))
             self.btn_star.setFixedSize(28, 28)
             nav_layout.addWidget(self.address_edit, stretch=1)
             nav_layout.addWidget(self.btn_star)
@@ -4067,6 +4064,8 @@ def run_pyqt6_app() -> None:
 
         def refresh_nav_icons(self) -> None:
             dm = self.main_window.dark_mode
+            if hasattr(self, "filter_icon"):
+                self.filter_icon.setIcon(create_ui_icon("filter", dm))
             self.btn_star.setIcon(create_ui_icon("favorite", dm, 18))
             self.btn_back.setIcon(create_ui_icon("back", dm, 18))
             self.btn_forward.setIcon(create_ui_icon("forward", dm, 18))
@@ -5143,6 +5142,19 @@ def run_pyqt6_app() -> None:
             destinations = self._panel_destinations() if selected else []
             menu = QMenu(self)
 
+            def add_path():
+                paths = selected or [self.current_path]
+                label = "경로 복사" if selected else "현재 폴더 경로 복사"
+                if len(paths) > 1:
+                    label += f" ({len(paths)}개)"
+
+                action = menu_action(menu, label, win.copy_paths, paths)
+                if hasattr(action, "setIcon"):
+                    action.setIcon(create_ui_icon("path", win.dark_mode))
+
+            if not selected:
+                add_path()
+                menu.addSeparator()
             if single:
                 menu_action(menu, "열기\tEnter", self._activate_path, single)
                 if folder:
@@ -5154,8 +5166,12 @@ def run_pyqt6_app() -> None:
                                 lambda: open_path_with_os(single, use_local_cache_for_virtual=True))
                 menu.addSeparator()
             if selected:
-                menu_action(menu, "복사\tCtrl+C", win.set_clipboard_files, selected, "copy")
-                menu_action(menu, "잘라내기\tCtrl+X", win.set_clipboard_files, selected, "move")
+                copy_action = menu_action(menu, "복사\tCtrl+C", win.set_clipboard_files, selected, "copy")
+                add_path()
+                cut_action = menu_action(menu, "잘라내기\tCtrl+X", win.set_clipboard_files, selected, "move")
+                if hasattr(copy_action, "setIcon"):
+                    copy_action.setIcon(create_ui_icon("copy", win.dark_mode))
+                    cut_action.setIcon(create_ui_icon("cut", win.dark_mode))
                 if destinations:
                     self._add_transfer_actions(menu, selected, destinations)
                 menu.addSeparator()
@@ -5176,17 +5192,14 @@ def run_pyqt6_app() -> None:
 
             def add_view(parent):
                 sub = parent.addMenu("보기")
+                if hasattr(self, "metaObject"):
+                    from pyquaddir_controls import theme_choices
+                    theme_choices(sub, win, create_ui_icon)
                 for key, label, _ in VIEW_MODES_META:
                     menu_action(sub, ("• " if key == self.view_mode else "") + label, self.set_view_mode, key)
 
-            def add_path(parent):
-                label = "선택 경로 복사" if selected else "폴더 경로 복사"
-                menu_action(parent, label, QApplication.clipboard().setText,
-                            "\n".join(selected) if selected else self.current_path)
-
             if not selected:
                 add_view(menu)
-                add_path(menu)
             more = menu.addMenu("더 보기")
             if selected:
                 if len(selected) > 1:
@@ -5195,7 +5208,6 @@ def run_pyqt6_app() -> None:
                     menu_action(more, f"여기에 붙여넣기 ({len(win.clipboard_paths)}개)\tCtrl+V", self.paste_files_here)
                 if single and not archive:
                     self._add_archive_actions(more, selected, destinations)
-                add_path(more)
                 add_view(more)
             menu_action(more, "탐색기에서 이 폴더 열기", open_path_with_os, self.current_path)
             menu_action(more, "여기서 터미널 열기", self._open_terminal_here)
@@ -5505,22 +5517,22 @@ def run_pyqt6_app() -> None:
 
             if viewport_tier == "mobile_portrait":
                 self.address_edit.setMinimumWidth(95)
-                self.filter_edit.setFixedWidth(64)
-                self.filter_edit.setPlaceholderText("좁히기")
+                self.filter_edit.setFixedWidth(76)
+                self.filter_edit.setPlaceholderText("필터")
                 self.btn_forward.hide()
                 for w in (self.btn_back, self.btn_up, self.btn_refresh, self.btn_star):
                     w.setFixedSize(24, 24)
             elif viewport_tier == "mobile_landscape":
                 self.address_edit.setMinimumWidth(115)
                 self.filter_edit.setFixedWidth(82)
-                self.filter_edit.setPlaceholderText("좁히기")
+                self.filter_edit.setPlaceholderText("필터")
                 self.btn_forward.show()
                 for w in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh, self.btn_star):
                     w.setFixedSize(25, 25)
             else:
                 self.address_edit.setMinimumWidth(140)
                 self.filter_edit.setFixedWidth(115)
-                self.filter_edit.setPlaceholderText("이름 좁히기")
+                self.filter_edit.setPlaceholderText("이름 필터")
                 self.btn_forward.show()
                 for w in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh, self.btn_star):
                     w.setFixedSize(28, 28)
@@ -5592,7 +5604,7 @@ def run_pyqt6_app() -> None:
             layout.insertWidget(1, self.name_heading)
             self.btn_copy_path = QToolButton()
             self.btn_copy_path.setText("경로 복사")
-            self.btn_copy_path.clicked.connect(lambda: QApplication.clipboard().setText(self.current_target_path))
+            self.btn_copy_path.clicked.connect(lambda: self.main_window.copy_paths([self.current_target_path]))
             tools_row = QHBoxLayout()
             view_tools = QHBoxLayout()
             tools_row.addWidget(self.btn_copy_path)
@@ -6753,7 +6765,7 @@ def run_pyqt6_app() -> None:
             self.btn_view = QToolButton()
             self.btn_view.setText("보기 ▼")
             self.btn_view.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            self.btn_view.setToolTip("아이콘/썸네일 크기 전환 (Ctrl + 마우스 휠 스크롤로도 전환 가능)")
+            self.btn_view.setToolTip("다크·라이트 모드, 아이콘 크기와 목록 표시 설정")
             self.btn_view.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             self.view_menu = QMenu(self.btn_view)
             self.view_menu.aboutToShow.connect(self._populate_view_menu)
@@ -6918,6 +6930,13 @@ def run_pyqt6_app() -> None:
 
         def _refresh_toolbar_icons(self) -> None:
             dm = self.dark_mode
+            if hasattr(self, "btn_find"):
+                self.btn_find.setIcon(create_ui_icon("search", dm))
+            if hasattr(self, "metaObject"):
+                self.btn_theme.setIcon(create_ui_icon("light" if dm else "dark", dm))
+                for button, name in ((self.act_cut, "cut"), (self.act_copy, "copy"),
+                                     (self.act_paste, "paste"), (self.act_rename, "rename")):
+                    button.setIcon(create_ui_icon(name, dm))
             self.btn_new.setIcon(create_ui_icon("new", dm, 20))
             self.btn_archive.setIcon(create_ui_icon("archive", dm, 20))
             self.btn_del.setIcon(create_ui_icon("delete", dm, 20))
@@ -7022,6 +7041,9 @@ def run_pyqt6_app() -> None:
 
         def _populate_view_menu(self) -> None:
             self.view_menu.clear()
+            if hasattr(self, "metaObject"):
+                from pyquaddir_controls import theme_choices
+                theme_choices(self.view_menu, self, create_ui_icon)
             t = self.active_pane().current_tab()
             curr_mode = t.view_mode if t else self.default_view_mode
 
@@ -7030,7 +7052,7 @@ def run_pyqt6_app() -> None:
                 act = self.view_menu.addAction(f"{prefix}{v_label}")
                 act.triggered.connect(lambda checked=False, k=v_key: self._set_view_mode_From_menu(k))
 
-            act_apply_all = self.view_menu.addAction("    ↳ 현재 보기 모드를 4개 패널 전체에 적용")
+            act_apply_all = self.view_menu.addAction("    현재 보기를 모든 패널에 적용")
             act_apply_all.triggered.connect(lambda: self._apply_view_mode_all_panes(curr_mode))
 
             self.view_menu.addSeparator()
@@ -7345,6 +7367,9 @@ def run_pyqt6_app() -> None:
 
         def cancel_current(self):
             page = self.active_pane().tab_widget.currentWidget()
+            if hasattr(page, "filter_edit") and page.filter_edit.hasFocus() and page.filter_edit.text():
+                page._on_filter_escaped()
+                return
             if hasattr(page, "cancel_search"):
                 page.cancel_search()
             else:
@@ -7489,6 +7514,11 @@ def run_pyqt6_app() -> None:
                 pane.apply_responsive_mode(new_tier)
 
         def _set_toolbar_compact_mode(self, tier: str) -> None:
+            style = (Qt.ToolButtonStyle.ToolButtonTextBesideIcon if tier == "desktop"
+                     else Qt.ToolButtonStyle.ToolButtonIconOnly)
+            if hasattr(self, "metaObject"):
+                for button in (self.act_cut, self.act_copy, self.act_paste, self.act_rename):
+                    button.setToolButtonStyle(style)
             if tier == "mobile_portrait":
                 self.cmd_tb.setIconSize(QSize(16, 16))
                 self.btn_new.setText("+")
@@ -7512,7 +7542,7 @@ def run_pyqt6_app() -> None:
                 self.cmd_tb.setIconSize(QSize(18, 18))
                 self.btn_new.setText("생성▼")
                 self.btn_new.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.act_cut.setText("이동")
+                self.act_cut.setText("잘라내기")
                 self.act_copy.setText("복사")
                 self.act_paste.setText("붙임")
                 self.act_rename.setText("이름")
@@ -7849,6 +7879,16 @@ def run_pyqt6_app() -> None:
             self.refresh_all_panes()
             self.save_config()
 
+        def copy_paths(self, paths):
+            if not paths or not all(paths):
+                return
+            # Plain text replaces any pending file transfer, including a cut
+            # started in a different tab. A subsequent paste must not move it.
+            self.clipboard_paths.clear()
+            self.clipboard_mode = "copy"
+            QApplication.clipboard().setText("\n".join(paths))
+            self.show_status_message(f"경로 {len(paths)}개를 복사했습니다.", 2500)
+
         def _shortcut_new_tab(self) -> None:
             p = self.active_pane()
             p.add_new_tab(p.current_path())
@@ -7985,7 +8025,7 @@ def run_pyqt6_app() -> None:
                 QFrame#InspectorPane QLabel#InspectorMetaLabel { color: #F8FAFC; background-color: #0F172A; border: 1px solid #334155; border-radius: 6px; padding: 8px; font-size: 12px; }
                 QLabel#PaneBadge { background-color: #2563EB; color: #FFFFFF; font-weight: bold; border-radius: 4px; padding: 1px 6px; }
                 QLabel#PaneTitlePath, QLabel#PaneSummaryLabel { color: #E2E8F0; font-size: 11px; padding: 2px 4px; background: transparent; }
-                QLineEdit, QPlainTextEdit, QTextBrowser { background-color: #0F172A; color: #F8FAFC; border: 1px solid #475569; border-radius: 6px; padding: 4px 8px; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; }
+                QLineEdit, QPlainTextEdit, QTextBrowser { placeholder-text-color: #A8B8CE; background-color: #0F172A; color: #F8FAFC; border: 1px solid #475569; border-radius: 6px; padding: 4px 8px; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; }
                 QLineEdit:focus { border: 1px solid #38BDF8; background-color: #0B1120; color: #FFFFFF; }
                 QTabWidget, QTabWidget::tab-bar, QTabBar { background-color: #0F172A; border: none; }
                 QTabWidget::pane { border: 1px solid #334155; background-color: #0F172A; border-radius: 4px; }
@@ -7993,7 +8033,7 @@ def run_pyqt6_app() -> None:
                 QTabBar::tab:hover { background-color: #1E293B; color: #FFFFFF; }
                 QTabBar::tab:selected { background-color: #1E3A8A; color: #FFFFFF; border: 1px solid #38BDF8; border-top: 3px solid #38BDF8; border-bottom: 2px solid #38BDF8; font-weight: 700; }
                 QTabBar QToolButton { background-color: #1E293B; color: #F8FAFC; border: 1px solid #475569; border-radius: 3px; }
-                QTableWidget, QListWidget { background-color: #0F172A; alternate-background-color: #131C31; color: #F8FAFC; border: none; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; outline: none; }
+                QTableView, QListWidget { background-color: #0F172A; alternate-background-color: #131C31; color: #F8FAFC; border: none; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; outline: none; }
                 QTableWidget::item { padding: 4px 6px; }
                 QTableWidget::item:hover, QListWidget::item:hover { background-color: #1E293B; border-radius: 5px; }
                 QTableWidget::item:selected, QListWidget::item:selected { background-color: #2563EB; color: #FFFFFF; border-radius: 5px; }
@@ -8035,7 +8075,7 @@ def run_pyqt6_app() -> None:
                 QFrame#InspectorPane QLabel#InspectorMetaLabel { color: #0F172A; background-color: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px; font-size: 12px; }
                 QLabel#PaneBadge { background-color: #2563EB; color: #FFFFFF; font-weight: bold; border-radius: 4px; padding: 1px 6px; }
                 QLabel#PaneTitlePath, QLabel#PaneSummaryLabel { color: #1E293B; font-size: 11px; padding: 2px 4px; background: transparent; }
-                QLineEdit, QPlainTextEdit, QTextBrowser { background-color: #FFFFFF; color: #0F172A; border: 1px solid #94A3B8; border-radius: 6px; padding: 4px 8px; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; }
+                QLineEdit, QPlainTextEdit, QTextBrowser { placeholder-text-color: #52637A; background-color: #FFFFFF; color: #0F172A; border: 1px solid #94A3B8; border-radius: 6px; padding: 4px 8px; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; }
                 QLineEdit:focus { border: 1px solid #2563EB; background-color: #FFFFFF; color: #0F172A; }
                 QTabWidget, QTabWidget::tab-bar, QTabBar { background-color: #E2E8F0; border: none; }
                 QTabWidget::pane { border: 1px solid #CBD5E1; background-color: #FFFFFF; border-radius: 4px; }
@@ -8043,7 +8083,7 @@ def run_pyqt6_app() -> None:
                 QTabBar::tab:hover { background-color: #F1F5F9; color: #0F172A; }
                 QTabBar::tab:selected { background-color: #FFFFFF; color: #1E3A8A; border: 1px solid #2563EB; border-top: 3px solid #2563EB; border-bottom: 2px solid #2563EB; font-weight: 700; }
                 QTabBar QToolButton { background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 3px; }
-                QTableWidget, QListWidget { background-color: #FFFFFF; alternate-background-color: #F8FAFC; color: #0F172A; border: none; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; outline: none; }
+                QTableView, QListWidget { background-color: #FFFFFF; alternate-background-color: #F8FAFC; color: #0F172A; border: none; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; outline: none; }
                 QTableWidget::item { padding: 4px 6px; }
                 QTableWidget::item:hover, QListWidget::item:hover { background-color: #EFF6FF; border-radius: 5px; }
                 QTableWidget::item:selected, QListWidget::item:selected { background-color: #2563EB; color: #FFFFFF; border-radius: 5px; }
@@ -8624,6 +8664,15 @@ def run_tkinter_app() -> None:
                     label="새 탭에서 폴더 열기",
                     command=lambda p=target_folder: self.app.add_tab(self.pane_idx, p),
                 )
+            copy_label = "경로 복사" if paths else "현재 폴더 경로 복사"
+            if len(paths) > 1:
+                copy_label += f" ({len(paths)}개)"
+            menu.add_command(
+                label=copy_label,
+                command=lambda s=list(paths), curr=self.current_path: self._copy_paths_clipboard_tk(
+                    s if s else [curr]
+                ),
+            )
             if paths:
                 menu.add_command(
                     label="선택 항목 ZIP 압축하기",
@@ -8656,17 +8705,6 @@ def run_tkinter_app() -> None:
                     command=lambda s=list(paths): self._delete_paths(s),
                 )
             menu.add_separator()
-            copy_label = (
-                f"선택 경로 {len(paths)}개 복사 (줄바꿈)"
-                if len(paths) > 1
-                else "현재/선택 경로 복사"
-            )
-            menu.add_command(
-                label=copy_label,
-                command=lambda s=list(paths), curr=self.current_path: self._copy_paths_clipboard_tk(
-                    s if s else [curr]
-                ),
-            )
             menu.add_command(label="새 폴더 만들기", command=self._new_folder)
             menu.tk_popup(event.x_root, event.y_root)
             return "break"

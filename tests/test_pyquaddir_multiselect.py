@@ -2477,7 +2477,7 @@ class TestPyQuadDirMultiSelectTransfer(unittest.TestCase):
 
         # 1) 줄바꿈 전체 경로 복사 검증
         def _trigger_copy_path(menu: _QMenu) -> Optional[_QAction]:
-            for act in menu.actions_list + menu.submenus["더 보기"].actions_list:
+            for act in menu.actions_list:
                 if "경로 복사" in act.text():
                     act.trigger()
                     return act
