@@ -39,6 +39,8 @@ class WorkspaceUI:
                     self.compact.add(i)
                 self._restore_tabs(pane, row.get("tabs"))
             self._install_header(pane)
+            # Scroll on overflow instead of eliding the already measured label again.
+            pane.tab_widget.setElideMode(Qt.TextElideMode.ElideNone)
             self._apply_density(pane)
             pane._refresh_all_tab_titles()
             # QTabWidget updates its stacked page order before emitting tabMoved.
@@ -79,10 +81,10 @@ class WorkspaceUI:
     def tab_text(self, pane, tab, fallback):
         name = self._tab_alias(tab)
         text = name or fallback
-        if pane.pane_index in self.compact:
-            metrics = pane.tab_widget.tabBar().fontMetrics()
-            text = metrics.elidedText(text, Qt.TextElideMode.ElideRight, metrics.horizontalAdvance("가나다라마"))
-        return _menu_text(text) if name or pane.pane_index in self.compact else text
+        metrics = pane.tab_widget.tabBar().fontMetrics()
+        compact = pane.pane_index in self.compact
+        limit = metrics.horizontalAdvance("가" * (12 if compact else 16))
+        return _menu_text(metrics.elidedText(text, Qt.TextElideMode.ElideMiddle, limit))
 
     def tab_tooltip(self, tab, path):
         alias = self._tab_alias(tab)

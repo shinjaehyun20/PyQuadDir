@@ -6241,7 +6241,6 @@ def run_pyqt6_app() -> None:
 
         def _refresh_all_tab_titles(self) -> None:
             all_paths = self.get_all_tab_paths()
-            curr_idx = self.tab_widget.currentIndex()
             for i in range(self.tab_widget.count()):
                 w = self.tab_widget.widget(i)
                 if isinstance(w, DirectoryTab):
@@ -6250,8 +6249,7 @@ def run_pyqt6_app() -> None:
                     ui = getattr(self.main_window, "workspace_ui", None)
                     if ui:
                         short_lbl = ui.tab_text(self, w, short_lbl)
-                    prefix = "● " if i == curr_idx else ""
-                    self.tab_widget.setTabText(i, f"{prefix}{short_lbl}")
+                    self.tab_widget.setTabText(i, short_lbl)
                     self.tab_widget.setTabToolTip(i, ui.tab_tooltip(w, p_str) if ui else f"전체 경로: {p_str}")
 
         def _on_tab_changed(self, index: int) -> None:
@@ -6302,7 +6300,7 @@ def run_pyqt6_app() -> None:
                 ]
                 if same_leaf and p.parent and p.parent.name:
                     name = f"{p.parent.name}/{name}"
-            return elide_middle_smart(name, 20)
+            return name
 
     # -----------------------------------------------------------------------
     # 5. 설정 다이얼로그 (색상 규칙 & 즐겨찾기 관리)
@@ -8060,7 +8058,8 @@ def run_pyqt6_app() -> None:
                 QTabBar::tab { background-color: #0F172A; color: #CBD5E1; border: 1px solid #334155; border-bottom: none; border-top-left-radius: 6px; border-top-right-radius: 6px; padding: 2px 8px; margin-right: 2px; font-size: 12px; font-weight: 600; }
                 QTabBar::tab:hover { background-color: #1E293B; color: #FFFFFF; }
                 QTabBar::tab:selected { background-color: #1E3A8A; color: #FFFFFF; border: 1px solid #38BDF8; border-top: 3px solid #38BDF8; border-bottom: 2px solid #38BDF8; font-weight: 700; }
-                QTabBar QToolButton { background-color: #1E293B; color: #F8FAFC; border: 1px solid #475569; border-radius: 3px; }
+                QTabBar::scroller { width: 44px; }
+                QTabBar QToolButton { padding: 0; margin: 0; background-color: #1E293B; color: #F8FAFC; border: 1px solid #475569; border-radius: 3px; }
                 QTableView, QListWidget { background-color: #0F172A; alternate-background-color: #131C31; color: #F8FAFC; border: none; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; outline: none; }
                 QTableWidget::item { padding: 4px 6px; }
                 QTableWidget::item:hover, QListWidget::item:hover { background-color: #1E293B; border-radius: 5px; }
@@ -8110,7 +8109,8 @@ def run_pyqt6_app() -> None:
                 QTabBar::tab { background-color: #E2E8F0; color: #334155; border: 1px solid #CBD5E1; border-bottom: none; border-top-left-radius: 6px; border-top-right-radius: 6px; padding: 2px 8px; margin-right: 2px; font-size: 12px; font-weight: 600; }
                 QTabBar::tab:hover { background-color: #F1F5F9; color: #0F172A; }
                 QTabBar::tab:selected { background-color: #FFFFFF; color: #1E3A8A; border: 1px solid #2563EB; border-top: 3px solid #2563EB; border-bottom: 2px solid #2563EB; font-weight: 700; }
-                QTabBar QToolButton { background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 3px; }
+                QTabBar::scroller { width: 44px; }
+                QTabBar QToolButton { padding: 0; margin: 0; background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 3px; }
                 QTableView, QListWidget { background-color: #FFFFFF; alternate-background-color: #F8FAFC; color: #0F172A; border: none; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; outline: none; }
                 QTableWidget::item { padding: 4px 6px; }
                 QTableWidget::item:hover, QListWidget::item:hover { background-color: #EFF6FF; border-radius: 5px; }

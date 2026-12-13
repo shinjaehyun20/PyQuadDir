@@ -1,16 +1,18 @@
 """Qt delivery for AsyncScanCoordinator. Workers receive snapshots, never widgets."""
+import ctypes
+import sys
 from concurrent.futures import CancelledError
 from functools import lru_cache
 from hashlib import file_digest
 from pathlib import Path
 from queue import Queue, Full, Empty
-from threading import Event
+from threading import Event, Lock
 from time import monotonic
 from types import SimpleNamespace
 
 from PyQt6 import sip
 from PyQt6.QtCore import QTimer, QSize, Qt
-from PyQt6.QtGui import QImageReader, QIcon, QPixmap
+from PyQt6.QtGui import QColor, QIcon, QImage, QImageReader, QPainter, QPixmap
 from pyquaddir_xray_diff import AsyncScanCoordinator
 
 
@@ -97,6 +99,74 @@ class Jobs:
         self.coordinator.shutdown(wait=False)
 
 
+class _ShellFileInfo(ctypes.Structure):
+    _fields_ = [("icon", ctypes.c_void_p), ("index", ctypes.c_int),
+                ("attributes", ctypes.c_uint), ("display", ctypes.c_wchar * 260),
+                ("type_name", ctypes.c_wchar * 80)]
+
+
+def _shell_image(ext):
+    # SHGFI_USEFILEATTRIBUTES asks for the association, never the actual file.
+    import pythoncom
+    info = _ShellFileInfo()
+    pythoncom.CoInitialize()
+    try:
+        flags = 0x100 | 0x10  # SHGFI_ICON | SHGFI_USEFILEATTRIBUTES
+        ok = ctypes.windll.shell32.SHGetFileInfoW("file" + ext, 0x80, ctypes.byref(info),
+                                                 ctypes.sizeof(info), flags)
+        if not ok or not info.icon:
+            raise OSError("No shell icon handle")
+        if info.index != 0:
+            return QImage.fromHICON(info.icon)
+    finally:
+        if info.icon:
+            ctypes.windll.user32.DestroyIcon(ctypes.c_void_p(info.icon))
+        pythoncom.CoUninitialize()
+
+
+# Several panes may request the same uncached association during startup.
+# Serialize cache misses off the GUI thread. Do not cache failed shell calls.
+_icon_lock = Lock()
+_cached_shell_image = lru_cache(maxsize=256)(_shell_image)
+
+
+def file_type_image(ext):
+    if sys.platform == "win32" and len(ext) <= 32 and ext[1:].isalnum():
+        with _icon_lock:
+            try:
+                return _cached_shell_image(ext)
+            except (ImportError, OSError, AttributeError):
+                pass
+    return None
+
+
+def _extension_badge(ext):
+    label = "JSON" if ext == ".json" else ext[1:4].upper()
+    if not label.isalnum():
+        return None
+    color = {".xlsx": "#14764c", ".xls": "#14764c", ".docx": "#205fbd",
+             ".pptx": "#c54a21", ".md": "#245da8", ".json": "#915112",
+             ".pdf": "#bb3038"}.get(ext, "#475569")
+    image = QImage(64, 64, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(color))
+        painter.drawRoundedRect(2, 4, 60, 56, 9, 9)
+        painter.setPen(Qt.GlobalColor.white)
+        font = painter.font()
+        font.setFamily("Segoe UI" if sys.platform == "win32" else "Sans Serif")
+        font.setBold(True)
+        font.setPixelSize({3: 20, 4: 17}.get(len(label), 28))
+        painter.setFont(font)
+        painter.drawText(image.rect(), Qt.AlignmentFlag.AlignCenter, label)
+    finally:
+        painter.end()
+    return image
+
+
 @lru_cache(maxsize=512)
 def thumbnail(path, size, mtime_ns, px, digest):
     reader = QImageReader(path)
@@ -157,13 +227,25 @@ def load_directory(tab, collect, extensions, complete):
             if stop.is_set():
                 return
         targets = []
+        seen = set()
         failures = []
         def send(batch):
             if stop.is_set():
                 return
             emit(("rows", batch))
             if icons:
-                targets.extend(r["path"] for r in batch if r["ext"] in extensions)
+                # Deliver the first rows before asking the shell for type icons.
+                for rec in batch:
+                    ext = rec["ext"]
+                    if not ext or rec["is_dir"]:
+                        continue
+                    if ext in extensions:
+                        targets.append(rec["path"])
+                    elif ext not in seen:
+                        if stop.is_set():
+                            return
+                        seen.add(ext)
+                        emit(("type", (ext, file_type_image(ext))))
             failures.extend(r["error"] for r in batch if r.get("error"))
         collect(stop, send)
         emit(("ready", None))
@@ -183,6 +265,8 @@ def load_directory(tab, collect, extensions, complete):
         return failures
 
     items = {}
+    pending = {}
+    type_icons = {}
     first = True
 
     def receive(message):
@@ -194,24 +278,42 @@ def load_directory(tab, collect, extensions, complete):
             if item is not None and not sip.isdeleted(item):
                 item.setIcon(QIcon(QPixmap.fromImage(img)))
                 tab._thumbnails_ready += 1
+        elif kind == "type":
+            ext, image = value
+            if image is None:
+                image = _extension_badge(ext)
+            icon = QIcon(QPixmap.fromImage(image)) if image is not None else None
+            type_icons[ext] = icon
+            for item in pending.pop(ext, ()):
+                if icon and not sip.isdeleted(item):
+                    item.setIcon(icon)
         elif kind == "rows":
             start = tab.table.rowCount() if details else tab.icon_list.count()
             populate = tab._populate_table_view if details else tab._populate_icon_view
             populate(path, value, first and path.parent != path, append=not first)
             end = tab.table.rowCount() if details else tab.icon_list.count()
+            file_types = {}
             for rec in value:
                 tab._sizes[rec["path"]] = rec["size_b"]
                 if rec["is_dir"]:
                     tab._dir_count += 1
                 else:
+                    if icons and rec["ext"]:
+                        file_types[rec["path"]] = rec["ext"]
                     tab._file_count += 1
                     tab._total_bytes += rec["size_b"]
             keyword = tab.filter_edit.text().lower().strip()
             for row in range(start, end):
                 item = tab.table.item(row, 0) if details else tab.icon_list.item(row)
                 if not item.data(Qt.ItemDataRole.UserRole + 1):
-                    if targets_image(item, extensions):
-                        items[item.data(Qt.ItemDataRole.UserRole)] = item
+                    name = item.data(Qt.ItemDataRole.UserRole)
+                    ext = file_types.get(name)
+                    if ext in extensions:
+                        items[name] = item
+                    elif ext and ext not in type_icons:
+                        pending.setdefault(ext, []).append(item)
+                    elif type_icons.get(ext):
+                        item.setIcon(type_icons[ext])
                     if keyword and keyword not in item.text().lower():
                         if details:
                             tab.table.setRowHidden(row, True)
@@ -237,10 +339,6 @@ def load_directory(tab, collect, extensions, complete):
         tab._after_load = []
 
     jobs.start(tab, "folder", scan, receive, finished, lambda reason: finished([reason]))
-
-
-def targets_image(item, extensions):
-    return Path(item.data(Qt.ItemDataRole.UserRole) or "").suffix.lower() in extensions
 
 
 def dialog_job(dialog, label, work, done, kind="operation"):
