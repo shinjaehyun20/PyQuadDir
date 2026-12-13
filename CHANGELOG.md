@@ -1,6 +1,11 @@
 # PyQuadDir Changelog
 
-All notable changes to the PyQuadDir project are documented in this file.
+## v3.4.0 시험판
+
+- Ctrl+F로 폴더와 하위 폴더에서 파일 이름이나 텍스트를 찾고 결과 탭에서 위치를 엽니다.
+- Qt에서 목록과 썸네일을 나누어 표시합니다. 검색 중 다른 패널을 사용하거나 Esc로 중지할 수 있습니다.
+- 상단 도구와 패널 경로를 정리하고 표시 열과 폭을 저장합니다.
+- 두 실행 파일을 같은 진입점으로 연결하고 전체 테스트를 Windows CI에 등록했습니다.
 
 ---
 

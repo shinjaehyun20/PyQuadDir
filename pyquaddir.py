@@ -24,7 +24,7 @@ PyQuadDir Desktop Explorer (Quad-View File Manager for Windows)
      Ctrl+마우스 휠 보기 전환, QRubberBand 드래그 선택, 360px/780px 반응형 뷰포트, 긴 한글 파일명 크기 안정성 유지.
    - Qt↔Tk 엔진 전환 시 상대 엔진의 보기·창·탭·즐겨찾기 설정을 지우지 않고 병합 보존합니다.
    - `--profile-dir <DIR>` / `--config <FILE>` / `QDIR_PROFILE_DIR` / `QDIR_CONFIG_PATH` 지정 시 사용자 홈(`~`)과
-     실행 파일 인접 설정(`.qdir_session.json`)을 일절 읽거나 쓰지 않습니다.
+     실행 파일 인접 설정(`.pyquaddir_session.json`, `.qdir_session.json`)을 일절 읽거나 쓰지 않습니다.
 ================================================================
 [v3.0 멀티 에이전트 오케스트레이션 통합 업데이트 — 5대 UX/기능 패치 & 모던 UI 리서치 반영]
 1. [세션 #1] 다크모드 즐겨찾기 바 가시성 100% 보장 (FavToolbar 전용 QSS + 인라인 고대비 스타일):
@@ -48,10 +48,11 @@ PyQuadDir Desktop Explorer (Quad-View File Manager for Windows)
 직접 제어하는 데스크톱 4분할(Quad) 다중 탭 파일 탐색기입니다.
 
 [v2.5 핵심 업데이트 — 종료 전 디렉터리 세션 완벽 복원 & 창 크기 튐 방지 & 4분할 상하 너비 동기화]
-1. 종료 전 열어둔 디렉터리/탭/활성 상태 실시간 자동 저장 및 재실행 시 100% 복원:
+1. 종료 전 디렉터리/탭/활성 상태 저장과 재실행 시 복원:
    - 폴더 이동·탭 추가·탭 닫기·탭 전환·종료 시점마다 각 패널(1~4번 창)의 열린 탭 경로, 활성 탭 번호,
-     패널별 보기 모드, 창 크기 및 위치를 사용자 홈(`~/.qdir_py_config.json`)과 실행 파일 폴더(`.qdir_session.json`)에
-     동시 저장하여 재실행 시 마지막 작업 디렉터리가 그대로 열립니다.
+     패널별 보기 모드, 창 크기 및 위치를 설정 후보에 저장합니다. 홈의 `.qdir_py_config.json`과
+     `.pyquaddir_config.json`, 실행 폴더의 `.pyquaddir_session.json`과 `.qdir_session.json`을 지원합니다.
+     격리 프로필을 쓰면 그 안의 세션과 설정만 사용합니다.
 2. 텍스트 길이에 따른 창/패널 크기 튐(Jumping) 현상 완벽 제거 (`ElidedLabel` & `QSizePolicy.Ignored`):
    - 긴 폴더 경로와 상태 요약 텍스트를 폭에 맞춰 말줄임표(`...`)로 렌더링하는 `ElidedLabel`을 도입하고,
      모든 패널과 상태바의 최소 폭 힌트(`minimumSizeHint`)를 텍스트 길이와 분리하여 긴 폴더에 들어가도
@@ -76,7 +77,7 @@ PyQuadDir Desktop Explorer (Quad-View File Manager for Windows)
      `SoftCamp`, `MarkAny` 등 — 감리/PMO 문서에서 빈번), 확장자 불일치(실제 내용은 HTML/XLS인데 확장자만
      .xlsx인 경우)를 1ms 만에 판별하여 왜 안 열리는지 정확한 원인과 해결책을 즉시 안내합니다.
 4. 내장 Excel(`.xlsx`) 표 뷰어 & 내장 HTML/텍스트 뷰어 탑재:
-   - 외부 프로그램 없이도 `.xlsx` 엑셀 시트 내용, `.html` 웹 문서, `.md`/`.txt`를 Q-Dir 내부에서
+   - 외부 프로그램 없이도 `.xlsx` 엑셀 시트 내용, `.html` 웹 문서, `.md`/`.txt`를 PyQuadDir 내부에서
      즉시 표와 렌더링 화면으로 열람할 수 있습니다.
 5. 주소창 `file:///` 및 `%20` URL 인코딩 자동 해독 & 다단계 안전 삭제(`safe_delete_path`) 지원.
 """
@@ -2063,7 +2064,7 @@ def set_active_profile(
 ) -> None:
     """
     테스트 전용 프로필 폴더(`--profile-dir` / `QDIR_PROFILE_DIR`) 또는 단일 설정 파일(`--config` / `QDIR_CONFIG_PATH`)을
-    활성화합니다. 지정된 경우 사용자 홈(`~`)이나 실행 파일 인접(`.qdir_session.json`)을 절대 읽거나 쓰지 않습니다.
+    활성화합니다. 지정된 경우 사용자 홈(`~`)이나 실행 파일 인접(`.pyquaddir_session.json`, `.qdir_session.json`)을 절대 읽거나 쓰지 않습니다.
     """
     global _ACTIVE_PROFILE_DIR, _ACTIVE_CONFIG_PATH
     _ACTIVE_CONFIG_PATH = Path(safe_norm_path(config_path)) if config_path else None
@@ -2543,7 +2544,7 @@ def _check_or_install_pyqt6() -> bool:
     install = False
     if platform.system() == "Windows":
         try:
-            res = ctypes.windll.user32.MessageBoxW(0, msg, "Q-Dir 실행 엔진 선택", 0x24)
+            res = ctypes.windll.user32.MessageBoxW(0, msg, "PyQuadDir 실행 엔진 선택", 0x24)
             install = (res == 6)
         except Exception:
             install = False
@@ -2565,7 +2566,7 @@ def _check_or_install_pyqt6() -> bool:
 
 
 # ===========================================================================
-# 1. PyQt6 기반 메인 Q-Dir 엔진
+# 1. PyQt6 기반 메인 PyQuadDir 엔진
 # ===========================================================================
 def run_pyqt6_app() -> None:
     from PyQt6.QtCore import (
@@ -6451,7 +6452,7 @@ def run_pyqt6_app() -> None:
                 self.list_widget.setCurrentRow(new_idx)
 
     # -----------------------------------------------------------------------
-    # 6. 메인 Q-Dir 윈도우
+    # 6. 메인 PyQuadDir 윈도우
     # -----------------------------------------------------------------------
     class QDirMainWindow(QMainWindow):
         def __init__(self):
@@ -6905,7 +6906,7 @@ def run_pyqt6_app() -> None:
             dialog = QDialog(self)
             dialog.setWindowTitle("버전정보")
             layout = QVBoxLayout(dialog)
-            layout.addWidget(QLabel(f"{APP_NAME}\n현재 버전: {APP_VERSION}\n라이선스: MIT License", dialog))
+            layout.addWidget(QLabel(f"{APP_NAME}\n현재 버전: {APP_VERSION}\n앱 소스 라이선스: MIT License", dialog))
             update_button = QPushButton("업데이트 확인", dialog)
             update_button.setToolTip("공식 GitHub 릴리스 페이지 열기 (자동 다운로드·설치 없음)")
             update_button.clicked.connect(self.check_for_updates)
@@ -9232,6 +9233,10 @@ def run_headless_self_test(preferred_engine: str = "qt") -> None:
 
 def main(argv: Optional[List[str]] = None) -> None:
     args = parse_cli_args(argv)
+    if getattr(sys, "frozen", False) and os.name == "nt" and args.engine != "tk":
+        from msvc_runtime_policy import check_runtime
+        if not check_runtime():
+            raise SystemExit(2)
     if getattr(args, "self_test_profile", False):
         run_headless_self_test(preferred_engine=args.engine)
         return

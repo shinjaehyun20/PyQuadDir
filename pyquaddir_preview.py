@@ -106,4 +106,3 @@ def inspect(panel, path, api, limit=65536):
 
     jobs.start(panel, "preview", read, None, show,
                lambda reason: panel.img_label.setText("미리보기 실패 · " + reason))
-

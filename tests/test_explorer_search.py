@@ -57,3 +57,26 @@ def test_snapshot_same_mtime_and_size(tmp_path):
     os.utime(file, ns=(st.st_atime_ns, st.st_mtime_ns))
     assert store.compare_directory(path)["total_changed"] == 1
 
+
+def test_readme_shortcuts():
+    from pyquaddir_controls import KEYS
+    text = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf8")
+    for keys, action in KEYS:
+        assert f"| {keys} | {action} |" in text
+
+
+def test_missing_runtime_consent():
+    import ctypes
+    import webbrowser
+    from unittest.mock import patch, Mock
+    import msvc_runtime_policy as policy
+    dll = Mock()
+    with (patch.object(ctypes, "windll", dll, create=True),
+          patch.object(policy, "runtime_available", return_value=False),
+          patch.object(webbrowser, "open") as open_url):
+        dll.user32.MessageBoxW.return_value = 7
+        assert not policy.check_runtime()
+        open_url.assert_not_called()
+        dll.user32.MessageBoxW.return_value = 6
+        assert not policy.check_runtime()
+        open_url.assert_called_once_with("https://aka.ms/vc14/vc_redist.x64.exe")

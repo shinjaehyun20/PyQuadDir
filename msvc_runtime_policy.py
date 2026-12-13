@@ -31,3 +31,34 @@ def without_bundled_msvc(binaries, expected=None):
         if hashlib.sha256(Path(entry[1]).read_bytes()).hexdigest() != expected[name]:
             raise ValueError('MSVC runtime bytes drift requires review: ' + name)
     return [entry for entry in binaries if norm(entry[0]) not in expected]
+
+
+def runtime_available():
+    """Check both registry views before loading the Qt binding."""
+    import winreg
+    for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                r"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64",
+                                0, winreg.KEY_READ | view) as key:
+                version = winreg.QueryValueEx(key, "Version")[0].lstrip("vV")
+                if (winreg.QueryValueEx(key, "Installed")[0] and
+                        tuple(map(int, version.split("."))) >= (14, 44, 35211, 0)):
+                    return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
+def check_runtime():
+    if runtime_available():
+        return True
+    import ctypes
+    import webbrowser
+    url = "https://aka.ms/vc14/vc_redist.x64.exe"
+    prompt = ("Microsoft Visual C++ v14 x64 런타임이 필요합니다.\n"
+              "설치 후 PyQuadDir를 다시 실행하세요.\n\n"
+              f"Microsoft 다운로드 링크를 여시겠습니까?\n{url}")
+    if ctypes.windll.user32.MessageBoxW(None, prompt, "PyQuadDir 실행 안내", 0x134) == 6:
+        webbrowser.open(url)
+    return False

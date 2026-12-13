@@ -159,4 +159,3 @@ def badge(drag, count):
 def highlight(view, active):
     pane = view.dir_tab.pane
     pane.setStyleSheet("QFrame#ExplorerPane { border: 2px solid #38BDF8; }" if active else "")
-

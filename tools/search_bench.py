@@ -124,4 +124,3 @@ try:
 except SystemExit:
     if errors:
         raise AssertionError(errors)
-

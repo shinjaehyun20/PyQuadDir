@@ -29,6 +29,14 @@ def probe(module_name, folder):
             assert mod.APP_VERSION == '3.4.0'
             import build_exe
             assert mod.APP_VERSION == '.'.join(map(str, build_exe.APP_VERSION[:3]))
+            from PyQt6.QtGui import QShortcut, QKeySequence
+            registered = [s.key().toString() for s in win.findChildren(QShortcut) if s.isEnabled()]
+            keys = ("Ctrl+1 Ctrl+2 Ctrl+3 Ctrl+4 Ctrl+5 Ctrl+6 Ctrl+T Ctrl+W F2 F5 Ctrl+Shift+N "
+                    "Ctrl+Shift+H Ctrl+Shift+E Ctrl+Shift+K Ctrl+Shift+L Alt+F5 Alt+F6 Alt+Left "
+                    "Alt+Right Alt+Up Backspace Ctrl+P Ctrl+B Shift+F2 Alt+Shift+Enter Ctrl+M "
+                    "Ctrl+Shift+Z Ctrl+F Ctrl+L F1 F3 Shift+F3 Esc").split()
+            for key in keys:
+                assert registered.count(QKeySequence(key).toString()) == 1, (key, registered)
             assert win.btn_version.text() == '버전정보'
             assert not opener.called, 'startup must not open a browser'
 

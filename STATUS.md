@@ -7,6 +7,12 @@
 - **Source Version**: `v3.4.0` (개발 브랜치)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
 
+## v3.4.0 시험판
+
+Qt에서 검색 결과 탭, 백그라운드 폴더 읽기, 한 줄 툴바와 열 설정을 제공합니다.
+[이전 버전과 같은 조건에서 측정한 결과](docs/BASELINE.md)를 참고하세요.
+현재 공개 실행 파일은 v3.3.0입니다. 아래 항목은 각 버전 발행 당시의 기록입니다.
+
 ## v3.3.0 changes
 
 - Use the same six New commands from the Qt toolbar and the clicked pane. File, folder, archive and multi-selection menus offer actions for the current selection.
@@ -17,7 +23,7 @@
 - Preserve all selected files when dragging in table, tile and icon views; keep multi-selection on right click.
 - Consume address-bar Enter events so navigation stays in the requested directory; select pasted file paths without launching them.
 - Add Qt tools for batch rename/undo, folder comparison and selective copy, folder size, checksums, duplicate search, list export, flat view, tab duplication/locking and quick navigation.
-- Keep the existing archive core and profile isolation. The new tools run synchronously; large or remote trees can delay the window's response.
+- Keep the existing archive core and profile isolation. In v3.2.0 these tools ran synchronously.
 - See [README](README.md) for usage and limitations and [CHANGELOG](CHANGELOG.md) for changes. GitHub's latest downloadable executable may have a different version from the source.
 
 ## Summary of Capabilities (v3.1.0)

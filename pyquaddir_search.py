@@ -325,4 +325,3 @@ def prompt(win, api):
     buttons.accepted.connect(accept)
     fields["name"].setFocus()
     dialog.exec()
-
