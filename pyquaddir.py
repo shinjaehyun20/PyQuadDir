@@ -4476,7 +4476,7 @@ def run_pyqt6_app() -> None:
             if hasattr(self.main_window, "jobs"):
                 from pyquaddir_jobs import load_directory, collector
                 factory = getattr(self, "_prepare_records", None)
-                work = collector(self, DirectoryTab._collect_sorted_entries, factory)
+                work = collector(self, DirectoryTab._collect_sorted_entries, factory, classify_size_bucket)
                 load_directory(self, work, IMAGE_EXTENSIONS, getattr(self, "_restore_view", None))
                 self._restore_view = None
                 return
@@ -4573,8 +4573,10 @@ def run_pyqt6_app() -> None:
             self.table.apply_responsive_columns(getattr(self.main_window, "viewport_tier", "desktop"))
 
             grouped_rows: List[Tuple[str, Optional[Dict[str, object]]]] = []
-            if self.group_by == "none":
+            if self.group_by == "none" or hasattr(self.main_window, "jobs"):
                 for r in records:
+                    if "heading" in r:
+                        grouped_rows.append(("group:" + r["heading"], None))
                     grouped_rows.append(("item", r))
             else:
                 groups: Dict[str, List[Dict[str, object]]] = {}
@@ -4841,6 +4843,10 @@ def run_pyqt6_app() -> None:
 
         def apply_filter(self, keyword: str) -> None:
             kw = keyword.strip().lower()
+            if hasattr(self.main_window, "jobs"):
+                from pyquaddir_jobs import filter_rows
+                filter_rows(self, kw)
+                return
             for row in range(self.table.rowCount()):
                 name_item = self.table.item(row, 0)
                 if name_item is None:

@@ -111,6 +111,8 @@ def load_directory(tab, collect, extensions, complete):
     tab.stack.setCurrentWidget(view)
     tab.table.setRowCount(0)
     tab.icon_list.clear()
+    if hasattr(tab, "_filter_timer"):
+        tab._filter_timer.stop()
     tab._loading = True
     tab._sizes = {}
     tab._dir_count = tab._file_count = tab._total_bytes = 0
@@ -215,14 +217,15 @@ def dialog_job(dialog, label, work, done, kind="operation"):
 
 
 
-def collector(tab, method, factory):
+def collector(tab, method, factory, size_bucket):
     # Bind display options on the GUI thread before dispatching any work.
     win = tab.main_window
     path = Path(tab.current_path)
     opts = SimpleNamespace(main_window=SimpleNamespace(show_hidden_files=win.show_hidden_files,
                            show_file_extensions=win.show_file_extensions), sort_by=tab.sort_by,
                            sort_asc=tab.sort_asc, folders_first=win.config.get("folders_first", True))
-    grouped = tab.group_by != "none"
+    grouping = tab.group_by if tab.view_mode in ("details", "content") else "none"
+    grouped = grouping != "none"
     decorate = factory(path) if factory else None
     flat = getattr(tab, "_flat_view_enabled", False)
 
@@ -236,10 +239,58 @@ def collector(tab, method, factory):
             opts.stream = publish
         rows = method(opts, path) if not flat else []
         if grouped or flat:
-            publish(rows)
+            rows = decorate(rows) if decorate else rows
+            if grouped:
+                groups = {}
+                for row in rows:
+                    if grouping == "type":
+                        label = "폴더" if row["is_dir"] else row["type_str"]
+                    elif grouping == "size":
+                        label = size_bucket(row["size_b"], row["is_dir"])
+                    else:
+                        label = row["day_group"]
+                    groups.setdefault(label, []).append(row)
+                rows = []
+                for label, members in sorted(groups.items()):
+                    members[0]["heading"] = f"{label} ({len(members)}개)"
+                    rows.extend(members)
+            for pos in range(0, max(len(rows), 1), 96):
+                if stop.is_set():
+                    break
+                send(rows[pos:pos+96])
         else:
             for pos in range(0, max(len(rows), 1), 96):
                 if stop.is_set():
                     break
                 publish(rows[pos:pos+96])
     return run
+
+
+def filter_rows(tab, keyword):
+    if hasattr(tab, "_filter_timer"):
+        tab._filter_timer.stop()
+        tab._filter_timer.deleteLater()
+    timer = tab._filter_timer = QTimer(tab)
+    view = tab.stack.currentWidget()
+    table = view is tab.table
+    total = view.rowCount() if table else view.count()
+    row = 0
+
+    def apply():
+        nonlocal row
+        end = min(total, row + 192)
+        while row < end:
+            item = view.item(row, 0) if table else view.item(row)
+            if item and not item.data(Qt.ItemDataRole.UserRole + 1):
+                hidden = keyword not in item.text().lower()
+                if table:
+                    view.setRowHidden(row, hidden)
+                else:
+                    item.setHidden(hidden)
+            row += 1
+        if row == total:
+            timer.stop()
+
+    timer.timeout.connect(apply)
+    timer.start(2)
+    apply()
