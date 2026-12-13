@@ -140,6 +140,16 @@ class WorkspaceUI:
 
     def _fill_header_menu(self, menu, pane):
         menu.clear()
+        if self.window.viewport_tier != "desktop":
+            if self.window.viewport_tier == "mobile_landscape":
+                for i, label in enumerate(("#1 · #2 함께 보기", "#3 · #4 함께 보기")):
+                    action = menu.addAction(label)
+                    action.triggered.connect(lambda checked=False, pair=i: self.window._switch_landscape_pane_pair(pair))
+            for i in range(4):
+                title = self.pane_alias(i) or "패널"
+                action = menu.addAction(f"#{i + 1} {_menu_text(title)}만 보기")
+                action.triggered.connect(lambda checked=False, index=i: self.window._switch_mobile_single_pane(index))
+            menu.addSeparator()
         menu.addAction("패널 이름 바꾸기…", lambda: self._rename(pane))
         tab = pane.current_tab()
         if tab is not None:
@@ -199,8 +209,6 @@ class WorkspaceUI:
         if tab is None:
             self.names[pane.pane_index] = name
             self._update_header(pane)
-            if self.window.viewport_tier != "desktop":
-                self.window._rebuild_mobile_switcher_bar()
             if pane.current_tab() is not None:
                 pane.current_tab().update_status_summary()
         else:

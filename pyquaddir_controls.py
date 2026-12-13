@@ -173,6 +173,9 @@ def install(win, icon):
         if not win.btn_view.isVisible():
             win.view_menu.setTitle("보기")
             menu.addMenu(win.view_menu)
+        if not win.btn_layout_menu.isVisible():
+            win.layout_menu.setTitle("레이아웃")
+            menu.addMenu(win.layout_menu)
         fav = menu.addAction("즐겨찾기 표시")
         fav.setCheckable(True)
         fav.setChecked(win.fav_tb.isVisible())

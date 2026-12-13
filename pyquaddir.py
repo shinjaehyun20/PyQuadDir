@@ -34,9 +34,8 @@ PyQuadDir Desktop Explorer (Quad-View File Manager for Windows)
    - 이미 선택된 항목 위에서 드래그할 때만 다른 패널로 파일 이동/복사(Drag & Drop)가 시작됩니다.
 3. [세션 #2] 스마트폰 원격 브라우저 360px(세로) / 780px(가로) 반응형 뷰포트 엔진:
    - 최소 창 크기를 320x420px로 완화하고, 창 폭에 따라 자동으로:
-     • <= 520px (360px 세로): 1분할(single) + 상단 [#1][#2][#3][#4] 원터치 패널 스위처 바 + 아이콘 툴바 축약 + 부가 컬럼(유형/수정일) 자동 숨김
-     • 521~860px (780px 가로): 좌/우 2분할(2h) + 상단 [1·2번 창 보기]<->[3·4번 창 보기] 페어 스위처 + 슬림 툴바/필터
-     • > 860px (데스크톱): 4분할(quad) 및 전체 컬럼/버튼 자동 복원 (레이아웃 메뉴에서 360px/780px/1520px 원클릭 프리셋 테스트 지원)
+     • 520px 이하에서는 1분할, 521~860px에서는 좌우 2분할. 패널 번호 메뉴로 전환합니다.
+     • 860px 초과에서는 선택한 레이아웃과 가로 한 줄의 패널 비율을 복원합니다.
 4. [세션 #3] 디렉토리·파일 다중 압축(.zip / .tar.gz / .tar) 및 스마트 압축 풀기 엔진:
    - 상단 [압축/해제 ▼] 버튼, 우클릭 메뉴, 단축키(Alt+F5 압축 / Alt+F6 해제) 지원.
    - 현재 폴더 풀기, '<파일명>/' 하위 폴더 생성 후 풀기, [1~4번 다른 패널로 즉시 압축 풀기] 지원.
@@ -2782,6 +2781,11 @@ def run_pyqt6_app() -> None:
             for y_pos in (7.0, 10.0, 13.0):
                 p.drawLine(QPointF(12.2, y_pos), QPointF(15.8, y_pos))
 
+        elif kind == "4h":
+            p.setPen(Qt.PenStyle.NoPen)
+            for index, color in enumerate((accent_blue, accent_green, accent_amber, accent_purple)):
+                p.setBrush(color)
+                p.drawRoundedRect(QRectF(1 + index * 4.7, 2, 3.7, 16), 1, 1)
         elif kind == "layout":
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(accent_blue)
@@ -3153,18 +3157,21 @@ def run_pyqt6_app() -> None:
             width = self.viewport().width() if hasattr(self, "metaObject") else 0
             density = viewport_tier
             if viewport_tier == "desktop" and 0 < width < 560:
-                density = "narrow_pane" if width < 425 else "medium_pane"
+                if width < 320:
+                    density = "compact"
+                else:
+                    density = "narrow_pane" if width < 425 else "medium_pane"
             if density == getattr(self, "_column_density", None):
                 return
             self._column_density = density
             size, kind, date = {
+                "compact": (0, 0, 0),
                 "mobile_portrait": (74, 0, 0),
                 "mobile_landscape": (82, 0, 118),
                 "narrow_pane": (73, 88, 0),
                 "medium_pane": (73, 88, 115),
             }.get(density, (95, 105, 142))
-            self.setColumnWidth(1, size)
-            for index, value in ((2, kind), (3, date)):
+            for index, value in ((1, size), (2, kind), (3, date)):
                 self.setColumnHidden(index, value == 0)
                 if value:
                     self.setColumnWidth(index, value)
@@ -4016,6 +4023,20 @@ def run_pyqt6_app() -> None:
             self.filter_edit.textChanged.connect(self.apply_filter)
             self.filter_edit.returnPressed.connect(lambda: self.stack.currentWidget().setFocus())
             self.filter_edit.escapePressed.connect(self._on_filter_escaped)
+
+            if hasattr(self, "metaObject"):
+                self.nav_menu = QToolButton()
+                self.nav_menu.setText("•••")
+                self.nav_menu.setStyleSheet("QToolButton { padding: 0px; font-size: 11px; }")
+                self.nav_menu.setToolTip("폴더 이동 및 즐겨찾기")
+                self.nav_menu.setFixedSize(23, 24)
+                self.nav_menu.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+                menu = QMenu(self.nav_menu)
+                for btn in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh, self.btn_star):
+                    menu.addAction(btn.toolTip(), btn.click)
+                self.nav_menu.setMenu(menu)
+                nav_layout.addWidget(self.nav_menu)
+                self.nav_menu.hide()
 
             for w in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh):
                 w.setFixedSize(28, 28)
@@ -5505,38 +5526,40 @@ def run_pyqt6_app() -> None:
                     f"압축 해제 완료 ({total_extracted}개 파일 -> '{last_target_dir}')", 4000
                 )
 
+        def resizeEvent(self, event) -> None:
+            super().resizeEvent(event)
+            if hasattr(self, "filter_edit"):
+                self.apply_responsive_mode(self.main_window.viewport_tier)
+
         def apply_responsive_mode(self, viewport_tier: str) -> None:
-            nav_lay = self.layout()
-            if nav_lay is not None:
-                if viewport_tier == "mobile_portrait":
-                    nav_lay.setContentsMargins(2, 2, 2, 2)
-                    nav_lay.setSpacing(2)
-                else:
-                    nav_lay.setContentsMargins(4, 4, 4, 4)
-                    nav_lay.setSpacing(4)
-
-            if viewport_tier == "mobile_portrait":
-                self.address_edit.setMinimumWidth(95)
-                self.filter_edit.setFixedWidth(76)
-                self.filter_edit.setPlaceholderText("필터")
-                self.btn_forward.hide()
-                for w in (self.btn_back, self.btn_up, self.btn_refresh, self.btn_star):
-                    w.setFixedSize(24, 24)
-            elif viewport_tier == "mobile_landscape":
-                self.address_edit.setMinimumWidth(115)
-                self.filter_edit.setFixedWidth(82)
-                self.filter_edit.setPlaceholderText("필터")
-                self.btn_forward.show()
-                for w in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh, self.btn_star):
-                    w.setFixedSize(25, 25)
+            width = self.width()
+            if width < 285:
+                density = "compact"
+            elif width < 350 or viewport_tier == "mobile_portrait":
+                density = "mobile_portrait"
+            elif width < 435 or viewport_tier == "mobile_landscape":
+                density = "mobile_landscape"
             else:
-                self.address_edit.setMinimumWidth(140)
-                self.filter_edit.setFixedWidth(115)
-                self.filter_edit.setPlaceholderText("이름 필터")
-                self.btn_forward.show()
-                for w in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh, self.btn_star):
-                    w.setFixedSize(28, 28)
-
+                density = "desktop"
+            if (density, viewport_tier) == getattr(self, "_nav_density", None):
+                return
+            self._nav_density = (density, viewport_tier)
+            address, filter_width, button = {
+                "compact": (42, 74, 22),
+                "mobile_portrait": (82, 76, 24),
+                "mobile_landscape": (102, 82, 25),
+                "desktop": (140, 115, 28),
+            }[density]
+            self.address_edit.setMinimumWidth(address)
+            self.address_edit.setClearButtonEnabled(density != "compact")
+            self.filter_edit.setFixedWidth(filter_width)
+            self.filter_edit.setPlaceholderText("이름 필터" if density == "desktop" else "필터")
+            if hasattr(self, "nav_menu"):
+                self.nav_menu.setVisible(density == "compact")
+            for w in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh, self.btn_star):
+                w.setFixedSize(button, button)
+                show = density != "compact" and (w is not self.btn_forward or density != "mobile_portrait")
+                w.setVisible(show)
             self.table.apply_responsive_columns(viewport_tier)
 
     # -----------------------------------------------------------------------
@@ -6236,19 +6259,21 @@ def run_pyqt6_app() -> None:
                 self.path_title_label.setToolTip(f"전체 경로: {new_path}")
             self.main_window.save_config()
 
+        def resizeEvent(self, event) -> None:
+            super().resizeEvent(event)
+            if hasattr(self, "btn_new_tab"):
+                self._fit_tab_button(self.main_window.viewport_tier)
+
+        def _fit_tab_button(self, tier: str) -> None:
+            compact = tier == "mobile_portrait" or self.width() < 255
+            self.btn_new_tab.setText("탭" if tier == "mobile_landscape" else "새 탭")
+            self.btn_new_tab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly if compact
+                                                else Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+
         def apply_responsive_mode(self, viewport_tier: str) -> None:
-            if viewport_tier == "mobile_portrait":
-                self.setMinimumSize(120, 90)
-                self.btn_new_tab.setText("")
-                self.btn_new_tab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-            elif viewport_tier == "mobile_landscape":
-                self.setMinimumSize(140, 100)
-                self.btn_new_tab.setText("탭")
-                self.btn_new_tab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            else:
-                self.setMinimumSize(160, 120)
-                self.btn_new_tab.setText("새 탭")
-                self.btn_new_tab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            size = {"mobile_portrait": (120, 90), "mobile_landscape": (140, 100)}
+            self.setMinimumSize(*size.get(viewport_tier, (160, 120)))
+            self._fit_tab_button(viewport_tier)
 
             for i in range(self.tab_widget.count()):
                 w = self.tab_widget.widget(i)
@@ -6507,10 +6532,15 @@ def run_pyqt6_app() -> None:
             saved_pref_layout = str(self.config.get("preferred_desktop_layout", self.config.get("layout_mode", "quad")))
             self.current_layout_mode: str = (
                 saved_pref_layout
-                if saved_pref_layout in ("quad", "2h", "2v", "3_left", "3_top", "single")
+                if saved_pref_layout in ("quad", "4h", "2h", "2v", "3_left", "3_top", "single")
                 else "quad"
             )
             self.preferred_desktop_layout: str = self.current_layout_mode
+            widths = self.config.get("four_column_widths")
+            self.four_column_widths = (
+                widths if isinstance(widths, list) and len(widths) == 4
+                and all(type(w) is int and 0 < w <= 100000 for w in widths) else [1000] * 4
+            )
             self.preferred_desktop_geometry: List[object] = (
                 list(geom) if isinstance(geom, list) and len(geom) >= 4 and int(geom[2]) > 860
                 else [80, 60, 1520, 940, False]
@@ -6575,8 +6605,8 @@ def run_pyqt6_app() -> None:
             super().showEvent(event)
             if not getattr(self, "_initial_equalized", False):
                 self._initial_equalized = True
-                QTimer.singleShot(0, self.equalize_splitters)
-                QTimer.singleShot(60, self.equalize_splitters)
+                QTimer.singleShot(0, self._restore_splitter_sizes)
+                QTimer.singleShot(60, self._restore_splitter_sizes)
                 QTimer.singleShot(80, self._finish_initial_startup)
 
         def show_status_message(self, msg: str, timeout: int = 0) -> None:
@@ -6629,6 +6659,7 @@ def run_pyqt6_app() -> None:
                 "favorites": self.favorites,
                 "layout_mode": saved_layout,
                 "preferred_desktop_layout": self.preferred_desktop_layout,
+                "four_column_widths": self.four_column_widths,
                 "default_view_mode": self.default_view_mode,
                 "show_icons": self.show_icons,
                 "show_file_extensions": self.show_file_extensions,
@@ -6830,13 +6861,6 @@ def run_pyqt6_app() -> None:
             self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.fav_tb)
             self._rebuild_favorites_bar()
 
-            self.addToolBarBreak(Qt.ToolBarArea.TopToolBarArea)
-            self.mobile_switcher_tb = QToolBar("모바일 패널 스위처 바")
-            self.mobile_switcher_tb.setObjectName("MobileSwitcherBar")
-            self.mobile_switcher_tb.setMovable(False)
-            self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.mobile_switcher_tb)
-            self.mobile_switcher_tb.hide()
-
             central = QWidget()
             central_layout = QHBoxLayout(central)
             central_layout.setContentsMargins(6, 6, 6, 6)
@@ -6851,6 +6875,7 @@ def run_pyqt6_app() -> None:
                 sp.setHandleWidth(5)
 
             # 4분할(Quad) 모드에서 위쪽(1·2번)과 아래쪽(3·4번) 좌우 분할선을 항상 동일 너비로 동기화
+            self.main_splitter.splitterMoved.connect(self._remember_column_widths)
             self.top_splitter.splitterMoved.connect(self._on_top_splitter_moved)
             self.bottom_splitter.splitterMoved.connect(self._on_bottom_splitter_moved)
 
@@ -6942,7 +6967,8 @@ def run_pyqt6_app() -> None:
             self.btn_del.setIcon(create_ui_icon("delete", dm, 20))
             self.btn_sort.setIcon(create_ui_icon("sort", dm, 20))
             self.btn_view.setIcon(create_ui_icon("view", dm, 20))
-            self.btn_layout_menu.setIcon(create_ui_icon("layout", dm, 20))
+            self.btn_layout_menu.setIcon(create_ui_icon("4h" if self.current_layout_mode == "4h" else "layout", dm))
+            self._populate_layout_menu()
             self.btn_preview_toggle.setIcon(create_ui_icon("preview", dm, 20))
             self.btn_details_toggle.setIcon(create_ui_icon("details", dm, 20))
 
@@ -7087,6 +7113,7 @@ def run_pyqt6_app() -> None:
             self.layout_menu.clear()
             layouts_meta = [
                 ("quad", "4분할 (2×2 격자)", "Ctrl+1"),
+                ("4h", "4분할 (가로 한 줄)", ""),
                 ("2h", "2분할 (좌/우)", "Ctrl+2"),
                 ("2v", "2분할 (상/하)", "Ctrl+3"),
                 ("3_left", "3분할 (좌1·우2)", "Ctrl+4"),
@@ -7095,7 +7122,12 @@ def run_pyqt6_app() -> None:
             ]
             for mode_key, text_lbl, shortcut_str in layouts_meta:
                 prefix = "● " if getattr(self, "current_layout_mode", "quad") == mode_key else "    "
-                act = self.layout_menu.addAction(f"{prefix}{text_lbl}\t{shortcut_str}")
+                label = prefix + text_lbl
+                act = self.layout_menu.addAction(f"{label}\t{shortcut_str}" if shortcut_str else label)
+                if mode_key in ("quad", "4h") and hasattr(act, "setIcon"):
+                    act.setIcon(create_ui_icon("4h" if mode_key == "4h" else "layout", self.dark_mode))
+                if mode_key == "4h":
+                    act.setEnabled(self.viewport_tier == "desktop")
                 act.triggered.connect(lambda checked=False, m=mode_key: self.set_layout_mode(m, remember_desktop=True))
 
             self.layout_menu.addSeparator()
@@ -7103,12 +7135,12 @@ def run_pyqt6_app() -> None:
             act_eq.triggered.connect(self.equalize_splitters)
 
             self.layout_menu.addSeparator()
-            self.layout_menu.addSection("원격/모바일 해상도 프리셋 전환")
-            act_p360 = self.layout_menu.addAction("모바일 세로 (360×680px — 1분할 + #1~#4 스위처)")
+            self.layout_menu.addSection("창 크기")
+            act_p360 = self.layout_menu.addAction("작은 창 (360×680)")
             act_p360.triggered.connect(lambda: self.apply_viewport_preset("mobile_360"))
-            act_p780 = self.layout_menu.addAction("모바일 가로 (780×520px — 좌/우 2분할 + 페어 토글)")
+            act_p780 = self.layout_menu.addAction("중간 창 (780×520)")
             act_p780.triggered.connect(lambda: self.apply_viewport_preset("mobile_780"))
-            act_p1520 = self.layout_menu.addAction("데스크톱 표준 (1520×940px — 4분할 전체 복원)")
+            act_p1520 = self.layout_menu.addAction("큰 창 (1520×940)")
             act_p1520.triggered.connect(lambda: self.apply_viewport_preset("desktop_1520"))
 
         def _populate_drive_menu(self) -> None:
@@ -7256,18 +7288,23 @@ def run_pyqt6_app() -> None:
 
         def _fit_inspector_surface(self) -> None:
             # Preserve the explorer widgets, including selection and scroll.
-            narrow = self.width() < 760
-            shown = not self.inspector_pane.isHidden()
-            self.main_splitter.setVisible(not (shown and narrow))
-            margins = self.centralWidget().layout().contentsMargins()
+            layout = self.centralWidget().layout()
+            margins = layout.contentsMargins()
             available = self.centralWidget().contentsRect().width() - margins.left() - margins.right()
+            narrow = self.width() < 760
+            max_sidebar = available
+            if self.current_layout_mode == "4h":
+                min_row = sum(p.minimumWidth() for p in self.panes) + 3 * self.main_splitter.handleWidth()
+                max_sidebar = available - min_row - layout.spacing()
+                narrow = max_sidebar < 320
+            self.main_splitter.setVisible(self.inspector_pane.isHidden() or not narrow)
             button = getattr(self.inspector_pane, "wide_button", None)
             wide = button is not None and button.isChecked()
             if button is not None:
                 button.setVisible(not narrow)
                 button.setText("폭 줄이기" if wide else "넓게 보기")
             panel_width = min(760, max(360, available // 2)) if wide else 320
-            self.inspector_pane.setFixedWidth(max(1, available) if narrow else panel_width)
+            self.inspector_pane.setFixedWidth(max(1, available) if narrow else min(max_sidebar, panel_width))
 
         def toggle_inspector_pane(self, mode: str, show: bool) -> None:
             if show:
@@ -7487,8 +7524,6 @@ def run_pyqt6_app() -> None:
                     self.fav_tb.hide()
                     self._set_toolbar_compact_mode("mobile_portrait")
                     self.set_layout_mode("single", remember_desktop=False)
-                    self._rebuild_mobile_switcher_bar()
-                    self.mobile_switcher_tb.show()
                 elif new_tier == "mobile_landscape":
                     if self.inspector_pane.isVisible() and width_px < 760:
                         self.close_inspector_pane()
@@ -7496,10 +7531,7 @@ def run_pyqt6_app() -> None:
                     self._set_toolbar_compact_mode("mobile_landscape")
                     self.landscape_pair_index = 1 if self.active_pane_index >= 2 else 0
                     self.set_layout_mode("2h", remember_desktop=False)
-                    self._rebuild_mobile_switcher_bar()
-                    self.mobile_switcher_tb.show()
                 else:
-                    self.mobile_switcher_tb.hide()
                     if hasattr(self, "jobs"):
                         self.fav_tb.setVisible(bool(self.config.get("favorites_visible")))
                     else:
@@ -7590,103 +7622,21 @@ def run_pyqt6_app() -> None:
                 self.btn_details_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
                 self.btn_theme.setText("밝게" if self.dark_mode else "어둡게")
 
-        def _rebuild_mobile_switcher_bar(self) -> None:
-            self.mobile_switcher_tb.clear()
-            if self.dark_mode:
-                sw_btn_style = (
-                    "QToolButton { background-color: #0F172A; color: #F8FAFC; border: 1px solid #334155; "
-                    "border-radius: 5px; padding: 3px 8px; font-weight: 600; font-size: 11px; } "
-                    "QToolButton:checked { background-color: #2563EB; color: #FFFFFF; border: 1px solid #60A5FA; }"
-                )
-                lbl_style = "color: #FBBF24; font-weight: bold; font-size: 11px; padding: 0 4px;"
-            else:
-                sw_btn_style = (
-                    "QToolButton { background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; "
-                    "border-radius: 5px; padding: 3px 8px; font-weight: 600; font-size: 11px; } "
-                    "QToolButton:checked { background-color: #2563EB; color: #FFFFFF; border: 1px solid #1D4ED8; }"
-                )
-                lbl_style = "color: #0F172A; font-weight: bold; font-size: 11px; padding: 0 4px;"
-
-            if self.viewport_tier == "mobile_portrait":
-                lbl = QLabel(" 창:")
-                lbl.setStyleSheet(lbl_style)
-                self.mobile_switcher_tb.addWidget(lbl)
-                for idx in range(4):
-                    folder_name = Path(self.panes[idx].current_path()).name or self.panes[idx].current_path()
-                    short_f = folder_name if len(folder_name) <= 5 else folder_name[:4] + "…"
-                    btn = QToolButton()
-                    ui = getattr(self, "workspace_ui", None)
-                    alias = ui.pane_alias(idx) if ui else ""
-                    display = btn.fontMetrics().elidedText(alias, Qt.TextElideMode.ElideRight, 48) if alias else ""
-                    btn.setText(display.replace("&", "&&") or f"#{idx + 1} {short_f}")
-                    btn.setToolTip(f"{alias or str(idx + 1) + '번 창'}: {self.panes[idx].current_path()}")
-                    btn.setCheckable(True)
-                    btn.setChecked(self.active_pane_index == idx)
-                    btn.setStyleSheet(sw_btn_style)
-                    btn.clicked.connect(lambda checked=False, i=idx: self._switch_mobile_single_pane(i))
-                    self.mobile_switcher_tb.addWidget(btn)
-            elif self.viewport_tier == "mobile_landscape":
-                lbl = QLabel(" 2분할:")
-                lbl.setStyleSheet(lbl_style)
-                self.mobile_switcher_tb.addWidget(lbl)
-
-                btn_pair_0 = QToolButton()
-                btn_pair_0.setText("[1·2번 창 보기]")
-                btn_pair_0.setCheckable(True)
-                btn_pair_0.setChecked(self.landscape_pair_index == 0 and self.current_layout_mode == "2h")
-                btn_pair_0.setStyleSheet(sw_btn_style)
-                btn_pair_0.clicked.connect(lambda: self._switch_landscape_pane_pair(0))
-                self.mobile_switcher_tb.addWidget(btn_pair_0)
-
-                btn_pair_1 = QToolButton()
-                btn_pair_1.setText("[3·4번 창 보기]")
-                btn_pair_1.setCheckable(True)
-                btn_pair_1.setChecked(self.landscape_pair_index == 1 and self.current_layout_mode == "2h")
-                btn_pair_1.setStyleSheet(sw_btn_style)
-                btn_pair_1.clicked.connect(lambda: self._switch_landscape_pane_pair(1))
-                self.mobile_switcher_tb.addWidget(btn_pair_1)
-
-                self.mobile_switcher_tb.addSeparator()
-                for idx in range(4):
-                    btn_p = QToolButton()
-                    ui = getattr(self, "workspace_ui", None)
-                    alias = ui.pane_alias(idx) if ui else ""
-                    display = btn_p.fontMetrics().elidedText(alias, Qt.TextElideMode.ElideRight, 54) if alias else ""
-                    btn_p.setText((display.replace("&", "&&") or f"#{idx + 1}") + " 최대화")
-                    if alias:
-                        btn_p.setToolTip(f"{alias} · {self.panes[idx].current_path()}")
-                    btn_p.setCheckable(True)
-                    btn_p.setChecked(self.current_layout_mode == "single" and self.active_pane_index == idx)
-                    btn_p.setStyleSheet(sw_btn_style)
-                    btn_p.clicked.connect(lambda checked=False, i=idx: self._switch_mobile_single_pane(i))
-                    self.mobile_switcher_tb.addWidget(btn_p)
-
         def _switch_mobile_single_pane(self, pane_idx: int) -> None:
             self._set_active_pane(pane_idx)
             self.set_layout_mode("single", remember_desktop=False)
-            self._rebuild_mobile_switcher_bar()
 
         def _switch_landscape_pane_pair(self, pair_idx: int) -> None:
             self.landscape_pair_index = pair_idx
             self._set_active_pane(pair_idx * 2)
             self.set_layout_mode("2h", remember_desktop=False)
-            self._rebuild_mobile_switcher_bar()
 
         def apply_viewport_preset(self, preset_key: str) -> None:
             if self.isMaximized():
                 self.showNormal()
-            if preset_key == "mobile_360":
-                self.resize(360, 680)
-                self._apply_responsive_viewport(360, force=True)
-                self.show_status_message("모바일 세로(360×680px) 프리셋 적용 — 1분할 및 #1~#4 빠른 패널 스위처 활성화", 4000)
-            elif preset_key == "mobile_780":
-                self.resize(780, 520)
-                self._apply_responsive_viewport(780, force=True)
-                self.show_status_message("모바일 가로(780×520px) 프리셋 적용 — 좌/우 2분할 및 [1·2번]↔[3·4번] 스위처 활성화", 4000)
-            else:
-                self.resize(1520, 940)
-                self._apply_responsive_viewport(1520, force=True)
-                self.show_status_message("데스크톱(1520×940px) 프리셋 적용 — 4분할(Quad) 및 전체 컬럼 복원", 4000)
+            width, height = {"mobile_360": (360, 680), "mobile_780": (780, 520)}.get(preset_key, (1520, 940))
+            self.resize(width, height)
+            self._apply_responsive_viewport(self.width(), force=True)
 
         def set_layout_mode(self, mode: str, remember_desktop: bool = True) -> None:
             if getattr(self, "workspace_ui", None):
@@ -7696,6 +7646,7 @@ def run_pyqt6_app() -> None:
                 self.preferred_desktop_layout = mode
             short_names = {
                 "quad": "4분할(2×2)",
+                "4h": "가로 한 줄",
                 "2h": "2분할(좌/우)",
                 "2v": "2분할(상/하)",
                 "3_left": "3분할(좌1·우2)",
@@ -7709,6 +7660,7 @@ def run_pyqt6_app() -> None:
                 self.btn_layout_menu.setText("화면▼")
             else:
                 self.btn_layout_menu.setText(f"레이아웃: {short_names.get(mode, '4분할')} ▼")
+            self.btn_layout_menu.setIcon(create_ui_icon("4h" if mode == "4h" else "layout", self.dark_mode))
             self._populate_layout_menu()
 
             for p in self.panes:
@@ -7733,6 +7685,12 @@ def run_pyqt6_app() -> None:
                 self.bottom_splitter.show()
                 for p in self.panes:
                     p.show()
+
+            elif mode == "4h":
+                self.main_splitter.setOrientation(Qt.Orientation.Horizontal)
+                for pane in self.panes:
+                    self.main_splitter.addWidget(pane)
+                    pane.show()
 
             elif mode == "2h":
                 self.main_splitter.setOrientation(Qt.Orientation.Horizontal)
@@ -7778,12 +7736,35 @@ def run_pyqt6_app() -> None:
                 self.main_splitter.addWidget(target_pane)
                 target_pane.show()
 
-            self.equalize_splitters()
-            QTimer.singleShot(0, self.equalize_splitters)
+            if self.inspector_pane.isVisible():
+                self._fit_inspector_surface()
+            self._restore_splitter_sizes()
+            QTimer.singleShot(0, self._restore_splitter_sizes)
             self.save_config()
 
+        def _remember_column_widths(self, pos: int, index: int) -> None:
+            if self.current_layout_mode == "4h":
+                widths = self.main_splitter.sizes()
+                if len(widths) == 4 and min(widths) > 0:
+                    # Store in memory during a drag. The normal session save writes it on exit.
+                    self.four_column_widths = widths
+
+        def _restore_splitter_sizes(self) -> None:
+            if self.current_layout_mode == "4h":
+                for i in range(4):
+                    self.main_splitter.setStretchFactor(i, 1)
+                self.main_splitter.setSizes(self.four_column_widths)
+            else:
+                self.equalize_splitters()
+
         def equalize_splitters(self) -> None:
-            """위·아래·좌·우 모든 분할 창의 너비와 높이를 정확히 1:1(50%:50%)로 균등 정렬합니다."""
+            if self.current_layout_mode == "4h":
+                if getattr(self, "workspace_ui", None):
+                    self.workspace_ui.restore_focus()
+                self.four_column_widths = [1000] * 4
+                self._restore_splitter_sizes()
+                self.save_config()
+                return
             self._syncing_splitters = True
             try:
                 total_w = max(1000, self.main_splitter.width())
@@ -8107,8 +8088,6 @@ def run_pyqt6_app() -> None:
             if hasattr(self, "inspector_pane"):
                 self.inspector_pane.apply_theme(self.dark_mode)
             self._rebuild_favorites_bar()
-            if hasattr(self, "mobile_switcher_tb"):
-                self._rebuild_mobile_switcher_bar()
 
     app = QApplication(sys.argv)
     app.setApplicationName("PyQuadDir Desktop Explorer")
@@ -8128,7 +8107,7 @@ def run_pyqt6_app() -> None:
         QTimer.singleShot(0, lambda: win.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False))
     if getattr(sys, "_qdir_self_test_gui", False):
         def _finish_self_test() -> None:
-            win.equalize_splitters()
+            win._restore_splitter_sizes()
             win._is_initializing = False
             status = 0
             if is_isolated_profile_active():

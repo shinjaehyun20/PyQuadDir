@@ -36,6 +36,10 @@ def probe(module_name, phase, folder):
                     pane.tab_widget.widget(0).navigate_to(str(folder / ('pane' + str(i))))
                     pane.tab_widget.widget(0).set_view_mode(['details', 'list', 'tiles', 'large_icons'][i])
                 win.resize(1100, 760)
+                win.set_layout_mode("4h")
+                app.processEvents()
+                win.main_splitter.moveSplitter(355, 1)
+                assert win.main_splitter.sizes()[0] > 335
                 win.move(63, 79)
                 win._set_active_pane(2)
                 win.panes[1].add_new_tab(str(folder / 'removed'))
@@ -43,6 +47,8 @@ def probe(module_name, phase, folder):
                 win.save_config()
             win.save_config()
             state = win._exit_snapshot
+            assert state["layout_mode"] == win.current_layout_mode == "4h"
+            assert win.main_splitter.sizes() == state["four_column_widths"], state
             assert len(state['pane_tabs']) == 4, state
             for i in range(4):
                 assert mod.safe_norm_path(state['pane_tabs'][i][0]) == mod.safe_norm_path(str(folder / ('pane' + str(i)))), state
@@ -51,6 +57,7 @@ def probe(module_name, phase, folder):
             assert [modes[0] for modes in state['pane_tab_view_modes']] == ['details', 'list', 'tiles', 'large_icons'], state
             if phase != 'write':
                 written = json.loads((folder / 'write.json').read_text(encoding='utf-8'))
+                assert state["four_column_widths"] == written["four_column_widths"]
                 assert state['window_geometry'] == written['window_geometry'], state
                 assert state['dark_mode'] == written['dark_mode'] == win.dark_mode
                 win._populate_view_menu()

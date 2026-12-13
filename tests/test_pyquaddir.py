@@ -2319,7 +2319,10 @@ class TestAddressBarNavigationRegression(unittest.TestCase):
                     "                tab.address_edit.setFocus()\n"
                     f"                tab.address_edit.setText('\"' + {str(target_file)!r} + '\"')\n"
                     "                QTest.keyClick(tab.address_edit, Qt.Key.Key_Return)\n"
-                    "                app.processEvents()\n"
+                    # The target is selected when the asynchronous directory listing finishes.
+                    "                from pyquaddir_menu_selftest import wait_for_jobs\n"
+                    "                wait_for_jobs(win)\n"
+                    "                assert not tab._loading\n"
                     f"                assert tab.current_path == {norm_leaf!r}\n"
                     f"                assert [pyquaddir.safe_norm_path(x) for x in tab.selected_file_paths()] == [{norm_target_file!r}]\n"
                     "                assert mock_open.call_count == 0\n"
