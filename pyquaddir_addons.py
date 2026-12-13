@@ -4223,12 +4223,15 @@ class PyQuadDirAddonController:
             ascending = bool(getattr(tab, "sort_asc", True))
             sizes = self.folder_size_cache.copy()
             missing = norm_dir not in self._radar_cache
+            async_ui = hasattr(self.win, "jobs")
 
             def decorate(records):
-                nonlocal radar
+                nonlocal radar, missing
                 if changes_only and missing:
                     radar = self._scan_radar_sync(norm_dir)
-                    self._radar_cache[norm_dir] = radar
+                    missing = False
+                    if not async_ui:
+                        self._radar_cache[norm_dir] = radar
 
                 if flat:
                     recs, truncated = collect_flat_view_records(
@@ -5197,6 +5200,25 @@ class PyQuadDirAddonController:
             self._notify("변경점 스냅샷 모듈(pyquaddir_xray_diff)을 사용할 수 없습니다.")
             return None
         norm_dir = safe_norm_path(tab.current_path)
+        if hasattr(self.win, "jobs"):
+            def capture(stop, emit):
+                return store.save_snapshot(norm_dir, cancel_event=stop,
+                    progress=lambda i, n: emit(f"기준선 저장 중 · {i:,}/{n:,} · Esc 취소"))
+
+            def saved(meta):
+                self._invalidate_radar_cache_for_tree(norm_dir)
+                if safe_norm_path(tab.current_path) == norm_dir:
+                    self._refresh_tab_preserving_view_state(tab)
+                    self.schedule_tab_radar_scan(tab, immediate=True)
+                    inspector = self.win.inspector_pane
+                    if inspector.isVisible() and tab is self._active_tab():
+                        inspector.inspect_path(inspector.current_target_path or norm_dir)
+                suffix = " · 파일 수 제한 도달" if meta["truncated"] else ""
+                self._notify(f"기준선 저장 · {meta['file_count']:,}개{suffix}")
+
+            self._notify("기준선 저장 중… Esc로 취소")
+            self.win.jobs.start(tab, "snapshot", capture, self._notify, saved)
+            return None
         try:
             meta = store.save_snapshot(norm_dir)
         except Exception as exc:
@@ -5237,7 +5259,10 @@ class PyQuadDirAddonController:
             return False
 
         self._invalidate_radar_cache_for_tree(target_snap)
-        self._radar_cache[norm_dir] = self._scan_radar_sync(norm_dir)
+        if hasattr(self.win, "jobs"):
+            self.schedule_tab_radar_scan(tab, immediate=True)
+        else:
+            self._radar_cache[norm_dir] = self._scan_radar_sync(norm_dir)
         self._refresh_tab_preserving_view_state(tab)
         inspector = getattr(self.win, "inspector_pane", None)
         if inspector is not None and hasattr(inspector, "isVisible") and inspector.isVisible():
@@ -5255,7 +5280,7 @@ class PyQuadDirAddonController:
         new_state = not bool(getattr(tab, "_changes_only_enabled", False))
         tab._changes_only_enabled = new_state
         norm_dir = safe_norm_path(getattr(tab, "current_path", ""))
-        if new_state and norm_dir and norm_dir not in self._radar_cache:
+        if new_state and norm_dir and norm_dir not in self._radar_cache and not hasattr(self.win, "jobs"):
             self._radar_cache[norm_dir] = self._scan_radar_sync(norm_dir)
         self._refresh_tab_preserving_view_state(tab)
         if hasattr(pane, "_refresh_all_tab_titles"):

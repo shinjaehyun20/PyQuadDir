@@ -26,6 +26,7 @@ import sys
 import threading
 import time
 import zlib
+from concurrent.futures import CancelledError
 
 Path = pathlib.Path
 
@@ -205,7 +206,7 @@ def _decode_text_bytes(raw: bytes) -> str | None:
 
 
 def _read_text_file_checked(
-    file_path: Path, max_bytes: int
+    file_path: Path, max_bytes: int, cancel_event=None
 ) -> tuple[str | None, str | None, bool, int]:
     """Read file safely, returning (text_or_none, sha256_or_none, is_binary, size)."""
     if is_reparse_or_symlink(file_path):
@@ -222,6 +223,8 @@ def _read_text_file_checked(
         with open(file_path, "rb") as fh:
             first = True
             while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise CancelledError
                 buf = fh.read(65536)
                 if not buf:
                     break
@@ -652,7 +655,7 @@ class SnapshotStore:
         }
 
     def _walk_safe_files(
-        self, root_dir: Path, max_files: int | None = None
+        self, root_dir: Path, max_files: int | None = None, cancel_event=None
     ) -> tuple[list[tuple[str, Path, os.stat_result]], bool]:
         """Safely enumerate regular files under `root_dir` skipping symlinks/reparse points."""
         collected: list[tuple[str, Path, os.stat_result]] = []
@@ -671,6 +674,8 @@ class SnapshotStore:
             subdirs: list[tuple[Path, str]] = []
 
             for entry in entries:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise CancelledError
                 if is_reparse_or_symlink(entry):
                     continue
                 name = entry.name
@@ -700,6 +705,7 @@ class SnapshotStore:
         dir_path: str | Path,
         max_files: int = 5000,
         max_text_bytes: int = 524288,
+        *, cancel_event=None, progress=None,
     ) -> dict:
         """Capture baseline snapshot atomically inside `self.storage_dir`."""
         raw_dir = Path(os.path.abspath(os.fspath(dir_path)))
@@ -707,13 +713,17 @@ class SnapshotStore:
             raise ValueError(f"Target directory is invalid or a symlink/reparse point: {dir_path}")
         self._ensure_storage_outside_target(raw_dir)
 
-        walked, truncated = self._walk_safe_files(raw_dir, max_files=max_files)
+        walked, truncated = self._walk_safe_files(raw_dir, max_files=max_files, cancel_event=cancel_event)
         files_map: dict[str, dict] = {}
         total_bytes = 0
 
-        for rel_posix, full_path, st in walked:
+        for index, (rel_posix, full_path, st) in enumerate(walked, 1):
+            if cancel_event is not None and cancel_event.is_set():
+                raise CancelledError
+            if progress and (index == 1 or index % 64 == 0 or index == len(walked)):
+                progress(index, len(walked))
             text, sha_hex, is_binary, size = _read_text_file_checked(
-                full_path, max_bytes=max_text_bytes
+                full_path, max_bytes=max_text_bytes, cancel_event=cancel_event
             )
             if sha_hex is None:
                 continue
@@ -765,6 +775,8 @@ class SnapshotStore:
                 json.dump(payload, fh, ensure_ascii=False, separators=(",", ":"))
                 fh.flush()
                 os.fsync(fh.fileno())
+            if cancel_event is not None and cancel_event.is_set():
+                raise CancelledError
             os.replace(tmp_path, final_path)
         except Exception:
             try:

@@ -80,3 +80,19 @@ def test_missing_runtime_consent():
         dll.user32.MessageBoxW.return_value = 6
         assert not policy.check_runtime()
         open_url.assert_called_once_with("https://aka.ms/vc14/vc_redist.x64.exe")
+
+
+def test_cancelled_snapshot_does_not_replace_baseline(tmp_path):
+    from concurrent.futures import CancelledError
+    import pytest
+    folder = tmp_path / "data"
+    folder.mkdir()
+    path = folder / "note.txt"
+    path.write_text("first")
+    store = SnapshotStore(tmp_path / "snapshots")
+    store.save_snapshot(folder)
+    path.write_text("other")
+    stop = Event()
+    with pytest.raises(CancelledError):
+        store.save_snapshot(folder, cancel_event=stop, progress=lambda *_: stop.set())
+    assert store.compare_directory(folder)["total_changed"] == 1

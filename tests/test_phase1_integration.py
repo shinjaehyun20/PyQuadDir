@@ -2741,8 +2741,10 @@ def _run_real_pyqt6_offscreen_probe(module_name: str, work_folder: Path) -> None
             assert not snap_dir.exists(), "Snapshots dir must not exist before save"
 
             # Save snapshot & create changes
+            from pyquaddir_menu_selftest import wait_for_jobs
             ctrl.save_current_directory_snapshot()
-            assert snap_dir.exists()
+            wait_for_jobs(win)
+            assert snap_dir.exists() and any(snap_dir.iterdir())
             (repo / long_name).write_text("baseline line 1\nadded line 2\n", encoding="utf-8", newline="\n")
             (sub / "mod.py").write_text("X = 2\n", encoding="utf-8", newline="\n")
 
