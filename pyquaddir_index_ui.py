@@ -225,8 +225,11 @@ class QuickResults(Results):
                             lambda project: self.broadcast(project.root), self.error)
 
     def broadcast(self, root):
-        for page in self.win.findChildren(QuickResults):
-            if page.db != self.db or page.pane.tab_widget.indexOf(page) < 0:
+        # Reduced layouts unparent the hidden panes. Their open tabs are still live.
+        pages = (pane.tab_widget.widget(i) for pane in self.win.panes
+                 for i in range(pane.tab_widget.count()))
+        for page in pages:
+            if not isinstance(page, QuickResults) or page.db != self.db:
                 continue
             if page is not self and self.win.jobs.is_active(page, "build"):
                 continue

@@ -386,14 +386,21 @@ def _verify_quick(win, root, snapshot):
     settle()
     _check(page.model.paths == [str(folder / "추가.txt")], "Refresh did not replace deleted hits")
 
-    pane.tab_widget.setCurrentIndex(pane.tab_widget.currentIndex() - 1)
+    layout = win.current_layout_mode
+    win.set_layout_mode("quad")
+    other = win.panes[3]
+    other.add_new_tab(str(folder))
+    win._set_active_pane(3)
     win.open_quick()
     wait_for_jobs(win)
-    peer = pane.tab_widget.currentWidget()
+    peer = other.tab_widget.currentWidget()
     peer.query.setText("training")
     settle()
     _check(peer is not page and len(peer.model.paths) == 1, "Second quick search tab")
     peer.view.selectRow(0)
+    win._set_active_pane(0)
+    win.set_layout_mode("2h")
+    _check(not other.isVisible(), "Fourth pane was not hidden")
 
     def erase():
         box = QApplication.activeModalWidget()
@@ -401,9 +408,12 @@ def _verify_quick(win, root, snapshot):
     QTimer.singleShot(50, erase)
     page.forget()
     wait_for_jobs(win)
+    win.set_layout_mode("quad")
     _check(not peer.project and not peer.model.paths and not peer.selected_file_paths(),
            "Removed index still available in a second tab")
-    pane.close_tab(pane.tab_widget.indexOf(peer))
+    other.close_tab(other.tab_widget.indexOf(peer))
+    other.close_tab(other.tab_widget.currentIndex())
+    win.set_layout_mode(layout)
     _check(not page.project and not any(p.root == str(folder) for p in projects(page.db))
            and len(list(folder.iterdir())) == 4, "Index removal")
     pane.close_tab(pane.tab_widget.indexOf(page))
