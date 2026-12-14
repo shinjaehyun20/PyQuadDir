@@ -94,9 +94,9 @@ def probe(module, phase, folder):
 
             name = "가나다 프로젝트 배포 후보"
             if phase == "write":
-                assert button.text() == "#3 ▾"
+                assert button.text() == "#3 ▼"
                 select_menu("패널 이름 바꾸기", value="개발팀")
-                assert button.text() == "개발팀 ▾" and pane.pane_title == "개발팀"
+                assert button.text() == "개발팀 ▼" and pane.pane_title == "개발팀"
                 select_menu("현재 탭 이름 바꾸기", value=name)
                 page = tabs.currentWidget()
                 QTest.mouseClick(pane.btn_new_tab, Qt.MouseButton.LeftButton)
@@ -152,7 +152,7 @@ def probe(module, phase, folder):
                 assert tabs.count() == 10
                 select_menu("이 패널만 보기")
             else:
-                assert button.text() == "개발팀 ▾" and len(ui.compact) == 1 and 2 in ui.compact
+                assert button.text() == "개발팀 ▼" and len(ui.compact) == 1 and 2 in ui.compact
                 assert tabs.count() == 10 and tabs.currentIndex() == 1
                 assert "운영" in tabs.tabText(0) and name + " 2" in tabs.tabToolTip(1)
                 assert all(p.isVisible() for p in win.panes) and win.current_layout_mode == "quad"
@@ -162,7 +162,7 @@ def probe(module, phase, folder):
                 select_menu("현재 탭 이름 바꾸기", value="")
                 assert "data" in tabs.tabText(1)
                 select_menu("패널 이름 바꾸기", value="")
-                assert button.text() == "#3 ▾"
+                assert button.text() == "#3 ▼"
             if phase == "read":
                 popup = win.createPopupMenu()
                 assert not any("스위처" in a.text() for a in popup.actions())

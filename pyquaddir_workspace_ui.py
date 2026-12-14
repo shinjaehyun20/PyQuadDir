@@ -136,7 +136,7 @@ class WorkspaceUI:
         button = self.header_buttons[i]
         title = alias or f"#{i + 1}"
         display = button.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight, 110)
-        button.setText(_menu_text(display) + " ▾")
+        button.setText(_menu_text(display) + " ▼")
         button.setAccessibleName(f"{pane.pane_title} 메뉴")
         button.setToolTip(f"{pane.pane_title} (#{i + 1})\n패널·탭 이름, 탭 목록, 집중 보기")
 
