@@ -306,6 +306,111 @@ def _verify_search(win, root, snapshot):
     wait_for_jobs(win)
 
 
+def _verify_quick(win, root, snapshot):
+    """Build, search, reopen and remove a disposable folder through the Qt controls."""
+    from zipfile import ZipFile
+    from PyQt6.QtCore import QEventLoop
+    from PyQt6.QtGui import QPainter, QPdfWriter
+    from PyQt6.QtWidgets import QCheckBox, QMessageBox, QPushButton
+    from pyquaddir_index import projects
+
+    folder = root / "업무 자료"
+    folder.mkdir()
+    with ZipFile(folder / "회원가입 화면.pptx", "w") as doc:
+        doc.writestr("ppt/presentation.xml", "<presentation><sldId/></presentation>")
+        doc.writestr("ppt/slides/slide1.xml", "<slide><p><r><t>회원 </t></r><r><t>교육 일정</t></r></p></slide>")
+    with ZipFile(folder / "연간 계획.xlsx", "w") as doc:
+        doc.writestr("xl/workbook.xml", '<workbook><sheet name="일정"/></workbook>')
+        doc.writestr("xl/sharedStrings.xml", "<sst><si><t>신규 교육 일정</t></si></sst>")
+        doc.writestr("xl/worksheets/sheet1.xml", '<ws><sheetData><row><c t="s"><v>0</v></c></row></sheetData></ws>')
+    with ZipFile(folder / "운영 안내.hwpx", "w") as doc:
+        doc.writestr("Contents/section0.xml", "<section><p><run><t>운영자 교육 일정</t></run></p></section>")
+    pdf = folder / "참고 자료.pdf"
+    writer = QPdfWriter(str(pdf))
+    painter = QPainter(writer)
+    painter.drawText(500, 500, "December Training")
+    painter.end()
+    del writer
+    pane = win.panes[0]
+    win._set_active_pane(0)
+    pane.add_new_tab(str(folder))
+    wait_for_jobs(win)
+
+    def register():
+        dialog = QApplication.activeModalWidget()
+        try:
+            include = dialog.findChild(QCheckBox, "IndexContent")
+            _check(not include.isChecked(), "Content must be opt-in")
+            include.setChecked(True)
+            if snapshot:
+                _check(dialog.grab().save(str(snapshot.with_name("index-register.png"))), "Registration capture")
+            dialog.findChild(QPushButton, "Primary").click()
+        finally:
+            if dialog and dialog.isVisible():
+                dialog.reject()
+
+    def settle():
+        loop = QEventLoop()
+        QTimer.singleShot(135, loop.quit)
+        loop.exec()
+        wait_for_jobs(win)
+    menu = win.overflow.menu()
+    menu.aboutToShow.emit()
+    next(a for a in menu.actions() if a.text().startswith("빠른 검색")).trigger()
+    wait_for_jobs(win)
+    page = pane.tab_widget.currentWidget()
+    _check(not page.project, "Unexpected project registration")
+    QTimer.singleShot(50, register)
+    page.refresh.click()
+    wait_for_jobs(win)
+    _check(page.project and page.project.indexed == 4, page.state.text())
+    page.query.setText("입력 중")
+    page.query.setText("교육 일정")
+    settle()
+    _check(len(page.model.paths) == 3, "Missing Office/HWPX text hits")
+    if snapshot:
+        page.resize(950, 360)
+        page.layout().activate()
+        _check(page.grab().save(str(snapshot.with_name("quick-search.png"))), "Index view capture")
+    pane.close_tab(pane.tab_widget.indexOf(page))
+    win.open_quick()
+    wait_for_jobs(win)
+    page = pane.tab_widget.currentWidget()
+    page.query.setText("training")
+    settle()
+    _check(page.model.paths == [str(pdf)], "Saved index/PDF search")
+    pdf.unlink()
+    (folder / "추가.txt").write_text("Training session", encoding="utf-8")
+    page.refresh.click()
+    wait_for_jobs(win)
+    settle()
+    _check(page.model.paths == [str(folder / "추가.txt")], "Refresh did not replace deleted hits")
+
+    pane.tab_widget.setCurrentIndex(pane.tab_widget.currentIndex() - 1)
+    win.open_quick()
+    wait_for_jobs(win)
+    peer = pane.tab_widget.currentWidget()
+    peer.query.setText("training")
+    settle()
+    _check(peer is not page and len(peer.model.paths) == 1, "Second quick search tab")
+    peer.view.selectRow(0)
+
+    def erase():
+        box = QApplication.activeModalWidget()
+        box.button(QMessageBox.StandardButton.Yes).click()
+    QTimer.singleShot(50, erase)
+    page.forget()
+    wait_for_jobs(win)
+    _check(not peer.project and not peer.model.paths and not peer.selected_file_paths(),
+           "Removed index still available in a second tab")
+    pane.close_tab(pane.tab_widget.indexOf(peer))
+    _check(not page.project and not any(p.root == str(folder) for p in projects(page.db))
+           and len(list(folder.iterdir())) == 4, "Index removal")
+    pane.close_tab(pane.tab_widget.indexOf(page))
+    pane.close_tab(pane.tab_widget.currentIndex())
+    wait_for_jobs(win)
+
+
 def verify_menu_actions(win, root, snapshot=None):
     """Return the checks exercised through the toolbar and the panel's real popup."""
     root = Path(root)
@@ -361,9 +466,10 @@ def verify_menu_actions(win, root, snapshot=None):
         _verify_shared(win, root, snapshot)
         _verify_delivery(win, root, snapshot)
         _verify_search(win, root, snapshot)
+        _verify_quick(win, root, snapshot)
         _check(not failures, "\n".join(failures))
         return {"created": created, "shared_folders": True, "delivery": True, "detached": True,
-                "search_details": True, "default_name_selection": True, "new_items_selected": True,
+                "search_details": True, "quick_search": True, "default_name_selection": True, "new_items_selected": True,
                 "inactive_panel": True, "selected_subfolder_preserved": True,
                 "cancel_preserved": True, "collision_preserved": True}
     finally:

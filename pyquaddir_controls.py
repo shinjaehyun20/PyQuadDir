@@ -11,6 +11,7 @@ KEYS = [
     ("Alt+← / Alt+→ / Alt+↑ / Backspace", "뒤로 / 앞으로 / 상위 폴더 / 상위 폴더"),
     ("Ctrl+L / F5", "주소 선택 / 새로고침"),
     ("Ctrl+H", "문서·선택 파일·폴더에서 내용 찾기 및 바꾸기"),
+    ("Ctrl+Shift+F", "등록한 폴더에서 파일 이름·문서 본문 빠른 검색"),
     ("Ctrl+F / F3 / Shift+F3", "찾기 / 다음 결과 / 이전 결과"),
     ("Enter / Ctrl+Enter / Esc", "검색 결과 위치 열기 / 다른 패널에서 열기 / 작업 취소"),
     ("Ctrl+C / Ctrl+X / Ctrl+V", "복사 / 잘라내기 / 붙여넣기"),
@@ -146,6 +147,9 @@ def help_dialog(win):
 def install(win, icon):
     from pyquaddir_shared import show_shared
     win.open_shared = lambda new_tab=False: show_shared(win, new_tab)
+    from pyquaddir_index_ui import open_quick
+    win.open_quick = lambda: open_quick(win)
+    win.quick_shortcut = QShortcut(QKeySequence("Ctrl+Shift+F"), win, activated=win.open_quick)
     win.command_icon = icon
     bar = win.cmd_tb
     win.menuBar().hide()
@@ -181,6 +185,7 @@ def install(win, icon):
         if not win.btn_layout_menu.isVisible():
             win.layout_menu.setTitle("레이아웃")
             menu.addMenu(win.layout_menu)
+        menu.addAction("빠른 검색…\tCtrl+Shift+F", win.open_quick)
         menu.addAction("Google Drive 공유 문서함", win.open_shared)
         fav = menu.addAction("즐겨찾기 표시")
         fav.setCheckable(True)

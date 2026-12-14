@@ -52,7 +52,19 @@ def contains(path, needle, read_text, stop):
     return False
 
 
-def search(root, selected, options, read_text, text_types, stop, emit, *, details=False):
+def details_row(path, size, stamp):
+    name = os.path.basename(path)
+    suffix = os.path.splitext(name)[1].casefold()
+    try:
+        modified = datetime.fromtimestamp(stamp).strftime("%Y-%m-%d %H:%M")
+    except (ValueError, OverflowError, OSError):
+        modified = "—"
+    folder = display_path(os.path.dirname(path))
+    kind = suffix[1:].upper() + " 파일" if suffix else "파일"
+    return (str(path), name, modified, kind, size, folder, stamp, suffix)
+
+
+def search(root, selected, options, read_text, text_types, stop, emit, *, details=False, indexing=False):
     mode = options.get("scope", 1)
     hidden = options.get("hidden", False)
     term = options.get("name", "").casefold()
@@ -90,14 +102,10 @@ def search(root, selected, options, read_text, text_types, stop, emit, *, detail
         if content and not contains(path, content, read_text, stop):
             return
         matches += 1
-        if details:
-            try:
-                modified = datetime.fromtimestamp(info.st_mtime).strftime("%Y-%m-%d %H:%M")
-            except (ValueError, OverflowError, OSError):
-                modified = "—"
-            folder = display_path(os.path.dirname(path))
-            kind = suffix[1:].upper() + " 파일" if suffix else "파일"
-            batch.append((str(path), name, modified, kind, info.st_size, folder, info.st_mtime, suffix))
+        if indexing:
+            batch.append((str(path), info.st_size, info.st_mtime_ns))
+        elif details:
+            batch.append(details_row(path, info.st_size, info.st_mtime))
         else:
             batch.append(path)
         if matches == 1 or len(batch) >= 256:
@@ -122,6 +130,9 @@ def search(root, selected, options, read_text, text_types, stop, emit, *, detail
                         continue
                     try:
                         info = entry.stat(follow_symlinks=False)
+                        if indexing and (entry.name.startswith("~$") or
+                                         getattr(info, "st_file_attributes", 0) & 6):
+                            continue
                         if is_reparse_or_symlink(entry):
                             continue
                         if stat.S_ISDIR(info.st_mode):
@@ -168,6 +179,7 @@ class Paths(QAbstractTableModel):
         super().__init__()
         self.paths = []
         self.rows = []
+        self.tips = {}
         self.format_size = format_size
         self.icons = {} if icons else None
 
@@ -194,6 +206,8 @@ class Paths(QAbstractTableModel):
             if col == 3:
                 return size
             return self.rows[index.row()][col+1].casefold()
+        if role == Qt.ItemDataRole.ToolTipRole and path in self.tips:
+            return f"{path}\n본문 색인 · {self.tips[path]}"
         if role in (Qt.ItemDataRole.ToolTipRole, self.path_role):
             return path
         if role == Qt.ItemDataRole.TextAlignmentRole and col == 3:
@@ -477,8 +491,8 @@ def prompt(win, api):
         else:
             form.addRow(title, field)
         if key == "content":
-            form.addRow(hint("본문은 TXT, MD, CSV, HTML 등 텍스트 파일에서만 찾습니다.\n"
-                             "한글·Office·PDF 문서는 파일 이름이나 확장자로 찾아주세요."))
+            form.addRow(hint("여기서는 TXT, MD, CSV, HTML 등 텍스트 파일의 본문을 찾습니다.\n"
+                             "PPTX·XLSX·HWPX·DOCX·PDF 본문은 빠른 검색에서 폴더를 등록하세요."))
         if key == "exclude":
             field.setCursorPosition(0)
             skip = QLabel("쉼표로 구분합니다. 비우면 기본 제외 폴더도 검색합니다.")
@@ -495,6 +509,10 @@ def prompt(win, api):
         form.addRow("조건 저장 이름 (선택)", save_name)
     form.addRow(error)
     buttons = QDialogButtonBox()
+    quick = buttons.addButton("빠른 검색…", QDialogButtonBox.ButtonRole.ActionRole)
+    quick.setAutoDefault(False)
+    quick.clicked.connect(dialog.reject)
+    quick.clicked.connect(win.open_quick)
     submit = buttons.addButton("찾기", QDialogButtonBox.ButtonRole.AcceptRole)
     submit.setObjectName("Primary")
     submit.setDefault(True)
