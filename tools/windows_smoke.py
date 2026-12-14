@@ -1,4 +1,4 @@
-"""Launch on a private desktop locally and the login desktop of a hosted CI VM."""
+"""Launch a local Windows candidate on a private, never-activated desktop."""
 import ctypes as c
 from ctypes import wintypes as w
 import json
@@ -27,30 +27,17 @@ u.EnumDesktopWindows.argtypes = [w.HANDLE, callback, w.LPARAM]
 u.CloseDesktop.argtypes = [w.HANDLE]
 
 
-def smoke(program, tk=False, *, hosted=False):
+def smoke(program, tk=False):
     profile = Path(tempfile.mkdtemp(prefix="pq-native-"))
     env = {k: v for k, v in os.environ.items() if not k.startswith(("QT_", "QDIR_"))}
-    if hosted:
-        if os.environ.get("GITHUB_EVENT_NAME") == "push":
-            env["QT_QPA_PLATFORM"] = "windows:fontengine=gdi"
-        else:
-            env["QT_STYLE_OVERRIDE"] = "Fusion"
     name = "pq" + uuid.uuid4().hex
-    if hosted:
-        if not (os.environ.get("GITHUB_ACTIONS") == "true" and
-                os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"):
-            raise RuntimeError("Only a disposable GitHub-hosted VM may use the login desktop")
-        u.GetThreadDesktop.restype = w.HANDLE
-        desktop = u.GetThreadDesktop(win32api.GetCurrentThreadId())
-    else:
-        desktop = u.CreateDesktopW(name, None, None, 0, 0x1ff, None)
+    desktop = u.CreateDesktopW(name, None, None, 0, 0x1ff, None)
     if not desktop:
         raise c.WinError(c.get_last_error())
     proc = None
     try:
         startup = win32process.STARTUPINFO()
-        if not hosted:
-            startup.lpDesktop = name
+        startup.lpDesktop = name
         args = [str(program), "--profile-dir", str(profile)]
         if tk:
             args += ["--engine", "tk", "--self-test-gui"]
@@ -66,12 +53,9 @@ def smoke(program, tk=False, *, hosted=False):
                    "qwindows.dll", "QtWidgets.pyd"}
         next_sample = t
         main = []
-        last_sample = set()
 
         @callback
         def inspect(hwnd, _):
-            if hosted and win32process.GetWindowThreadProcessId(hwnd)[1] != pid:
-                return True
             if win32gui.IsWindowVisible(hwnd):
                 title = win32gui.GetWindowText(hwnd)
                 cls = win32gui.GetClassName(hwnd)
@@ -84,16 +68,13 @@ def smoke(program, tk=False, *, hosted=False):
             u.EnumDesktopWindows(desktop, inspect, 0)
             if main:
                 break
-            if clock() >= next_sample:
+            if pending and clock() >= next_sample:
                 next_sample = clock() + .075
                 try:
                     for module in win32process.EnumProcessModules(proc):
-                        if module in last_sample:
-                            continue
-                        last_sample.add(module)
                         filename = os.path.basename(win32process.GetModuleFileNameEx(proc, module))
-                        if filename in pending or clock() - t > .55:
-                            pending.discard(filename)
+                        if filename in pending:
+                            pending.remove(filename)
                             loaded[filename] = round((clock() - t)*1000)
                 except win32api.error:
                     pass  # Process loader is still initializing.
@@ -121,12 +102,10 @@ def smoke(program, tk=False, *, hosted=False):
             if win32event.WaitForSingleObject(proc, 0) != 0:
                 win32api.TerminateProcess(proc, 1)
             proc.Close()
-        if not hosted:
-            u.CloseDesktop(desktop)
+        u.CloseDesktop(desktop)
 
 
 if __name__ == "__main__":
     program = Path(sys.argv[1]).resolve(strict=True)
-    hosted = "--hosted-desktop" in sys.argv[2:]
-    smoke(program, hosted=hosted)
-    smoke(program, True, hosted=hosted)
+    smoke(program)
+    smoke(program, True)

@@ -23,30 +23,6 @@ def build_runner_copy(work):
     src.mkdir()
     for path in [*ROOT.glob("*.py"), ROOT/"pyproject.toml"]:
         shutil.copyfile(path, src/path.name)
-    candidate = src / "pyquaddir.py"
-    code = candidate.read_text(encoding="utf-8")
-    code = code.replace("import argparse", "import time as _clock\n_marks = {}\ndef _mark(name):\n    _marks.setdefault(name, round(_clock.perf_counter()*1000))\n_mark('start')\nimport argparse", 1)
-    for needle, event in [
-        ("    app = QApplication(sys.argv)", "qt_init"),
-        ("    app.setApplicationName(", "qt_ready"),
-        ("    win = QDirMainWindow()", "window"),
-        ("                self.jobs = Jobs(self)", "jobs"),
-        ("            cmd_tb = QToolBar(", "toolbar"),
-        ("            central = QWidget()", "central"),
-        ("            self._refresh_toolbar_icons()\n            self.set_layout_mode", "icons"),
-        ("                from pyquaddir_workspace_ui import install_workspace_ui", "extras"),
-        ("    restore_without_focus = ", "show"),
-        ("    status = app.exec()", "event_loop"),
-        ("            super().showEvent(event)", "show_event"),
-        ("            super().resizeEvent(event)", "resize_event"),
-        ("            self.icon_provider = QFileIconProvider()", "provider"),
-        ("            self._build_ui()\n            self.refresh_nav_icons()", "tab_ui"),
-    ]:
-        assert needle in code, needle
-        indent = needle[:len(needle)-len(needle.lstrip())]
-        code = code.replace(needle, indent + f"_mark('{event}')\n" + needle)
-    code = code.replace("    status = app.exec()", "    Path(os.environ['PQ_TIMING']).write_text(json.dumps(_marks))\n    status = app.exec()")
-    candidate.write_text(code, encoding="utf8")
     env = work / "venv"
     subprocess.run([sys.executable, "-m", "venv", "--system-site-packages", env], check=True)
     python = env / "Scripts" / "python.exe"
@@ -74,8 +50,7 @@ def build_runner_copy(work):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows desktop required")
 def test_unpacked_window(tmp_path, capsys):
-    hosted = os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
-    if hosted:
+    if os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
         bundle = build_runner_copy(tmp_path)
     else:
         bundle = ROOT/"dist"/f"PyQuadDir-v{APP_VERSION}-Windows-x64.zip"
@@ -89,20 +64,10 @@ def test_unpacked_window(tmp_path, capsys):
         assert any(name.startswith("licenses/") for name in archive.namelist())
         archive.extractall("\\\\?\\" + str(tmp_path/"unpacked"))
         exe = tmp_path/"unpacked"/"PyQuadDir.exe"
-    args = [sys.executable, ROOT/"tools"/"windows_smoke.py", exe]
-    timing = tmp_path / "timing.json"
-    run = subprocess.run(args + (["--hosted-desktop"] if hosted else []),
-                         check=True, capture_output=True, text=True, timeout=55, env=dict(os.environ, PQ_TIMING=str(timing)))
+    run = subprocess.run([sys.executable, ROOT/"tools"/"windows_smoke.py", exe],
+                         check=True, capture_output=True, text=True, timeout=55)
     qt, tk = [json.loads(line) for line in run.stdout.splitlines() if line.startswith("{")]
     with capsys.disabled():
         print(f"Windows ZIP | Qt {qt['window_ms']} ms | Tk {tk['window_ms']} ms | {qt['loaded_ms']}", flush=True)
-    if hosted:
-        with capsys.disabled():
-            print("Phase profile", timing.read_text(), flush=True)
     assert qt["engine"] == "default" and qt["panes"] == tk["panes"] == 4
-    if hosted:
-        # Compare the isolated desktop used for non-interactive local checks.
-        private = subprocess.run(args, check=True, capture_output=True, text=True, timeout=55, env=dict(os.environ, PQ_TIMING=str(timing)))
-        with capsys.disabled():
-            print("Secondary desktop (second launch)", private.stdout.splitlines()[0], flush=True)
     assert qt["window_ms"] <= 3000, qt

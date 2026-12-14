@@ -107,9 +107,13 @@ class _ShellFileInfo(ctypes.Structure):
 
 def _shell_image(ext):
     # SHGFI_USEFILEATTRIBUTES asks for the association, never the actual file.
-    import pythoncom
+    # Use WinDLL for both ends of the COM apartment lifetime. Shell cleanup
+    # on a new Windows profile can take seconds and must release the GIL.
+    ole = ctypes.windll.ole32
     info = _ShellFileInfo()
-    pythoncom.CoInitialize()
+    hr = ole.CoInitializeEx(None, 2)  # COINIT_APARTMENTTHREADED
+    if hr < 0 and hr != -2147417850:  # RPC_E_CHANGED_MODE: already initialized
+        raise OSError(f"COM initialization failed ({hr})")
     try:
         flags = 0x100 | 0x10  # SHGFI_ICON | SHGFI_USEFILEATTRIBUTES
         ok = ctypes.windll.shell32.SHGetFileInfoW("file" + ext, 0x80, ctypes.byref(info),
@@ -121,7 +125,8 @@ def _shell_image(ext):
     finally:
         if info.icon:
             ctypes.windll.user32.DestroyIcon(ctypes.c_void_p(info.icon))
-        pythoncom.CoUninitialize()
+        if hr >= 0:
+            ole.CoUninitialize()
 
 
 # Several panes may request the same uncached association during startup.
@@ -190,6 +195,7 @@ def load_directory(tab, collect, extensions, complete):
         tab._clear_timer.deleteLater()
     timer = tab._clear_timer = QTimer(tab)
     cleared = Event()
+    rows_visible = Event()
     tab._thumbnails_ready = 0
     tab.table.clearSelection()
     tab.icon_list.clearSelection()
@@ -244,6 +250,12 @@ def load_directory(tab, collect, extensions, complete):
                     elif ext not in seen:
                         if stop.is_set():
                             return
+                        # The initial four scans start during window construction.
+                        # Let the GUI consume the first rows before starting the
+                        # Windows shell, even on a machine with a cold icon cache.
+                        while not rows_visible.wait(.025):
+                            if stop.is_set():
+                                return
                         seen.add(ext)
                         emit(("type", (ext, file_type_image(ext))))
             failures.extend(r["error"] for r in batch if r.get("error"))
@@ -326,6 +338,7 @@ def load_directory(tab, collect, extensions, complete):
                 tab._reset_safe_focus_index()
             first = False
             tab.statusUpdated.emit(f"폴더 읽는 중 · {end:,}개")
+            rows_visible.set()
         else:
             tab.update_status_summary()
             if complete:
