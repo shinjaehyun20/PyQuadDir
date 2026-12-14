@@ -135,6 +135,161 @@ def _verify_shared(win, root, snapshot):
             dialog.reject()
 
 
+def _verify_delivery(win, root, snapshot):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import QMessageBox, QPushButton
+    from pyquaddir_delivery_ui import Delivery
+    work = win.file_work
+    panes = win.panes[:2]
+    source, dest = root / "작업 폴더", root / "납품 폴더"
+    source.mkdir()
+    dest.mkdir()
+    for name, new, old in (("회원가입_v0.10.pptx", b"new", None), ("정책정의서.xlsx", b"edit", b"old"),
+                           ("검토의견.hwpx", b"new", None), ("공통 가이드.pdf", b"same", b"same")):
+        (source / name).write_bytes(new)
+        if old:
+            (dest / name).write_bytes(old)
+    (dest / "회원가입_v0.09.pptx").write_bytes(b"prior")
+    for pane, folder in zip(panes, (source, dest)):
+        pane.add_new_tab(str(folder))
+    wait_for_jobs(win)
+    previous = work.data["delivery"]
+    try:
+        tab = panes[0].current_tab()
+        work.detach(panes[0], tab)
+        wait_for_jobs(win)
+        floating = next(iter(work.detached))
+        _check(tab.isVisible() and tab.stack.currentWidget().isVisible(), "Detached tab hidden")
+        if snapshot:
+            _check(floating.grab().save(str(snapshot.with_name("detached.png"))), "Detached view capture")
+        floating.findChild(QPushButton, "ReturnDetachedTab").click()
+        wait_for_jobs(win)
+        _check(panes[0].current_tab() is tab and tab.isVisible(), "Return detached tab")
+        button = win.workspace_ui.header_buttons[1]
+        menu = button.menu()
+        menu.aboutToShow.emit()
+        next(a for a in menu.actions() if a.text() == "현재 폴더를 납품 패널로 지정").trigger()
+        _check("납품" in button.text(), "Missing delivery badge")
+        win._set_active_pane(0)
+        menu = win.overflow.menu()
+        menu.aboutToShow.emit()
+        next(a for a in menu.actions() if a.text() == "납품 비교·전송…").trigger()
+        wait_for_jobs(win)
+        dialog = next(d for d in win.findChildren(Delivery) if d.isVisible())
+        _check(len(dialog.rows) == 4 and not dialog.submit.isEnabled(), "Unexpected preview selection")
+        dialog.select.click()
+        _check(len(dialog.selected()) == 3, "Eligible documents")
+        for i, row in enumerate(dialog.rows):
+            if row.status == "신규":
+                dialog.tree.topLevelItem(i).setCheckState(0, Qt.CheckState.Unchecked)
+        if snapshot:
+            _check(dialog.grab().save(str(snapshot.with_name("delivery.png"))), "Delivery view capture")
+
+        def answer(yes):
+            box = QApplication.activeModalWidget()
+            if isinstance(box, QMessageBox):
+                if yes:
+                    next(b for b in box.buttons() if b.text() == "복사").click()
+                else:
+                    box.reject()
+        for proceed in (False, True):
+            QTimer.singleShot(20, lambda ok=proceed: answer(ok))
+            dialog.submit.click()
+            wait_for_jobs(win)
+            if not proceed:
+                _check(len(list(dest.iterdir())) == 3, "Cancel wrote files")
+        _check("복사 완료 2건" in dialog.status.text(), dialog.status.text())
+        _check((dest / "회원가입_v0.10.pptx").read_bytes() == b"new" and
+               (dest / "정책정의서 [변경본 001].xlsx").read_bytes() == b"edit" and
+               (dest / "정책정의서.xlsx").read_bytes() == b"old" and
+               not (dest / "검토의견.hwpx").exists(), "Unexpected delivery result")
+        dialog.refresh.click()
+        wait_for_jobs(win)
+        _check(sum(bool(r.output) for r in dialog.rows) == 1, "Duplicate copy on rescan")
+        dialog.reject()
+    finally:
+        work.data["delivery"] = previous
+        work.store.save()
+        for pane in panes:
+            win.workspace_ui._update_header(pane)
+            pane.close_tab(pane.tab_widget.currentIndex())
+        wait_for_jobs(win)
+
+
+def _verify_search(win, root, snapshot):
+    import os
+    from PyQt6.QtCore import Qt, QItemSelectionModel
+    from PyQt6.QtWidgets import QLineEdit, QComboBox, QDialogButtonBox
+    from pyquaddir_search import prompt
+    folder = root / "검색 자료"
+    folder.mkdir()
+    for i, name in enumerate(("공통 가이드.pdf", "정책정의서.xlsx", "회원가입_v0.10.pptx", "검토의견.hwpx")):
+        sub = folder / ("기획" if i % 2 else "자료")
+        sub.mkdir(exist_ok=True)
+        item = sub / name
+        item.write_bytes(b"a" * (10 ** (i + 1)))
+        os.utime(item, (1788000000, 1788000000 - i * 7200))
+    pane = win.panes[0]
+    win._set_active_pane(0)
+    pane.add_new_tab(str(folder))
+    wait_for_jobs(win)
+    saved = {k: win.config.get(k) for k in ("search_history", "search_options")}
+    win.config["search_options"] = {}
+    checked = []
+
+    def verify_prompt():
+        dialog = QApplication.activeModalWidget()
+        try:
+            if snapshot:
+                _check(dialog.grab().save(str(snapshot.with_name("search-form.png"))), "Search form capture")
+            dialog.findChild(QLineEdit, "search_extension").setText("pdf, .PPTX, hwpx, xlsx")
+            dialog.findChild(QLineEdit, "search_maximum").setText("1")
+            dialog.findChild(QComboBox, "search_maximum_unit").setCurrentText("MB")
+            buttons = dialog.findChild(QDialogButtonBox)
+            next(b for b in buttons.buttons() if b.text() == "찾기").click()
+            checked.append(win.config["search_options"]["maximum"])
+        finally:
+            if dialog and dialog.isVisible():
+                dialog.reject()
+    QTimer.singleShot(80, verify_prompt)
+    prompt(win, win.file_work.api)
+    _check(checked == ["1048576"], "Search size unit conversion")
+    for key, value in saved.items():
+        if value is None:
+            win.config.pop(key, None)
+        else:
+            win.config[key] = value
+    page = pane.tab_widget.currentWidget()
+    wait_for_jobs(win)
+    view = page.view
+    model = view.model()
+    _check(model.columnCount() == 5 and model.rowCount() == 4, "Search details")
+    _check(not view.horizontalHeader().isHidden(), "Missing search headers")
+    view.sortByColumn(3, Qt.SortOrder.DescendingOrder)
+    _check(model.index(0, 0).data() == "검토의견.hwpx" and model.index(0, 3).data() == "9.8 KB", "Sort by bytes")
+    view.selectRow(0)
+    view.sortByColumn(1, Qt.SortOrder.DescendingOrder)
+    _check(model.index(0, 0).data() == "공통 가이드.pdf" and model.index(0, 2).data() == "PDF 파일", "Sort by time")
+    _check(page.selected_file_paths() == [str(folder / "기획" / "검토의견.hwpx")], "Selection after sort")
+    flags = QItemSelectionModel.SelectionFlag
+    view.selectionModel().select(model.index(0, 4), flags.Select | flags.Rows)
+    _check(len(page.selected_file_paths()) == 2, "Duplicate paths across columns")
+    if snapshot:
+        # Exercise a wide panel without changing the user's layout.
+        page.resize(1050, 320)
+        page.layout().activate()
+        _check(page.grab().save(str(snapshot.with_name("search-details.png"))), "Search view capture")
+    view.setCurrentIndex(model.index(0, 4))
+    page.reveal(False)
+    wait_for_jobs(win)
+    _check(pane.current_tab().selected_file_paths() == [str(folder / "자료" / "공통 가이드.pdf")],
+           "Opening a sorted result went to a different file")
+    pane.close_tab(pane.tab_widget.currentIndex())
+    pane.close_tab(pane.tab_widget.indexOf(page))
+    pane.close_tab(pane.tab_widget.currentIndex())
+    wait_for_jobs(win)
+
+
 def verify_menu_actions(win, root, snapshot=None):
     """Return the checks exercised through the toolbar and the panel's real popup."""
     root = Path(root)
@@ -188,8 +343,11 @@ def verify_menu_actions(win, root, snapshot=None):
         _check(duplicate.is_file() and original.read_text(encoding="utf-8") == "preserve",
                "Collision handling changed existing content")
         _verify_shared(win, root, snapshot)
+        _verify_delivery(win, root, snapshot)
+        _verify_search(win, root, snapshot)
         _check(not failures, "\n".join(failures))
-        return {"created": created, "shared_folders": True, "default_name_selection": True, "new_items_selected": True,
+        return {"created": created, "shared_folders": True, "delivery": True, "detached": True,
+                "search_details": True, "default_name_selection": True, "new_items_selected": True,
                 "inactive_panel": True, "selected_subfolder_preserved": True,
                 "cancel_preserved": True, "collision_preserved": True}
     finally:

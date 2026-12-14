@@ -1,17 +1,23 @@
-"""On-demand search. Only matching paths cross the worker boundary."""
+"""On-demand search. Capture file details during the scan without stat calls in the results view."""
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 import os
 import stat
 from time import monotonic
 
-from PyQt6.QtCore import QAbstractListModel, QModelIndex, Qt, QEvent
+from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt, QEvent, QSize, QSortFilterProxyModel
+from PyQt6.QtGui import QIcon, QPixmap
+from pyquaddir_shared import display_path
 from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel,
-                             QLineEdit, QMenu, QTableView, QHeaderView, QVBoxLayout, QWidget)
+                             QHBoxLayout, QLineEdit, QMenu, QTableView, QHeaderView, QVBoxLayout, QWidget)
 from pyquaddir_xray_diff import HEAVY_GENERATED_DIRS, is_reparse_or_symlink
 
 
 DEFAULT_EXCLUDE = ", ".join(sorted(HEAVY_GENERATED_DIRS | {".git"}))
+
+
+def extensions(value):
+    return {"." + ext for part in value.split(",") if (ext := part.strip().casefold().lstrip("."))}
 
 
 def bounds(options):
@@ -46,12 +52,12 @@ def contains(path, needle, read_text, stop):
     return False
 
 
-def search(root, selected, options, read_text, text_types, stop, emit):
+def search(root, selected, options, read_text, text_types, stop, emit, *, details=False):
     mode = options.get("scope", 1)
     hidden = options.get("hidden", False)
     term = options.get("name", "").casefold()
     content = options.get("content", "").casefold()
-    ext = options.get("extension", "").casefold().lstrip(".")
+    types = extensions(options.get("extension", ""))
     excluded = {s.strip().casefold() for s in options.get("exclude", DEFAULT_EXCLUDE).split(",")}
     low, high, first, last = bounds(options)
     scanned = failures = matches = 0
@@ -73,7 +79,7 @@ def search(root, selected, options, read_text, text_types, stop, emit):
         if term not in name.casefold():
             return
         suffix = os.path.splitext(name)[1].casefold()
-        if ext and suffix != "." + ext:
+        if types and suffix not in types:
             return
         if content and suffix not in text_types:
             return
@@ -84,7 +90,16 @@ def search(root, selected, options, read_text, text_types, stop, emit):
         if content and not contains(path, content, read_text, stop):
             return
         matches += 1
-        batch.append(path)
+        if details:
+            try:
+                modified = datetime.fromtimestamp(info.st_mtime).strftime("%Y-%m-%d %H:%M")
+            except (ValueError, OverflowError, OSError):
+                modified = "—"
+            folder = display_path(os.path.dirname(path))
+            kind = suffix[1:].upper() + " 파일" if suffix else "파일"
+            batch.append((str(path), name, modified, kind, info.st_size, folder, info.st_mtime, suffix))
+        else:
+            batch.append(path)
         if matches == 1 or len(batch) >= 256:
             flush()
 
@@ -145,28 +160,58 @@ def search(root, selected, options, read_text, text_types, stop, emit):
     return matches
 
 
-class Paths(QAbstractListModel):
-    def __init__(self):
+class Paths(QAbstractTableModel):
+    columns = ("이름", "수정한 날짜", "유형", "크기", "폴더 위치")
+    path_role = Qt.ItemDataRole.UserRole + 1
+
+    def __init__(self, format_size, icons):
         super().__init__()
         self.paths = []
+        self.rows = []
+        self.format_size = format_size
+        self.icons = {} if icons else None
 
     def rowCount(self, parent=QModelIndex()):
-        return 0 if parent.isValid() else len(self.paths)
+        return 0 if parent.isValid() else len(self.rows)
+
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.columns)
+
+    def headerData(self, section, orientation, role):
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+            return self.columns[section]
 
     def data(self, index, role):
-        if index.isValid() and role in (0, 3):
-            return self.paths[index.row()]
+        if not index.isValid():
+            return
+        path, name, modified, kind, size, folder, stamp, ext = self.rows[index.row()]
+        col = index.column()
+        if role == Qt.ItemDataRole.DisplayRole:
+            return self.format_size(size) if col == 3 else self.rows[index.row()][col+1]
+        if role == Qt.ItemDataRole.UserRole:
+            if col == 1:
+                return stamp
+            if col == 3:
+                return size
+            return self.rows[index.row()][col+1].casefold()
+        if role in (Qt.ItemDataRole.ToolTipRole, self.path_role):
+            return path
+        if role == Qt.ItemDataRole.TextAlignmentRole and col == 3:
+            return Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        if role == Qt.ItemDataRole.DecorationRole and col == 0 and self.icons is not None:
+            return self.icons.get(ext)
 
     def append(self, rows):
         if rows:
             count = len(self.paths)
             self.beginInsertRows(QModelIndex(), count, count + len(rows) - 1)
-            self.paths.extend(rows)
+            self.paths.extend(row[0] for row in rows)
+            self.rows.extend(rows)
             self.endInsertRows()
 
 
 class Results(QWidget):
-    def __init__(self, win, pane, root):
+    def __init__(self, win, pane, root, format_size):
         super().__init__()
         self.win, self.pane, self.current_path = win, pane, root
         self.view_mode = "details"
@@ -175,16 +220,31 @@ class Results(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(5, 3, 5, 3)
         self.progress = QLabel("검색 중…")
+        self.progress.setStyleSheet("background:#1e293b;color:#f1f5f9;padding:5px 8px;"
+                                    if win.dark_mode else "background:#eff6ff;color:#16304a;padding:5px 8px;")
         self.view = QTableView()
         self.view.setShowGrid(False)
         self.view.setWordWrap(False)
         self.view.verticalHeader().hide()
         self.view.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        self.view.horizontalHeader().hide()
-        self.view.horizontalHeader().setStretchLastSection(True)
+        self.view.setStyleSheet("QTableView::item { padding: 0px 5px; }")
+        self.view.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        self.view.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
+        self.view.setAlternatingRowColors(True)
+        self.view.setIconSize(QSize(20, 20))
         self.view.setTextElideMode(Qt.TextElideMode.ElideMiddle)
-        self.model = Paths()
-        self.view.setModel(self.model)
+        self.model = Paths(format_size, getattr(win, "show_icons", True))
+        self.proxy = QSortFilterProxyModel(self)
+        self.proxy.setSourceModel(self.model)
+        self.proxy.setSortRole(Qt.ItemDataRole.UserRole)
+        self.view.setModel(self.proxy)
+        self.view.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        self.view.setSortingEnabled(True)
+        self.view.horizontalHeader().setStretchLastSection(True)
+        for col, width in enumerate((280, 152, 100, 90, 270)):
+            self.view.setColumnWidth(col, width)
+        self.view.verticalHeader().setDefaultSectionSize(32)
+        self.pending_icons = set()
         self.view.installEventFilter(self)
         self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.view.customContextMenuRequested.connect(self.path_menu)
@@ -194,8 +254,8 @@ class Results(QWidget):
         self.summary = ""
 
     def selected_file_paths(self):
-        rows = sorted({i.row() for i in self.view.selectionModel().selectedIndexes()})
-        return [self.model.paths[row] for row in rows]
+        rows = sorted(self.view.selectionModel().selectedRows(), key=lambda i: i.row())
+        return [i.data(Paths.path_role) for i in rows]
 
     def path_menu(self, pos):
         index = self.view.indexAt(pos)
@@ -203,8 +263,7 @@ class Results(QWidget):
             return
         if not self.view.selectionModel().isSelected(index):
             self.view.setCurrentIndex(index)
-        rows = sorted(i.row() for i in self.view.selectionModel().selectedIndexes())
-        paths = [self.model.paths[r] for r in rows] or [self.model.paths[index.row()]]
+        paths = self.selected_file_paths() or [index.data(Paths.path_role)]
         menu = QMenu(self)
         text = "경로 복사" if len(paths) == 1 else f"경로 복사 ({len(paths)}개)"
         action = menu.addAction(self.win.command_icon("path", self.win.dark_mode), text)
@@ -238,13 +297,13 @@ class Results(QWidget):
     def step(self, amount):
         if self.model.paths:
             row = (self.view.currentIndex().row() + amount) % len(self.model.paths)
-            self.view.setCurrentIndex(self.model.index(row, 0))
+            self.view.setCurrentIndex(self.proxy.index(row, 0))
 
     def reveal(self, other):
         idx = self.view.currentIndex()
         if not idx.isValid():
             return
-        path = self.model.paths[idx.row()]
+        path = idx.data(Paths.path_role)
         dest = self.pane
         if other:
             dest = next((p for p in self.win.panes if p is not self.pane and p.isVisible()), None)
@@ -260,11 +319,38 @@ class Results(QWidget):
             tab._after_load.append(check)
         tab.stack.currentWidget().setFocus()
 
+    def load_icons(self):
+        if not self.pending_icons or self.win.jobs.is_active(self, "search-icons"):
+            return
+        from pyquaddir_jobs import file_type_image, _extension_badge
+        extensions = tuple(self.pending_icons)
+        self.pending_icons.clear()
+
+        def run(stop, emit):
+            for ext in extensions:
+                if stop.is_set():
+                    break
+                emit((ext, file_type_image(ext, stop) or _extension_badge(ext)))
+
+        def apply(pair):
+            ext, image = pair
+            if image and not image.isNull():
+                self.model.icons[ext] = QIcon(QPixmap.fromImage(image))
+                self.view.viewport().update()
+        self.win.jobs.start(self, "search-icons", run, apply, lambda _: self.load_icons())
+
     def receive(self, message):
         rows, scanned, failed, reason = message
+        if self.model.icons is not None:
+            for row in rows:
+                ext = row[-1]
+                if ext not in self.model.icons and len(self.model.icons) < 256:
+                    self.model.icons[ext] = None
+                    self.pending_icons.add(ext)
+            self.load_icons()
         self.model.append(rows)
         if rows and not self.view.currentIndex().isValid():
-            self.view.setCurrentIndex(self.model.index(0, 0))
+            self.view.setCurrentIndex(self.proxy.index(0, 0))
         self.summary = f"{scanned:,}개 확인 · 결과 {len(self.model.paths):,}개 · 오류 {failed:,}개"
         self.progress.setToolTip(reason or self.current_path)
         self.progress.setText("검색 중 · " + self.summary)
@@ -286,14 +372,14 @@ class Results(QWidget):
 def start(win, pane, root, selected, options, api):
     options = dict(options)
     options.setdefault("hidden", win.show_hidden_files)
-    page = Results(win, pane, root)
+    page = Results(win, pane, root, api["format_size"])
     index = pane.tab_widget.addTab(page, "검색 결과")
     pane.tab_widget.setCurrentIndex(index)
     page.view.setFocus()
     types = set(api["TEXT_PREVIEW_EXTENSIONS"]) | set(api["HTML_EXTENSIONS"])
     read = api["read_text_file_smart"]
     win.jobs.start(page, "search",
-                   lambda stop, emit: search(root, selected, options, read, types, stop, emit),
+                   lambda stop, emit: search(root, selected, options, read, types, stop, emit, details=True),
                    page.receive, lambda _: page.finish("검색 완료"), page.finish)
     return page
 
@@ -305,42 +391,103 @@ def prompt(win, api):
     selected = tab.selected_file_paths() if tab else []
     dialog = QDialog(win)
     dialog.setWindowTitle("파일 찾기")
-    dialog.setMinimumWidth(min(420, win.width() - 16))
+    dialog.setObjectName("FileSearch")
+    from pyquaddir_review import theme
+    dialog.setStyleSheet(theme(win) + ("""
+        QComboBox {color:#f3f6ff;background:#142135;border:1px solid #445c76;
+                   border-radius:5px;padding:2px 8px;}
+        QComboBox QAbstractItemView {color:#f3f6ff;background:#142135;selection-background-color:#205bc5;}
+    """ if win.dark_mode else ""))
+    dialog.setMinimumWidth(min(590, max(330, win.width() - 16), dialog.screen().availableGeometry().width() - 20))
     form = QFormLayout(dialog)
+    form.setContentsMargins(18, 14, 18, 14)
+    form.setHorizontalSpacing(16)
+    form.setVerticalSpacing(8)
+    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
     opts = win.config.get("search_options", {})
     history = win.config.get("search_history", [])
+    ink, fill = ("#cbdcf3", "#17253a") if win.dark_mode else ("#284668", "#eaf2fd")
+
+    def hint(text):
+        line = QLabel(text)
+        line.setTextFormat(Qt.TextFormat.PlainText)
+        line.setWordWrap(True)
+        line.setStyleSheet(f"color:{ink}; background:{fill}; border-radius:4px; padding:6px 8px;")
+        return line
+
+    location = hint("검색 위치   " + display_path(str(root)))
+    location.setToolTip(str(root))
+    form.addRow(location)
     scope = QComboBox()
-    scope.addItems(["이 폴더만", "하위 폴더 포함", "선택한 항목만"])
+    scope.setObjectName("search_scope")
+    scope.addItems(["현재 폴더 안의 파일만", "현재 폴더와 모든 하위 폴더",
+                    f"선택한 항목 {len(selected)}개만 (폴더는 하위까지)"])
     scope.setCurrentIndex(opts.get("scope", 1))
-    form.addRow("범위", scope)
+    form.addRow("어디에서 찾을까요?", scope)
+    help_line = QLabel("입력한 조건을 모두 만족하는 파일을 찾습니다. 필요 없는 칸은 비워 두세요.")
+    help_line.setWordWrap(True)
+    form.addRow(help_line)
     fields = {}
-    for key, title in [("name", "이름"), ("extension", "확장자"), ("content", "내용"),
-                       ("minimum", "최소 크기 (바이트)"), ("maximum", "최대 크기 (바이트)"),
-                       ("since", "수정 시작일"), ("until", "수정 종료일"), ("exclude", "제외할 폴더")]:
+    units = {}
+    scales = {"바이트": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3}
+    for key, title, example in [
+            ("name", "파일 이름에 포함", "예) 교육훈련계획서   ·   이름의 일부만 입력해도 됩니다"),
+            ("extension", "파일 형식 (확장자)", "예) pptx, pdf, hwp   ·   여러 형식은 쉼표로 구분"),
+            ("content", "본문에 포함", "예) 교육 일정   ·   파일 안에서 찾을 문구"),
+            ("minimum", "최소 크기 (이상)", "이 크기 이상"),
+            ("maximum", "최대 크기 (이하)", "이 크기 이하"),
+            ("since", "수정일 범위 (시작)", "예) 2026-12-01   ·   이날부터"),
+            ("until", "수정일 범위 (종료)", "예) 2026-12-14   ·   이날까지"),
+            ("exclude", "건너뛸 폴더 이름", "예) 백업, 임시   ·   폴더 이름을 쉼표로 구분")]:
         if key == "name":
             field = QComboBox()
             field.setEditable(True)
             field.addItems(history)
             field.setEditText(opts.get(key, ""))
+            field.lineEdit().setPlaceholderText(example)
             field.lineEdit().selectAll()
         else:
             field = QLineEdit(opts.get(key, DEFAULT_EXCLUDE if key == "exclude" else ""))
-            if key in ("since", "until"):
-                field.setPlaceholderText("YYYY-MM-DD")
-            if key == "exclude":
-                field.setPlaceholderText("쉼표로 구분")
+            field.setPlaceholderText(example)
         field.setObjectName("search_" + key)
+        field.setToolTip(example)
         fields[key] = field
-        form.addRow(title, field)
+        if key in ("minimum", "maximum"):
+            group = QHBoxLayout()
+            group.addWidget(field, 1)
+            unit = units[key] = QComboBox()
+            unit.setObjectName("search_" + key + "_unit")
+            unit.addItems(scales)
+            unit.setAccessibleName(title + " 단위")
+            unit.setCurrentText(opts.get(key + "_unit", "바이트" if field.text() else "MB"))
+            if field.text().isdigit():
+                field.setText(str(int(field.text()) // scales[unit.currentText()]))
+            group.addWidget(unit)
+            form.addRow(title, group)
+        else:
+            form.addRow(title, field)
+        if key == "content":
+            form.addRow(hint("본문은 TXT, MD, CSV, HTML 등 텍스트 파일에서만 찾습니다.\n"
+                             "한글·Office·PDF 문서는 파일 이름이나 확장자로 찾아주세요."))
+        if key == "exclude":
+            field.setCursorPosition(0)
+            skip = QLabel("쉼표로 구분합니다. 비우면 기본 제외 폴더도 검색합니다.")
+            skip.setWordWrap(True)
+            form.addRow(skip)
     error = QLabel()
+    error.setWordWrap(True)
+    error.setStyleSheet("color:#ffac98;" if win.dark_mode else "color:#a12216;")
+    error.hide()
     save_name = QLineEdit()
     if hasattr(win, "file_work"):
         save_name.setObjectName("search_save_name")
-        save_name.setPlaceholderText("선택 사항 · 이름을 입력하면 조건을 저장합니다")
-        form.addRow("검색 이름", save_name)
+        save_name.setPlaceholderText("예) 교육 자료 찾기   ·   비워 두면 저장하지 않습니다")
+        form.addRow("조건 저장 이름 (선택)", save_name)
     form.addRow(error)
     buttons = QDialogButtonBox()
-    buttons.addButton("찾기", QDialogButtonBox.ButtonRole.AcceptRole).setDefault(True)
+    submit = buttons.addButton("찾기", QDialogButtonBox.ButtonRole.AcceptRole)
+    submit.setObjectName("Primary")
+    submit.setDefault(True)
     buttons.addButton("취소", QDialogButtonBox.ButtonRole.RejectRole)
     form.addRow(buttons)
     buttons.rejected.connect(dialog.reject)
@@ -348,10 +495,28 @@ def prompt(win, api):
     def accept():
         values = {k: (f.currentText() if k == "name" else f.text()).strip() for k, f in fields.items()}
         values["scope"] = scope.currentIndex()
+        error.show()
+        for key, unit in units.items():
+            values[key + "_unit"] = unit.currentText()
+            if values[key]:
+                if not values[key].isdecimal() or len(values[key]) > 18 or int(values[key]) <= 0:
+                    error.setText("파일 크기는 1 이상의 정수로 입력하거나 비워 두세요.")
+                    fields[key].setFocus()
+                    return
+                values[key] = str(int(values[key]) * scales[unit.currentText()])
         try:
             bounds(values)
-        except (ValueError, OverflowError, OSError):
-            error.setText("크기와 날짜의 형식 및 범위를 확인하세요.")
+        except (ValueError, OverflowError, OSError) as exc:
+            error.setText(str(exc) if str(exc).startswith(("파일 크기", "수정일")) else
+                          "수정한 날짜를 2026-12-14처럼 연도-월-일 순으로 입력하세요.")
+            return
+        text_types = set(api["TEXT_PREVIEW_EXTENSIONS"]) | set(api["HTML_EXTENSIONS"])
+        types = extensions(values["extension"])
+        if values["extension"] and not types:
+            error.setText("확장자를 pptx, pdf처럼 입력하세요.")
+            return
+        if values["content"] and types and not types.intersection(text_types):
+            error.setText("선택한 형식은 본문 검색을 지원하지 않습니다. 본문 칸을 비워 주세요.")
             return
         if values["scope"] == 2 and not selected:
             error.setText("먼저 파일이나 폴더를 선택하세요.")
@@ -365,7 +530,7 @@ def prompt(win, api):
                 error.setText(str(exc))
                 return
         win.config["search_options"] = values
-        term = values["name"] or values["content"] or values["extension"]
+        term = values["name"]
         win.config["search_history"] = list(dict.fromkeys(([term] if term else []) + history))[:10]
         dialog.accept()
         start(win, pane, root, selected, values, api)
@@ -374,3 +539,4 @@ def prompt(win, api):
     buttons.accepted.connect(accept)
     fields["name"].setFocus()
     dialog.exec()
+    dialog.deleteLater()

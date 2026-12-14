@@ -73,10 +73,34 @@ def probe(phase, root):
                 assert Path(tab.current_path) == data
                 work.unlink()
                 work.detach(pane, tab)
+                floating = next(iter(work.detached))
+                wait()
+                assert tab.isVisible() and tab.stack.currentWidget().isVisible()
+                assert tab.select_specific_file(str(first))
+                from PyQt6.QtWidgets import QPushButton
+                floating.findChild(QPushButton, "ReturnDetachedTab").click()
+                wait()
+                assert pane.current_tab() is tab and tab.isVisible() and not work.detached
+                assert [Path(p) for p in tab.selected_file_paths()] == [first]
+                work.detach(pane, tab)
                 next(iter(work.detached)).close()
                 wait()
                 assert pane.current_tab() is tab and pane.tab_widget.count() == 1
                 win._set_active_pane(0)
+                last_pane = win.panes[3]
+                last_tab = last_pane.current_tab()
+                work.detach(last_pane, last_tab)
+                extra = last_pane.current_tab()
+                extra.setProperty("workspaceName", "추가 작업")
+                win.set_layout_mode("2h")
+                win._set_active_pane(0)
+                next(iter(work.detached)).close()
+                wait()
+                assert win.active_pane() is pane and last_pane.current_tab() is last_tab
+                assert last_pane.tab_widget.indexOf(extra) >= 0
+                win.set_layout_mode("quad")
+                last_pane.close_tab(last_pane.tab_widget.indexOf(extra))
+                work.pin_delivery(win.panes[1])
                 work.add([first, last])
                 work.tag([str(first)], "검토")
                 work.recent(last)
@@ -107,6 +131,8 @@ def probe(phase, root):
                 assert tab.select_specific_file(str(last))
                 tab.table.verticalScrollBar().setValue(15)
             else:
+                assert work.data["delivery"] == {"panel": 1, "path": str(other)}
+                assert "납품" in win.workspace_ui.header_buttons[1].text()
                 assert str(last) in tab.selected_file_paths()
                 assert tab.table.verticalScrollBar().value() == 15
                 assert work.data["tags"][str(first)] == "검토" and work.data["recent"][0] == str(last)

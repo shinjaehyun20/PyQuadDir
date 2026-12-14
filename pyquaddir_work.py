@@ -198,7 +198,7 @@ class Store:
     def __init__(self, directory):
         self.path = Path(directory) / "file-work.json"
         self.data = dict(baskets={"기본": []}, current="기본", tags={}, marks={}, searches={},
-                         recent=[], used={}, positions={}, pages={}, history=[])
+                         recent=[], used={}, positions={}, pages={}, history=[], delivery={})
         self.previous = None
         if self.path.is_file():
             raw = self.path.read_bytes()

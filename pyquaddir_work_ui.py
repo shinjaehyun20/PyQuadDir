@@ -6,9 +6,10 @@ import os
 from PyQt6 import sip
 from PyQt6.QtCore import QObject, QEvent, Qt, QTimer, QItemSelectionModel, QSignalBlocker
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import (QDialog, QFileDialog, QInputDialog, QMessageBox, QVBoxLayout)
+from PyQt6.QtWidgets import (QDialog, QFileDialog, QInputDialog, QMessageBox, QVBoxLayout,
+                             QHBoxLayout, QLabel, QPushButton)
 
-from pyquaddir_review import Collections, Comparison, SECTIONS
+from pyquaddir_review import Collections, Comparison, SECTIONS, theme
 from pyquaddir_transfers import Transfers
 from pyquaddir_work import Store, next_name, path_key, restore_record
 
@@ -55,7 +56,48 @@ class Work(QObject):
     def command(self, menu, label, callback):
         menu.addAction(label).triggered.connect(lambda: self.guard(callback))
 
+    def pin_delivery(self, pane):
+        old = self.data["delivery"]
+        target = {}
+        if pane is not None:
+            tab = pane.current_tab()
+            if not tab or hasattr(tab, "cancel_search") or not os.path.isabs(tab.current_path):
+                raise ValueError("납품할 폴더를 먼저 여세요.")
+            target = {"panel": pane.pane_index, "path": tab.current_path}
+        self.data["delivery"] = target
+        try:
+            self.store.save()
+        except Exception:
+            self.data["delivery"] = old
+            raise
+        for item in self.win.panes:
+            self.win.workspace_ui._update_header(item)
+        self.win.show_status_message("납품 폴더 지정 · " + target["path"] if target else "납품 패널 지정 해제")
+
+    def delivery_menu(self, menu, pane):
+        pin = self.data["delivery"]
+        if pin.get("panel") == pane.pane_index:
+            self.command(menu, "납품 패널 지정 해제", lambda: self.pin_delivery(None))
+            if pin.get("path") == pane.current_path():
+                return
+        self.command(menu, "현재 폴더를 납품 패널로 지정", lambda: self.pin_delivery(pane))
+        if pin and pin.get("panel") != pane.pane_index:
+            self.command(menu, "납품 비교·전송…", lambda: self.delivery(pane))
+
+    def delivery(self, pane):
+        from pyquaddir_delivery_ui import Delivery
+        pin = self.data["delivery"]
+        index = pin.get("panel")
+        if type(index) is not int or not 0 <= index < len(self.win.panes) or not pin.get("path"):
+            raise ValueError("대상 패널 왼쪽 위의 ▼ 메뉴에서 ‘현재 폴더를 납품 패널로 지정’을 선택하세요.")
+        tab = pane.current_tab()
+        if not tab or hasattr(tab, "cancel_search") or pane.pane_index == index:
+            raise ValueError("납품 패널과 다른 패널에서 작업 폴더를 여세요.")
+        dialog = Delivery(self, pane, index, pin["path"])
+        dialog.open()
+
     def menu(self, menu):
+        self.command(menu, "납품 비교·전송…", lambda: self.delivery(self.win.active_pane()))
         sub = menu.addMenu("파일 작업")
         for i, title in enumerate(SECTIONS):
             self.command(sub, title + "…", lambda n=i: self.open(n))
@@ -401,21 +443,46 @@ class Work(QObject):
         index = tabs.indexOf(tab)
         original = tab.current_path
         extra = pane.add_new_tab(original) if len(pane.get_all_tab_paths()) == 1 else None
+        extra_view = extra.view_mode if extra else None
         tabs.removeTab(index)
         dialog = QDialog(self.win, Qt.WindowType.Window)
         dialog.setWindowTitle(f"PyQuadDir  ·  {original}")
         dialog.resize(900, 680)
-        QVBoxLayout(dialog).addWidget(tab)
+        layout = QVBoxLayout(dialog)
+        header = QHBoxLayout()
+        label = QLabel(f"분리한 탭  ·  패널 {pane.pane_index + 1}", dialog)
+        header.addWidget(label, 1)
+        restore = QPushButton("원래 패널로 돌아가기", dialog)
+        restore.setObjectName("ReturnDetachedTab")
+        restore.setStyleSheet(theme(self.win))
+        restore.setAutoDefault(False)
+        restore.clicked.connect(dialog.close)
+        header.addWidget(restore)
+        layout.addLayout(header)
+        layout.addWidget(tab, 1)
+        # removeTab explicitly hides the page. Reparenting does not unhide it.
+        tab.show()
+
+        def title(path):
+            dialog.setWindowTitle(f"PyQuadDir  ·  {path}")
+        tab.pathChanged.connect(title)
         self.detached[dialog] = tab
 
         def attach():
-            self.detached.pop(dialog, None)
+            if self.detached.pop(dialog, None) is None:
+                return
+            tab.pathChanged.disconnect(title)
+            layout.removeWidget(tab)
             tabs.insertTab(min(index, tabs.count()), tab, pane._short_tab_name(tab.current_path))
             tabs.setCurrentWidget(tab)
             if (extra and not sip.isdeleted(extra) and tabs.indexOf(extra) >= 0
-                    and extra.current_path == original and len(extra.history) == 1 and not self.locked(extra)):
+                    and extra.current_path == original and len(extra.history) == 1 and not self.locked(extra)
+                    and not extra.property("workspaceName") and not extra.filter_edit.text()
+                    and extra.view_mode == extra_view and not extra.selected_file_paths() and extra not in self.links):
                 pane.close_tab(tabs.indexOf(extra))
             pane._update_tab_title(tab, tab.current_path)
+            if pane.isVisible():
+                self.win._set_active_pane(pane.pane_index)
             dialog.deleteLater()
         dialog.finished.connect(attach)
         dialog.show()

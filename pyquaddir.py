@@ -6639,6 +6639,9 @@ def run_pyqt6_app() -> None:
                 profile = get_config_candidate_paths()[0].parent if is_isolated_profile_active() else Path.home() / ".pyquaddir"
                 try:
                     self.file_work = Work(self, globals(), profile)
+                    if self.file_work.data.get("delivery"):
+                        for pane in self.panes:
+                            self.workspace_ui._update_header(pane)
                 except (OSError, ValueError, TypeError) as exc:
                     QMessageBox.warning(self, "파일 작업 설정 오류", f"기존 설정을 보존했습니다. 휴지통과 파일 작업을 사용할 수 없습니다.\n{exc}")
             self._apply_responsive_viewport(self.width(), force=True)
