@@ -4,8 +4,16 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.4.0` (정식 버전)
+- **Source Version**: `v3.5.0` (정식 버전)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
+
+## [v3.5.0 정식 버전](docs/releases/v3.5.0.md)
+
+- **빠른 검색**에서 자주 쓰는 폴더를 등록하고 파일명이나 문서 본문을 검색할 수 있습니다. 기본값은 파일명만 색인합니다.
+- **파일 찾기**에 크기 단위와 검색 조건 예시를 추가했습니다. 결과는 수정일, 유형, 크기, 위치별로 정렬할 수 있습니다.
+- **Google Drive 공유 문서함**에서 PC에 연결된 공유 폴더를 이름으로 찾아 엽니다.
+- **납품 비교·전송**에서 최근 납품본과 파일 내용을 대조하고 선택한 문서만 복사합니다.
+- 분리한 탭의 내용이 보이도록 고치고 원래 패널로 돌아가는 버튼을 추가했습니다. 열 너비를 직접 조절한 값도 저장합니다.
 
 ## v3.4.0 정식 버전
 

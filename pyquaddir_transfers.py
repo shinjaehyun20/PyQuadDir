@@ -32,7 +32,7 @@ def _digest(path, check):
     return h.digest()
 
 
-def transfer(source, target, mode, check, progress):
+def transfer(source, target, mode, check, progress, *, before_publish=None):
     """Publish each top-level item once. Do not follow links or remove unverified files."""
     src, dst = Path(source).absolute(), Path(target).absolute()
     if mode not in {"copy", "move", "tree"} or not src.name or not dst.name:
@@ -115,6 +115,9 @@ def transfer(source, target, mode, check, progress):
         check()
         if safe_directory(dst.parent) != parent:
             raise ValueError("대상 폴더가 변경되었습니다.")
+        if before_publish:
+            before_publish(stage)
+            check()
         move_new(stage, dst)
     if mode == "move":
         # Commit is not interruptible. Only remove entries that were actually copied.

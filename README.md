@@ -1,59 +1,114 @@
 # PyQuadDir
 
-![소스 버전](https://img.shields.io/badge/Source-v3.4.0-2563eb)
+![Windows x64](https://img.shields.io/badge/Windows-x64-0969da)
+[![소스 버전](https://img.shields.io/badge/Source-v3.5.0-2563eb)](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.5.0)
 [![Windows 테스트](https://github.com/shinjaehyun20/PyQuadDir/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shinjaehyun20/PyQuadDir/actions/workflows/ci.yml?query=branch%3Amain)
 
-**자주 쓰는 폴더 네 개를 한 창에 열고, 업무가 바뀌면 저장해 둔 배치로 돌아가세요.**
+**원본, 작업본, 검토본, 제출본을 한 창에.** 네 개의 패널에서 문서를 찾고, 동료가 고친 부분을 확인하고, 달라진 파일만 골라 제출 폴더로 복사하세요.
 
-PyQuadDir는 패널마다 여러 탭을 열 수 있는 Windows 파일 탐색기입니다.
+**[Windows x64 ZIP 다운로드](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir-v3.5.0-Windows-x64.zip)** · [단일 EXE](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir.exe) · [소스 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir-v3.5.0-sources.zip) · [SHA-256](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/SHA256SUMS.txt)
 
-**[Windows x64 다운로드 · v3.4.0](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir-v3.4.0-Windows-x64.zip)** · [릴리스 노트](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.4.0) · [파일 무결성 확인](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/SHA256SUMS.txt)
+![다크 모드에서 원본, 작업, 검토, 제출 폴더를 가로로 배치한 모습. 네 번째 패널을 납품 위치로 지정했습니다.](docs/bench/v35-four-panes.png)
 
-[업무 프리셋](#업무별로-패널과-폴더-저장하기) · [문서 비교와 바구니](#문서-비교와-작업-바구니) · [검색](#파일-찾기) · [단축키](#qt-단축키)
+[2×2 배치](docs/bench/ux-light.png) · [패널 너비 조정](docs/bench/row-custom.png) · [업무 프리셋](#업무별로-패널과-폴더-저장하기) · [내장 뷰어](#내장-뷰어에서-읽고-편집하기) · [단축키](#qt-단축키) · [v3.5.0 변경 사항](docs/releases/v3.5.0.md)
 
-> **업데이트 안내**  기존 창을 닫고 새 폴더에 압축을 푸세요. 기본 Qt 화면에서 Delete는 원래 폴더의 PyQuadDir 휴지통으로 옮기고 Shift+Delete는 확인 후 영구 삭제합니다.
-
-![가로 한 줄로 배치한 네 패널과 각 패널의 폴더 탭](docs/bench/row.png)
-
-[너비를 다르게 조정한 예시](docs/bench/row-custom.png) · [기본 2×2 화면](docs/bench/ux-light.png) · [다크 모드](docs/bench/ux-dark.png)
+| 이런 때 | 여기서 시작하세요 |
+| --- | --- |
+| 파일명은 잊었는데 본문에 ‘교육 일정’이 있었어요 | **Ctrl+Shift+F** → [빠른 검색](#빠른-검색) |
+| 이번 달에 수정한 PPTX만 보고 싶어요 | **Ctrl+F** → [확장자와 수정일 지정](#파일-찾기) |
+| 동료가 보낸 폴더와 내 원본이 어디가 다른가요? | **Shift+F2** → [폴더와 문서 비교](#문서-비교와-작업-바구니) |
+| 공유받은 폴더의 이름을 알고 있어요 | **공유 문서함** → [Google Drive 폴더 열기](#google-drive에서-공유받은-폴더-열기) |
+| 어제 보낸 문서를 실수로 덮어쓸까 걱정돼요 | **더 보기** → [납품 비교·전송](#변경된-설계서-납품하기) |
 
 ## Windows에서 시작하기
 
-### v3.4.0 정식 버전 설치하기
+### v3.5.0 정식 버전 설치하기
 
-1. [Windows x64 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir-v3.4.0-Windows-x64.zip)을 내려받습니다. Python은 필요 없습니다.
-2. 파일은 서명되지 않았습니다. 압축을 풀기 전에 PowerShell에서 `Get-FileHash .\PyQuadDir-v3.4.0-Windows-x64.zip`을 실행해 [SHA256SUMS.txt](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/SHA256SUMS.txt)의 ZIP 값과 비교하세요.
-3. ZIP 전체를 풀고 `_internal` 폴더를 그대로 둔 채 `PyQuadDir.exe`를 실행합니다. [Microsoft Visual C++ v14 x64 런타임](https://aka.ms/vc14/vc_redist.x64.exe) 14.44.35211.0 이상이 필요합니다.
+1. [Windows x64 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir-v3.5.0-Windows-x64.zip)을 내려받습니다. Python은 필요 없습니다.
+2. 파일은 서명되지 않았습니다. 압축을 풀기 전에 PowerShell에서 `Get-FileHash .\PyQuadDir-v3.5.0-Windows-x64.zip`을 실행해 [SHA256SUMS.txt](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/SHA256SUMS.txt)의 ZIP 값과 비교하세요.
+3. 기존 창을 닫고 새 폴더에 ZIP 전체를 푸세요. `_internal` 폴더를 그대로 둔 채 `PyQuadDir.exe`를 실행합니다. [Microsoft Visual C++ v14 x64 런타임](https://aka.ms/vc14/vc_redist.x64.exe) 14.44.35211.0 이상이 필요합니다.
 
 ZIP 안의 실행 파일과 별도 다운로드용 단일 EXE는 구성이 달라 해시가 다릅니다. 파일 하나만 옮겨 쓰려면 아래 단일 EXE를 선택하세요.
 
-[단일 실행 파일](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir.exe) · [앱 소스와 빌드 자료](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir-v3.4.0-sources.zip) · [구성 요소 소스 보존본의 upstream 폴더](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.3.0/PyQuadDir-v3.3.0-sources.zip)
+[단일 실행 파일](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir.exe) · [앱 소스와 빌드 자료](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir-v3.5.0-sources.zip) · [구성 요소 소스 보존본의 upstream 폴더](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.3.0/PyQuadDir-v3.3.0-sources.zip)
 
-### 소스에서 실행하기
+## 빠른 검색
 
-[앱 소스 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir-v3.4.0-sources.zip)을 풀고 `run.bat`이 있는 폴더에서 PowerShell을 엽니다. Python 3.11 이상이 필요하며, 처음에는 가상 환경과 패키지를 준비하기 위해 인터넷에 연결합니다.
+![문서 본문에서 ‘교육 일정’을 찾아 PPTX, HWPX, XLSX의 일치 문구와 위치를 보여 주는 빠른 검색 탭](docs/bench/v35-quick-search.png)
 
-```powershell
-.\run.bat --profile-dir .\trial-profile
-```
+1. 자주 찾는 프로젝트 폴더를 연 뒤 **Ctrl+Shift+F** 또는 **더 보기 → 빠른 검색**을 선택합니다. Ctrl+F 창의 **빠른 검색**에서도 열 수 있습니다.
+2. **폴더 등록**을 누릅니다. 파일명만 색인하는 것이 기본값입니다. 문서 안의 문구도 찾으려면 **문서 본문도 검색하기**를 선택하고 **색인 만들기**를 누르세요.
+3. 검색어를 입력하면 결과가 갱신됩니다. 예를 들어 ‘교육 일정’을 입력하고 **문서 본문**을 고르면 이름과 무관하게 본문에 해당 문구가 있는 파일을 찾습니다. 한두 글자도 검색할 수 있습니다. 결과를 두 번 누르거나 Enter를 누르면 폴더에서 파일이 선택됩니다.
+4. 빠른 검색 탭이 보이면 선택한 폴더를 1분 간격으로 확인합니다. 마지막 색인 이후의 변경은 갱신 후 반영됩니다. 크기와 시각이 그대로인 편집까지 확인하려면 **지금 갱신**으로 본문을 다시 읽으세요. **관리 → 색인 삭제**는 원본을 유지합니다.
 
-위 명령은 탭, 즐겨찾기와 프리셋을 별도 폴더에 저장합니다. 환경 변수 `QDIR_CONFIG_PATH`가 설정돼 있으면 해당 파일이 우선하므로 실행 전에 확인하세요.
+**저장과 범위** · 선택한 폴더와 하위 폴더를 대상으로 합니다. 숨김·시스템 파일, 연결 지점, 임시 잠금 파일과 기본 제외 폴더는 건너뜁니다. 클라우드 문서는 내려받을 수 있습니다. 경로와 선택한 본문은 앱 프로필의 `.pyquaddir-index.sqlite3`에 암호화 없이 저장되므로 보관이 허용된 폴더만 등록하세요. 원본 폴더 연결이 끊어져도 저장된 색인은 직접 삭제할 때까지 남습니다.
+
+**본문 범위** · PPTX 슬라이드, XLSX 표시 시트의 셀 값, HWPX·DOCX 본문, 텍스트가 있는 PDF, TXT·MD·CSV를 지원합니다. 이미지 문자 인식과 구형 HWP는 지원하지 않습니다. 파일당 최대 64 MiB, 추출 문구는 앞 100만 자까지입니다. 암호화, 손상, 크기 제한 등으로 온전히 읽지 못한 문서는 **본문 누락·제한**에서 확인할 수 있습니다.
+
+## 파일 찾기
+
+**Ctrl+F**에서 파일 이름 일부, 쉼표로 구분한 확장자(`pptx, pdf`), 본문 문구, 크기와 수정일 범위를 함께 지정할 수 있습니다. 크기는 바이트·KB·MB·GB 중 단위를 선택하세요. 일반 검색의 본문 조건은 텍스트 파일에 적용됩니다. Office 문서 본문은 [빠른 검색](#빠른-검색)을 이용하세요.
+
+검색 결과는 **이름 · 수정한 날짜 · 유형 · 크기 · 폴더 위치** 순으로 표시합니다. 열 제목을 누르면 정렬 순서가 바뀝니다. 긴 경로는 마우스를 올려 확인하고, Enter로 해당 파일의 위치를 엽니다.
+
+| 하고 싶은 일 | 사용 방법 |
+|---|---|
+| 지금 보이는 목록에서 빠르게 찾기 | 패널의 깔때기 아이콘 옆 **이름 필터**에 이름이나 확장자를 입력합니다. Esc로 해제합니다. |
+| 하위 폴더까지 검색하기 | 돋보기 **파일 찾기** 또는 Ctrl+F를 누르고 **하위 폴더 포함**을 선택합니다. 현재 폴더나 선택한 항목만 검색할 수도 있습니다. |
+| 파일 안의 문구 찾기 | Ctrl+F의 **내용**에 문구를 입력합니다. 텍스트와 HTML 파일이 대상입니다. 이름, 확장자, 크기, 수정일 조건도 함께 쓸 수 있습니다. |
+| 검색 결과에서 이동하기 | Enter로 해당 폴더에서 파일을 선택하고, Ctrl+Enter로 다른 패널에 표시합니다. Esc로 검색을 멈춰도 이미 찾은 결과는 남습니다. |
 
 <details>
-<summary>직접 실행하거나 Windows 바로가기 만들기</summary>
+<summary>검색 조건과 결과 목록 예시</summary>
 
-가상 환경을 직접 관리한다면 다음 명령을 사용하세요.
+![파일 이름, 확장자, 용량 단위, 수정일과 제외 폴더를 지정하는 파일 찾기 창](docs/bench/v35-search-form.png)
 
-```powershell
-python -m pip install -r requirements.lock.txt
-python pyquaddir.py --engine qt --profile-dir .\trial-profile
-```
-
-`q_dir.py`로도 같은 앱을 실행할 수 있습니다. `python q_dir.py --engine tk`는 폴더 탐색, 해시, 용량 확인과 내보내기를 지원합니다. 업무 프리셋과 검색 결과 탭은 기본 Qt 화면에서 사용하세요.
-
-소스 폴더 위치를 정한 뒤 `.\setup\setup_desktop.ps1`을 실행하면 바탕화면과 시작 메뉴의 PickleTools 폴더에 **4분할 파일 탐색기** 바로가기가 생깁니다. `.\setup\setup_desktop.ps1 -VerifyOnly`로 연결을 확인할 수 있습니다.
+![파일 이름, 수정한 날짜, 유형, 크기, 폴더 위치를 나란히 표시한 검색 결과](docs/bench/v35-search-details.png)
 
 </details>
+
+제외할 폴더 이름은 쉼표로 구분합니다. 기본 제외 목록에는 `.git`, `node_modules`, `__pycache__`, `.venv`, `.pytest_cache`가 포함됩니다. 심볼릭 링크와 정션은 따라가지 않습니다. 최근 검색어 10개와 마지막 조건은 설정에 남고, 결과 목록은 다시 실행할 때 사라집니다.
+
+## 문서 비교와 작업 바구니
+
+**어떤 파일이 바뀌었나요?** 두 패널에 동료의 수정본과 내 원본 폴더를 열고 **Shift+F2**를 누르세요. **하위 폴더 재귀 포함**을 켜면 두 폴더 아래의 같은 상대 경로를 대조합니다. 크기가 같은 파일은 기본으로 SHA-256을 확인합니다. 폴더명이나 파일명이 바뀌면 한쪽에만 있는 항목으로 표시될 수 있습니다.
+
+**어떤 문구가 바뀌었나요?** 두 파일의 이름이나 위치가 달라도 **더 보기 → 파일 작업**의 작업 바구니에서 직접 짝지어 비교할 수 있습니다.
+
+1. 서로 다른 폴더나 검색 결과에서 파일을 우클릭해 **바구니에 담기**를 선택합니다. **작업 바구니 → 새 바구니**에서 업무별로 이름을 붙일 수 있습니다. 바구니는 경로만 기억하므로 목록에서 빼도 원본은 그대로입니다.
+2. 두 문서를 선택하고 **비교**를 누릅니다. 같은 폴더에서는 두 파일을 우클릭해 **두 문서 비교**를 바로 열어도 됩니다. **좌우 전환**으로 기준을 바꾸고 **이전 / 다음**으로 차이를 따라갑니다.
+3. **문서 버전**에서는 같은 폴더의 비슷한 이름을 묶습니다. 예를 들어 `공통_v0.10`이 `공통_v0.09`보다 앞섭니다. 번호가 높은 파일의 수정일이 더 이르면 **수정일 확인**이 표시됩니다. 최신본과 승인본은 각각 직접 지정하거나 해제하세요. 경로·크기·수정 시각이 달라지면 지정한 판본을 다시 확인합니다. **다음 버전**에서 이름을 검토하면 원본을 보존한 채 새 파일을 만듭니다.
+4. 바구니에서 복사, ZIP 압축 또는 **찾기·바꾸기**를 실행합니다. 선택한 항목이 없으면 바구니 전체를 대상으로 합니다. 경로가 바뀐 파일은 다시 담아 주세요.
+
+![문서 두 개를 나란히 놓고 수정 문구와 추가된 행을 확인하는 화면](docs/bench/document-compare.png)
+
+비교 단위는 텍스트의 행, PPTX의 슬라이드, DOCX·HWPX의 본문 문단, HWP 5의 읽을 수 있는 문구, Excel 표시 시트의 셀과 수식입니다. 그림·서식·레이아웃은 비교하지 않습니다. PDF는 뷰어에서 확인하세요. [작동 방식과 복구 조건](docs/WORKSPACE.md)
+
+## 변경된 설계서 납품하기
+
+`회원가입_v0.10.pptx`는 제출 폴더의 v0.09보다 새 버전입니다. `정책정의서.xlsx`는 이름이 같지만 내용이 달라 `[변경본 001]`을 붙여 저장합니다. 아래 화면처럼 두 건만 골라 복사할 수 있습니다.
+
+![납품 비교 화면에서 선택한 문서 두 건과 복사 후의 파일명, 기존 판본을 확인하는 모습](docs/bench/v35-delivery.png)
+
+1. 받을 폴더를 열고 패널 왼쪽 위 **▼ → 현재 폴더를 납품 패널로 지정**을 선택합니다. 패널 번호와 폴더가 함께 저장됩니다. 같은 메뉴에서 지정을 해제할 수 있습니다.
+2. 다른 패널에서 작업 폴더를 열고 **더 보기 → 납품 비교·전송**을 선택합니다. 납품 패널이 다른 폴더로 바뀌었다면 지정한 폴더를 다시 열어야 합니다.
+3. 최근 납품본과 저장할 이름을 확인하고 원하는 문서만 체크합니다. **선택한 N건 복사**를 누른 뒤 실제 도착 경로와 파일명을 확인하면 복사가 시작됩니다.
+
+현재 폴더의 PowerPoint, Excel, Word, 한글, PDF 문서를 대상으로 합니다. 하위 폴더는 제외합니다. 파일 이름의 버전 번호와 끝자리 날짜를 비교하고 SHA-256으로 파일 내용이 같은지 확인합니다. 예를 들어 v0.10은 v0.09보다 최신입니다. 버전이 같고 내용이 다르면 기존 파일 옆에 ‘[변경본 001]’을 붙여 보관합니다. 최신본이 여러 개라 구분되지 않거나 대상이 더 최신이면 복사하지 않습니다.
+
+원본은 그대로 두고, 비교 후 바뀐 문서는 다시 비교해야 합니다. 중지하면 이미 복사한 파일은 남습니다. 공유 폴더에 쓰기 권한이 필요하며, PC에서 복사한 뒤 Google Drive의 동기화 완료 여부는 Drive에서 확인하세요.
+
+## Google Drive에서 공유받은 폴더 열기
+
+**더 보기 → Google Drive 공유 문서함**을 선택하세요. 즐겨찾기 바의 **공유 문서함** 버튼이나 주소창에 `공유 문서함`을 입력해도 열립니다.
+
+- 이름으로 검색하고 더블클릭하거나 Enter를 누르면 현재 탭에서 열립니다. **새 탭에서 열기**를 선택하면 기존 탭이 유지됩니다.
+- 공유 폴더의 최상위에서 상위 폴더로 이동하면 공유 문서함으로 돌아갑니다. 주소창에는 폴더명이 표시되고, Ctrl+L을 누르면 복사할 수 있는 실제 경로가 보입니다.
+- 데스크톱용 Drive가 이 PC에 표시하는 바로가기 대상 폴더를 읽습니다. 웹의 공유 문서함과 목록이 다를 수 있습니다. 같은 이름은 드라이브 문자와 번호로 구분하며, 마우스를 올리면 실제 경로가 보입니다.
+
+![공유 폴더 이름을 검색해 새 탭에서 열 수 있는 Google Drive 공유 문서함](docs/bench/v35-shared-folders.png)
+
+데스크톱용 Google Drive가 연결되어 있다면 Windows 파일 탐색기에 표시되는 폴더 경로를 PyQuadDir 주소창에 입력하세요. 웹 공유 링크는 주소창에서 직접 열리지 않습니다. 공유 문서함에만 있는 폴더는 Drive 웹에서 **정리 → 바로가기 추가**로 내 드라이브에 연결한 뒤 해당 경로를 즐겨찾기에 등록할 수 있습니다. [Google Drive 도움말](https://support.google.com/drive/answer/2375057?hl=ko)
 
 ## 업무별로 패널과 폴더 저장하기
 
@@ -83,21 +138,6 @@ python pyquaddir.py --engine qt --profile-dir .\trial-profile
 - **[파일 아이콘과 탭 예시](docs/bench/file-icons.png)** — 문서에는 Windows에 연결된 앱의 아이콘을, 사진에는 이미지 썸네일을 표시합니다. 연결된 아이콘이 없으면 확장자 앞글자를 표시합니다.
 - **목록** — 열 제목을 클릭해 정렬 방향을 바꾸고, 우클릭해 표시할 열과 폴더 우선 정렬을 선택합니다. 열 경계를 끌어 너비를 조절합니다.
 
-## Google Drive에서 공유받은 폴더 열기
-
-데스크톱용 Google Drive가 연결되어 있다면 Windows 파일 탐색기에 표시되는 폴더 경로를 PyQuadDir 주소창에 입력하세요. 웹 공유 링크는 주소창에서 직접 열리지 않습니다. 공유 문서함에만 있는 폴더는 Drive 웹에서 **정리 → 바로가기 추가**로 내 드라이브에 연결한 뒤 해당 경로를 즐겨찾기에 등록할 수 있습니다. [Google Drive 도움말](https://support.google.com/drive/answer/2375057?hl=ko)
-
-## 파일 찾기
-
-| 하고 싶은 일 | 사용 방법 |
-|---|---|
-| 지금 보이는 목록에서 빠르게 찾기 | 패널의 깔때기 아이콘 옆 **이름 필터**에 이름이나 확장자를 입력합니다. Esc로 해제합니다. |
-| 하위 폴더까지 검색하기 | 돋보기 **파일 찾기** 또는 Ctrl+F를 누르고 **하위 폴더 포함**을 선택합니다. 현재 폴더나 선택한 항목만 검색할 수도 있습니다. |
-| 파일 안의 문구 찾기 | Ctrl+F의 **내용**에 문구를 입력합니다. 텍스트와 HTML 파일이 대상입니다. 이름, 확장자, 크기(바이트), 수정일 조건도 함께 쓸 수 있습니다. |
-| 검색 결과에서 이동하기 | Enter로 해당 폴더에서 파일을 선택하고, Ctrl+Enter로 다른 패널에 표시합니다. Esc로 검색을 멈춰도 이미 찾은 결과는 남습니다. |
-
-제외할 폴더 이름은 쉼표로 구분합니다. 기본 제외 목록에는 `.git`, `node_modules`, `__pycache__`, `.venv`, `.pytest_cache`가 포함됩니다. 심볼릭 링크와 정션은 따라가지 않습니다. 최근 검색어 10개와 마지막 조건은 설정에 남고, 결과 목록은 다시 실행할 때 사라집니다.
-
 ## 경로 복사와 파일 작업
 
 - 파일이나 폴더를 우클릭하고 **복사** 바로 아래의 [경로 복사](docs/bench/ux-context.png)를 선택하세요. 여러 항목은 한 줄에 하나씩 복사됩니다. 검색 결과에서도 사용할 수 있습니다.
@@ -105,25 +145,12 @@ python pyquaddir.py --engine qt --profile-dir .\trial-profile
 - 드래그할 때 Ctrl을 누르면 복사하고 Shift를 누르면 이동합니다. **Delete**로 확인 후 원래 폴더 안의 `.pyquaddir-trash`에 보관합니다. 보관 중에도 디스크 공간을 사용하며 동기화 폴더에서는 이 경로도 동기화될 수 있습니다. **Shift+Delete**로 확인 후 영구 삭제하면 이력에서 복구할 수 없습니다.
 - **더 보기**에서 즐겨찾기 표시, 정렬, 압축, 미리보기와 도구 메뉴를 엽니다. 큰 텍스트는 처음 64KiB부터 표시하며 **더 보기**로 범위를 늘립니다.
 
-## 문서 비교와 작업 바구니
-
-**더 보기 → 파일 작업**에서 업무별로 자료를 모으고 판본을 검토할 수 있습니다. 기본 Qt 화면에서 사용하세요.
-
-1. 서로 다른 폴더나 검색 결과에서 파일을 우클릭해 **바구니에 담기**를 선택합니다. **작업 바구니 → 새 바구니**에서 업무별로 이름을 붙일 수 있습니다. 바구니는 경로만 기억하므로 목록에서 빼도 원본은 그대로입니다.
-2. 두 문서를 선택하고 **비교**를 누릅니다. 같은 폴더에서는 두 파일을 우클릭해 **두 문서 비교**를 바로 열어도 됩니다. **좌우 전환**으로 기준을 바꾸고 **이전 / 다음**으로 차이를 따라갑니다.
-3. **문서 버전**에서는 같은 폴더의 비슷한 이름을 묶습니다. 예를 들어 `공통_v0.10`이 `공통_v0.09`보다 앞섭니다. 번호가 높은 파일의 수정일이 더 이르면 **수정일 확인**이 표시됩니다. 최신본과 승인본은 각각 직접 지정하거나 해제하세요. 경로·크기·수정 시각이 달라지면 지정한 판본을 다시 확인합니다. **다음 버전**에서 이름을 검토하면 원본을 보존한 채 새 파일을 만듭니다.
-4. 바구니에서 복사, ZIP 압축 또는 **찾기·바꾸기**를 실행합니다. 선택한 항목이 없으면 바구니 전체를 대상으로 합니다. 경로가 바뀐 파일은 다시 담아 주세요.
-
-![문서 두 개를 나란히 놓고 수정 문구와 추가된 행을 확인하는 화면](docs/bench/document-compare.png)
-
-비교 단위는 텍스트의 행, PPTX의 슬라이드, DOCX·HWPX의 본문 문단, HWP 5의 읽을 수 있는 문구, Excel 표시 시트의 셀과 수식입니다. 그림·서식·레이아웃은 비교하지 않습니다. PDF는 뷰어에서 확인하세요. [작동 방식과 복구 조건](docs/WORKSPACE.md)
-
 ### 작업 이어가기
 
 - **저장한 검색**은 Ctrl+F에서 검색 이름을 입력해 등록합니다. 선택한 항목만 검색한 경우 그 경로도 기억합니다. 다시 열면 같은 조건으로 새로 검색합니다.
 - **태그**는 파일을 우클릭해 **파일 작업 → 태그 지정**에서 고릅니다. **최근 작업**에는 앱으로 열거나 저장한 최근 100개 경로가 남습니다. 두 목록에서 다시 바구니에 담을 수 있습니다.
 - 파일 목록에서 **Space**로 미리보기를 열거나 닫습니다. **고정**을 누르면 다른 파일을 선택해도 기존 미리보기가 유지됩니다. 정상 종료 후 같은 탭의 선택과 스크롤 위치, 여러 쪽인 문서의 마지막 쪽을 다시 불러옵니다.
-- 탭을 탭 표시줄 밖으로 끌거나 우클릭해 **새 창으로 분리**하세요. 분리한 창을 닫으면 원래 패널로 돌아옵니다. **폴더 이동 연결**에서 상대 패널을 선택하면 두 탭이 같은 하위 경로를 따라갑니다. 상대편에 없는 폴더는 만들지 않으며 기준 폴더 밖으로 나가면 연결을 풉니다.
+- 탭을 탭 표시줄 밖으로 끌거나 우클릭해 **새 창으로 분리**하세요. 분리한 창 오른쪽 위의 **원래 패널로 돌아가기** 또는 **×**를 누르면 원래 패널로 돌아옵니다. **폴더 이동 연결**에서 상대 패널을 선택하면 두 탭이 같은 하위 경로를 따라갑니다. 상대편에 없는 폴더는 만들지 않으며 기준 폴더 밖으로 나가면 연결을 풉니다.
 
 ### 전송과 복구
 
@@ -134,7 +161,7 @@ python pyquaddir.py --engine qt --profile-dir .\trial-profile
 
 ## 내장 뷰어에서 읽고 편집하기
 
-파일을 우클릭하고 **열기 옵션 → 내장 뷰어로 보기**를 선택하세요. 여러 파일을 빠르게 훑어볼 때는 오른쪽 미리보기 창을 켜 두세요. 아래 기능은 v3.4.0의 기본 Qt 화면에서 사용할 수 있습니다.
+파일을 우클릭하고 **열기 옵션 → 내장 뷰어로 보기**를 선택하세요. 여러 파일을 빠르게 훑어볼 때는 오른쪽 미리보기 창을 켜 두세요. 아래 기능은 v3.5.0의 기본 Qt 화면에서 사용할 수 있습니다.
 
 | 파일 | 볼 수 있는 내용 | 편집 방법 |
 |---|---|---|
@@ -178,6 +205,7 @@ python pyquaddir.py --engine qt --profile-dir .\trial-profile
 | Alt+← / Alt+→ / Alt+↑ / Backspace | 뒤로 / 앞으로 / 상위 폴더 / 상위 폴더 |
 | Ctrl+L / F5 | 주소 선택 / 새로고침 |
 | Ctrl+H | 문서·선택 파일·폴더에서 내용 찾기 및 바꾸기 |
+| Ctrl+Shift+F | 등록한 폴더에서 파일 이름·문서 본문 빠른 검색 |
 | Ctrl+F / F3 / Shift+F3 | 찾기 / 다음 결과 / 이전 결과 |
 | Enter / Ctrl+Enter / Esc | 검색 결과 위치 열기 / 다른 패널에서 열기 / 작업 취소 |
 | Ctrl+C / Ctrl+X / Ctrl+V | 복사 / 잘라내기 / 붙여넣기 |
@@ -202,10 +230,44 @@ python pyquaddir.py --engine qt --profile-dir .\trial-profile
 
 기본 설정에서는 수정 시각이 가장 최근인 유효한 파일부터 읽습니다. 저장할 때는 기존 설정 파일을 갱신하고, 첫 저장 때는 모든 후보에 기록을 시도합니다. 쓰기 가능한 경로에서 임시 파일을 교체하는 방식으로 저장합니다.
 
+## 소스에서 실행하기
+
+[앱 소스 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir-v3.5.0-sources.zip)을 풀고 `run.bat`이 있는 폴더에서 PowerShell을 엽니다. Python 3.11 이상이 필요하며, 처음에는 가상 환경과 패키지를 준비하기 위해 인터넷에 연결합니다.
+
+```powershell
+.\run.bat --profile-dir .\trial-profile
+```
+
+위 명령은 탭, 즐겨찾기와 프리셋을 별도 폴더에 저장합니다. 환경 변수 `QDIR_CONFIG_PATH`가 설정돼 있으면 해당 파일이 우선하므로 실행 전에 확인하세요.
+
+<details>
+<summary>직접 실행하거나 Windows 바로가기 만들기</summary>
+
+가상 환경을 직접 관리한다면 다음 명령을 사용하세요.
+
+```powershell
+python -m pip install -r requirements.lock.txt
+python pyquaddir.py --engine qt --profile-dir .\trial-profile
+```
+
+`q_dir.py`로도 같은 앱을 실행할 수 있습니다. `python q_dir.py --engine tk`는 폴더 탐색, 해시, 용량 확인과 내보내기를 지원합니다. 업무 프리셋과 검색 결과 탭은 기본 Qt 화면에서 사용하세요.
+
+소스 폴더 위치를 정한 뒤 `.\setup\setup_desktop.ps1`을 실행하면 바탕화면과 시작 메뉴의 PickleTools 폴더에 **4분할 파일 탐색기** 바로가기가 생깁니다. `.\setup\setup_desktop.ps1 -VerifyOnly`로 연결을 확인할 수 있습니다.
+
+</details>
+
 ## 성능과 프로젝트 문서
 
-폴더 목록, 썸네일, 미리보기 분석과 검색은 백그라운드에서 처리합니다. 같은 Windows PC에서 파일 2만 개가 든 시험 폴더를 열었을 때 첫 행이 보이기까지 걸린 시간은 기존 2,184ms에서 v3.4.0 개발 중 측정한 67ms로 줄었습니다. [측정 조건과 원본 기록](docs/BASELINE.md)은 단일 실행 기준입니다. 원격 경로 확인, 복사·이동, 압축과 일부 저장 작업은 환경에 따라 지연될 수 있습니다.
+Windows PC 한 대에서 하위 폴더 100개에 텍스트 파일 1,000개씩을 두고 `file0001`을 파일명으로 검색했습니다. 두 방식 모두 5회씩 같은 100개 경로를 찾았습니다.
 
-[v3.4.0 변경 사항](docs/releases/v3.4.0.md) · [전체 변경 기록](CHANGELOG.md) · [구성](docs/ARCHITECTURE.md) · [화면 용어](docs/TERMS.md) · [기여 방법](CONTRIBUTING.md) · [보안 신고](SECURITY.md) · [빌드와 배포](docs/RELEASING.md)
+| 파일 10만 개에서 이름 검색 | 소요 시간 |
+| --- | ---: |
+| 최초 파일명 색인 만들기 · 1회 | 1.14초 |
+| 폴더를 직접 탐색 · 중앙값 | 139.55ms |
+| 만들어 둔 색인 조회 · 중앙값 | 4.96ms |
+
+[측정 스크립트](tools/index_bench.py)는 검색 처리 시간만 잽니다. 키 입력 대기와 화면 표시 시간은 제외했습니다. 문서 본문 색인, 클라우드 동기화, 저장 장치에 따라 시간은 달라집니다. [이전 버전의 폴더 열기 측정 기록](docs/BASELINE.md)
+
+[v3.5.0 변경 사항](docs/releases/v3.5.0.md) · [전체 변경 기록](CHANGELOG.md) · [구성](docs/ARCHITECTURE.md) · [화면 용어](docs/TERMS.md) · [기여 방법](CONTRIBUTING.md) · [보안 신고](SECURITY.md) · [빌드와 배포](docs/RELEASING.md)
 
 자체 소스는 [MIT](LICENSE)로 배포합니다. PyQt6 포함 배포본에는 GPLv3 및 구성 요소별 라이선스가 적용됩니다. 배포 ZIP의 고지와 소스 목록을 함께 확인하세요.

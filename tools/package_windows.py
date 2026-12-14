@@ -78,8 +78,18 @@ def pack():
                 raise ValueError(f"Unexpected viewer module: {name}")
             extra[member] = value.hex()
     manifest["viewer_module_sha256"] = extra
+    # Pinned CPython 3.11.9 Windows x64 SQLite extension and SQLite 3.45.1.
+    sqlite = {
+        "_sqlite3.pyd": "ff6a2a2f38b21b7784f97d604c99961d8c07ef455f7908110a4e893835d42b76",
+        "sqlite3.dll": "314bba62f4a1628b986afc94c09dc29cdaf08210eae469440fbf46bcdb86d3fd",
+    }
+    for member, expected in sqlite.items():
+        verify(Path(sys.base_prefix) / "DLLs" / member, expected)
+        if hashlib.sha256(current.extract(member)).hexdigest() != expected:
+            raise ValueError(f"Unexpected search module: {member}")
+    manifest["sqlite_runtime_sha256"] = sqlite
     manifest["runtime_native_members"] = sorted(members)
-    if members != original_members | set(extra):
+    if members != original_members | set(extra) | set(sqlite):
         raise ValueError("Native member drift. Review sources and notices.")
     with ZipFile(binary) as old:
         import tempfile

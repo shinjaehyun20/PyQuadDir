@@ -2593,8 +2593,21 @@ def run_pyqt6_app() -> None:
         focused = pyqtSignal()
         escapePressed = pyqtSignal()
 
+        def set_location(self, path):
+            from pyquaddir_shared import display_path
+            self.real_path = path
+            self.caption = display_path(path)
+            self.setText(path if self.hasFocus() else self.caption)
+
+        def focusOutEvent(self, event) -> None:
+            super().focusOutEvent(event)
+            if self.text() == getattr(self, "real_path", None):
+                self.setText(self.caption)
+
         def focusInEvent(self, event) -> None:
             super().focusInEvent(event)
+            if self.text() == getattr(self, "caption", None) and self.caption != self.real_path:
+                self.setText(self.real_path)
             self.focused.emit()
 
         def keyPressEvent(self, event) -> None:
@@ -3169,7 +3182,7 @@ def run_pyqt6_app() -> None:
                     item = self.item(idx.row(), 0)
                     if item is not None:
                         full_path = item.data(Qt.ItemDataRole.UserRole)
-                        if full_path and os.path.isdir(full_path):
+                        if full_path and (item.data(Qt.ItemDataRole.UserRole + 1) or os.path.isdir(full_path)):
                             self.middleClickedFolder.emit(full_path)
                             return
 
@@ -3573,7 +3586,7 @@ def run_pyqt6_app() -> None:
                 item = self.itemAt(pos)
                 if item is not None:
                     full_path = item.data(Qt.ItemDataRole.UserRole)
-                    if full_path and os.path.isdir(full_path):
+                    if full_path and (item.data(Qt.ItemDataRole.UserRole + 1) or os.path.isdir(full_path)):
                         self.middleClickedFolder.emit(full_path)
                         return
 
@@ -4172,6 +4185,12 @@ def run_pyqt6_app() -> None:
             activate_file: bool = False,
             allow_missing_file_parent: bool = True,
         ) -> bool:
+            if self.current_path and hasattr(self.main_window, "open_shared"):
+                from pyquaddir_shared import INDEX, is_index_path
+                if INDEX in str(path_str).lower() and is_index_path(normalize_user_input_path(path_str)):
+                    self.address_edit.set_location(self.current_path)
+                    self.main_window.open_shared()
+                    return False
             resolved = resolve_address_bar_target(
                 path_str,
                 allow_missing_file_parent=allow_missing_file_parent,
@@ -4229,9 +4248,12 @@ def run_pyqt6_app() -> None:
 
         def _enter_directory(self, norm_path: str, record_history: bool) -> bool:
             self.current_path = norm_path
-            self.address_edit.setText(norm_path)
+            if hasattr(self.address_edit, "metaObject"):
+                self.address_edit.set_location(norm_path)
+            else:
+                self.address_edit.setText(norm_path)
             self.address_edit.setToolTip(f"전체 경로: {norm_path}\n(클릭하여 직접 경로 편집 후 Enter)")
-            self.address_edit.setCursorPosition(len(norm_path))
+            self.address_edit.setCursorPosition(len(self.address_edit.text()))
 
             if record_history:
                 if self.history_index < len(self.history) - 1:
@@ -4252,6 +4274,10 @@ def run_pyqt6_app() -> None:
             try:
                 self.paneActivated.emit()
                 raw_text = self.address_edit.text()
+                if hasattr(self.main_window, "open_shared") and raw_text.strip() == "공유 문서함":
+                    self.address_edit.set_location(self.current_path)
+                    self.main_window.open_shared()
+                    return
                 if not _clean_raw_path_text(raw_text):
                     self.address_edit.setText(self.current_path)
                     return
@@ -4867,7 +4893,8 @@ def run_pyqt6_app() -> None:
 
         def _activate_path(self, full_path: str) -> None:
             norm_p = safe_norm_path(full_path)
-            if os.path.isdir(norm_p):
+            from pyquaddir_shared import is_index_path
+            if is_index_path(norm_p) or os.path.isdir(norm_p):
                 self.navigate_to(norm_p, record_history=True)
                 return
 
@@ -6174,7 +6201,7 @@ def run_pyqt6_app() -> None:
             tab.statusUpdated.connect(lambda text: self.main_window.show_status_message(text)
                                       if self.current_tab() is tab and self.main_window.active_pane_index == self.pane_index else None)
             tab.selectionChangedSignal.connect(self.main_window.on_active_selection_changed)
-            tab.openInNewTabRequested.connect(self.add_new_tab)
+            tab.openInNewTabRequested.connect(self._open_folder_tab)
             tab.paneActivated.connect(lambda: self.paneActivated.emit(self.pane_index))
 
             idx = self.tab_widget.addTab(tab, self._short_tab_name(target))
@@ -6183,6 +6210,13 @@ def run_pyqt6_app() -> None:
             self._update_tab_title(tab, target)
             self.main_window.save_config()
             return tab
+
+        def _open_folder_tab(self, path):
+            from pyquaddir_shared import is_index_path
+            if hasattr(self.main_window, "open_shared") and is_index_path(path):
+                self.main_window.open_shared(new_tab=True)
+            else:
+                self.add_new_tab(path)
 
         def close_tab(self, index: int) -> None:
             if self.tab_widget.count() <= 1:
@@ -6302,7 +6336,8 @@ def run_pyqt6_app() -> None:
                     if x != path_str and (Path(x).name or x).casefold() == name.casefold()
                 ]
                 if same_leaf and p.parent and p.parent.name:
-                    name = f"{p.parent.name}/{name}"
+                    from pyquaddir_shared import shared_tab_label
+                    name = shared_tab_label(path_str, peer_paths) or f"{p.parent.name}/{name}"
             return name
 
     # -----------------------------------------------------------------------
@@ -6604,6 +6639,9 @@ def run_pyqt6_app() -> None:
                 profile = get_config_candidate_paths()[0].parent if is_isolated_profile_active() else Path.home() / ".pyquaddir"
                 try:
                     self.file_work = Work(self, globals(), profile)
+                    if self.file_work.data.get("delivery"):
+                        for pane in self.panes:
+                            self.workspace_ui._update_header(pane)
                 except (OSError, ValueError, TypeError) as exc:
                     QMessageBox.warning(self, "파일 작업 설정 오류", f"기존 설정을 보존했습니다. 휴지통과 파일 작업을 사용할 수 없습니다.\n{exc}")
             self._apply_responsive_viewport(self.width(), force=True)
@@ -7262,6 +7300,13 @@ def run_pyqt6_app() -> None:
             lbl_fav.setObjectName("FavTitleLabel")
             lbl_fav.setStyleSheet(lbl_style)
             self.fav_tb.addWidget(lbl_fav)
+            if hasattr(self, "jobs"):
+                shared = QToolButton()
+                shared.setText("공유 문서함")
+                shared.setToolTip("Google Drive 공유 문서함")
+                shared.setStyleSheet(act_btn_style)
+                shared.clicked.connect(lambda: self.open_shared())
+                self.fav_tb.addWidget(shared)
 
             for idx, fav in enumerate(self.favorites):
                 name = fav.get("name", "폴더")

@@ -135,10 +135,18 @@ class WorkspaceUI:
         pane.pane_title = alias or f"패널 {i + 1}"
         button = self.header_buttons[i]
         title = alias or f"#{i + 1}"
+        work = getattr(self.window, "file_work", None)
+        delivery = work.data.get("delivery", {}) if work else {}
+        pinned = delivery.get("panel") == i
+        if pinned:
+            title = "납품 · " + title
         display = button.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight, 110)
         button.setText(_menu_text(display) + " ▼")
         button.setAccessibleName(f"{pane.pane_title} 메뉴")
         button.setToolTip(f"{pane.pane_title} (#{i + 1})\n패널·탭 이름, 탭 목록, 집중 보기")
+
+        if pinned:
+            button.setToolTip(button.toolTip() + "\n납품 폴더 · " + str(delivery.get("path", "")))
 
     def _fill_header_menu(self, menu, pane):
         menu.clear()
@@ -151,6 +159,9 @@ class WorkspaceUI:
                 title = self.pane_alias(i) or "패널"
                 action = menu.addAction(f"#{i + 1} {_menu_text(title)}만 보기")
                 action.triggered.connect(lambda checked=False, index=i: self.window._switch_mobile_single_pane(index))
+            menu.addSeparator()
+        if hasattr(self.window, "file_work"):
+            self.window.file_work.delivery_menu(menu, pane)
             menu.addSeparator()
         menu.addAction("패널 이름 바꾸기…", lambda: self._rename(pane))
         tab = pane.current_tab()
@@ -175,7 +186,9 @@ class WorkspaceUI:
                     suffix = os.sep.join(parts[-depth:])
                     if not any(p == _path_key(suffix) or p.endswith(os.sep + _path_key(suffix)) for p in other_paths):
                         break
-                name = f"{name} · {suffix}"
+                from pyquaddir_shared import display_path
+                friendly = display_path(page.current_path)
+                name = f"{name} · {friendly if friendly != page.current_path else suffix}"
             action = tab_menu.addAction(f"{i + 1}. {_menu_text(name)}")
             action.setCheckable(True)
             action.setChecked(page is tab)

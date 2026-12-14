@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-PyQuadDir v3.4.0 Phase 1 Integration & Regression Test Suite (`test_phase1_integration.py`)
+PyQuadDir v3.5.0 Phase 1 Integration & Regression Test Suite (`test_phase1_integration.py`)
 ===========================================================================================
 듀얼 모드(Dual-Mode) 통합 검증 스위트:
   1. [Mode A — AST + Stateful Qt6/Tk Semantic Harness]:
      `PyQt6` / `tkinter` 미설치 CI 샌드박스에서도 실제 `pyquaddir.py`, `q_dir.py`, `pyquaddir_addons.py`,
      `build_exe.py`의 AST 및 런타임 코드를 100% 직접 컴파일·구동하여 다음 계약을 전수 검증합니다:
-       - `APP_VERSION == "3.4.0"` 유지 및 `pyquaddir.py` ↔ `q_dir.py` 공통 진입점 확인
+       - `APP_VERSION == "3.5.0"` 유지 및 `pyquaddir.py` ↔ `q_dir.py` 공통 진입점 확인
        - `build_exe.py`의 `PyQt6` 단일 바인딩 계약, `--hidden-import=pyquaddir_xray_diff`, `packaging_environment()`,
          `--system-msvc-runtime` 보존
        - `pyquaddir_addons.py` 쓰기 안전성 핵심 함수 4종(`_copy_file_exclusive_no_overwrite`, `export_file_list_safe`,
