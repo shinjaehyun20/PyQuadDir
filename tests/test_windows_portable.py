@@ -1,0 +1,57 @@
+"""Start a freshly unpacked build in a clean Windows runner or test the local release ZIP."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from zipfile import ZIP_DEFLATED, ZipFile
+
+import pytest
+
+from pyquaddir_version import APP_VERSION
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def build_runner_copy(work):
+    # Only hosted Windows CI builds a disposable binary. Never change the local
+    # interpreter, distribution directory or installed desktop shortcuts.
+    src = work / "src"
+    src.mkdir()
+    for path in [*ROOT.glob("*.py"), ROOT/"pyproject.toml"]:
+        shutil.copyfile(path, src/path.name)
+    env = work / "venv"
+    subprocess.run([sys.executable, "-m", "venv", "--system-site-packages", env], check=True)
+    python = env / "Scripts" / "python.exe"
+    subprocess.run([python, "-m", "pip", "install", "pyinstaller==6.16.0",
+                    "pyinstaller-hooks-contrib==2025.9"], check=True, timeout=150)
+    subprocess.run([python, "build_exe.py", "--system-msvc-runtime", "--no-open"],
+                   check=True, cwd=src, timeout=240)
+    test_zip = work / "runner.zip"
+    with ZipFile(test_zip, "w", ZIP_DEFLATED) as out:
+        out.write(src/"dist"/"PyQuadDir.exe", "PyQuadDir.exe")
+    return test_zip
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows desktop required")
+def test_unpacked_window(tmp_path, capsys):
+    if os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
+        bundle = build_runner_copy(tmp_path)
+    else:
+        bundle = ROOT/"dist"/f"PyQuadDir-v{APP_VERSION}-Windows-x64.zip"
+        if not bundle.is_file() or not (bundle.parent/"SHA256SUMS.txt").is_file():
+            pytest.skip("Build the local Windows release ZIP before checking the packaged window")
+        hashes = {name: value for value, name in
+                  (line.split() for line in (bundle.parent/"SHA256SUMS.txt").read_text().splitlines())}
+        assert sha256(bundle.read_bytes()).hexdigest() == hashes[bundle.name]
+    with ZipFile(bundle) as archive:
+        exe = archive.extract("PyQuadDir.exe", tmp_path/"unpacked")
+    run = subprocess.run([sys.executable, ROOT/"tools"/"windows_smoke.py", exe],
+                         check=True, capture_output=True, text=True, timeout=55)
+    qt, tk = [json.loads(line) for line in run.stdout.splitlines() if line.startswith("{")]
+    with capsys.disabled():
+        print(f"Windows ZIP | Qt {qt['window_ms']} ms | Tk {tk['window_ms']} ms", flush=True)
+    assert qt["engine"] == "default" and qt["panes"] == tk["panes"] == 4
+    assert qt["window_ms"] <= 3000, qt

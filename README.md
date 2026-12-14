@@ -1,15 +1,17 @@
 # PyQuadDir
 
 ![소스 버전](https://img.shields.io/badge/Source-v3.4.0-2563eb)
-[![Windows 테스트](https://github.com/shinjaehyun20/PyQuadDir/actions/workflows/ci.yml/badge.svg?branch=feat%2Fv34-explorer)](https://github.com/shinjaehyun20/PyQuadDir/actions/workflows/ci.yml?query=branch%3Afeat%2Fv34-explorer)
+[![Windows 테스트](https://github.com/shinjaehyun20/PyQuadDir/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shinjaehyun20/PyQuadDir/actions/workflows/ci.yml?query=branch%3Amain)
 
 **자주 쓰는 폴더 네 개를 한 창에 열고, 업무가 바뀌면 저장해 둔 배치로 돌아가세요.**
 
 PyQuadDir는 패널마다 여러 탭을 열 수 있는 Windows 파일 탐색기입니다.
 
-[Windows x64 다운로드 · v3.3.0](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.3.0/PyQuadDir-v3.3.0-Windows-x64.zip) · [v3.4.0 시험판 실행](#v340-시험판-실행하기) · [업무 프리셋](#업무별로-패널과-폴더-저장하기) · [문서 비교와 바구니](#문서-비교와-작업-바구니) · [단축키](#qt-단축키)
+**[Windows x64 다운로드 · v3.4.0](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir-v3.4.0-Windows-x64.zip)** · [릴리스 노트](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.4.0) · [파일 무결성 확인](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/SHA256SUMS.txt)
 
-> 아래 화면과 사용법은 **v3.4.0 시험판** 기준입니다. 업무 프리셋, 가로 한 줄 배치, 하위 폴더 검색은 정식 배포본 v3.3.0에 포함되지 않습니다.
+[업무 프리셋](#업무별로-패널과-폴더-저장하기) · [문서 비교와 바구니](#문서-비교와-작업-바구니) · [검색](#파일-찾기) · [단축키](#qt-단축키)
+
+> **업데이트 안내**  기존 창을 닫고 새 폴더에 압축을 푸세요. 기본 Qt 화면에서 Delete는 원래 폴더의 PyQuadDir 휴지통으로 옮기고 Shift+Delete는 확인 후 영구 삭제합니다.
 
 ![가로 한 줄로 배치한 네 패널과 각 패널의 폴더 탭](docs/bench/row.png)
 
@@ -17,17 +19,17 @@ PyQuadDir는 패널마다 여러 탭을 열 수 있는 Windows 파일 탐색기�
 
 ## Windows에서 시작하기
 
-### v3.3.0 정식 버전 설치하기
+### v3.4.0 정식 버전 설치하기
 
-1. [Windows x64 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.3.0/PyQuadDir-v3.3.0-Windows-x64.zip)을 내려받아 새 폴더에 압축을 풉니다. Python은 필요 없습니다.
-2. 실행 파일은 서명되지 않았습니다. PowerShell에서 `Get-FileHash .\PyQuadDir.exe`를 실행해 [SHA256SUMS.txt](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.3.0/SHA256SUMS.txt)의 EXE 값과 비교하세요.
-3. `PyQuadDir.exe`를 실행합니다. [Microsoft Visual C++ v14 x64 런타임](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170) 14.44.35211.0 이상이 필요합니다.
+1. [Windows x64 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir-v3.4.0-Windows-x64.zip)을 내려받아 새 폴더에 압축을 풉니다. Python은 필요 없습니다.
+2. 실행 파일은 서명되지 않았습니다. PowerShell에서 `Get-FileHash .\PyQuadDir.exe`를 실행해 [SHA256SUMS.txt](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/SHA256SUMS.txt)의 EXE 값과 비교하세요.
+3. `PyQuadDir.exe`를 실행합니다. [Microsoft Visual C++ v14 x64 런타임](https://aka.ms/vc14/vc_redist.x64.exe) 14.44.35211.0 이상이 필요합니다.
 
-[정식 버전 변경 사항과 전체 다운로드](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.3.0)
+[단일 실행 파일](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir.exe) · [앱 소스와 빌드 자료](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir-v3.4.0-sources.zip) · [구성 요소 소스 보존본의 upstream 폴더](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.3.0/PyQuadDir-v3.3.0-sources.zip)
 
-### v3.4.0 시험판 실행하기
+### 소스에서 실행하기
 
-[개발 브랜치 소스 ZIP](https://github.com/shinjaehyun20/PyQuadDir/archive/refs/heads/feat/v34-explorer.zip)을 풀고 `run.bat`이 있는 폴더에서 PowerShell을 엽니다. Python 3.11 이상이 필요하며, 처음에는 가상 환경과 패키지를 준비하기 위해 인터넷에 연결합니다.
+[앱 소스 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir-v3.4.0-sources.zip)을 풀고 `run.bat`이 있는 폴더에서 PowerShell을 엽니다. Python 3.11 이상이 필요하며, 처음에는 가상 환경과 패키지를 준비하기 위해 인터넷에 연결합니다.
 
 ```powershell
 .\run.bat --profile-dir .\trial-profile
@@ -198,6 +200,6 @@ python pyquaddir.py --engine qt --profile-dir .\trial-profile
 
 폴더 목록, 썸네일, 미리보기 분석과 검색은 백그라운드에서 처리합니다. 같은 Windows PC에서 파일 2만 개가 든 시험 폴더를 열었을 때 첫 행이 보이기까지 걸린 시간은 기존 2,184ms에서 v3.4.0 개발 중 측정한 67ms로 줄었습니다. [측정 조건과 원본 기록](docs/BASELINE.md)은 단일 실행 기준입니다. 원격 경로 확인, 복사·이동, 압축과 일부 저장 작업은 환경에 따라 지연될 수 있습니다.
 
-[시험판 변경 사항](docs/releases/v3.4.0.md) · [전체 변경 기록](CHANGELOG.md) · [구성](docs/ARCHITECTURE.md) · [화면 용어](docs/TERMS.md) · [기여 방법](CONTRIBUTING.md) · [보안 신고](SECURITY.md) · [빌드와 배포](docs/RELEASING.md)
+[v3.4.0 변경 사항](docs/releases/v3.4.0.md) · [전체 변경 기록](CHANGELOG.md) · [구성](docs/ARCHITECTURE.md) · [화면 용어](docs/TERMS.md) · [기여 방법](CONTRIBUTING.md) · [보안 신고](SECURITY.md) · [빌드와 배포](docs/RELEASING.md)
 
 자체 소스는 [MIT](LICENSE)로 배포합니다. PyQt6 포함 배포본에는 GPLv3 및 구성 요소별 라이선스가 적용됩니다. 배포 ZIP의 고지와 소스 목록을 함께 확인하세요.
