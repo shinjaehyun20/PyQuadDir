@@ -58,6 +58,19 @@ def build_runner_copy(work):
     app.installEventFilter(events)""").replace("    status = app.exec()", """    faulthandler.cancel_dump_traceback_later()
     fp.close()
     status = app.exec()""")
+    code = code.replace("    app = QApplication(sys.argv)", """    class Traced(QApplication):
+        def notify(self, receiver, event):
+            t = _clock.perf_counter()
+            r = super().notify(receiver, event)
+            cost = int((_clock.perf_counter()-t)*1000)
+            if cost > 60:
+                _mark('delay_'+str(cost)+'_'+type(receiver).__name__+'_'+str(int(event.type())))
+            return r
+    app = Traced(sys.argv)""")
+    if os.environ.get("GITHUB_EVENT_NAME") == "push":
+        code = code.replace("    app.setFont(font)", "    font.setStyleStrategy(QFont.StyleStrategy.NoFontMerging)\n    app.setFont(font)")
+    else:
+        code = code.replace("    win = QDirMainWindow()", "    win = QDirMainWindow()\n    win.setStyleSheet('')")
     candidate.write_text(code, encoding="utf8")
     env = work / "venv"
     subprocess.run([sys.executable, "-m", "venv", "--system-site-packages", env], check=True)
