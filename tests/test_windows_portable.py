@@ -27,11 +27,14 @@ def build_runner_copy(work):
     python = env / "Scripts" / "python.exe"
     subprocess.run([python, "-m", "pip", "install", "pyinstaller==6.16.0",
                     "pyinstaller-hooks-contrib==2025.9"], check=True, timeout=150)
-    subprocess.run([python, "build_exe.py", "--system-msvc-runtime", "--no-open"],
+    subprocess.run([python, "build_exe.py", "--system-msvc-runtime", "--onedir", "--no-open"],
                    check=True, cwd=src, timeout=240)
     test_zip = work / "runner.zip"
     with ZipFile(test_zip, "w", ZIP_DEFLATED) as out:
-        out.write(src/"dist"/"PyQuadDir.exe", "PyQuadDir.exe")
+        dist = src/"dist"/"PyQuadDir"
+        for file in dist.rglob("*"):
+            if file.is_file():
+                out.write(file, file.relative_to(dist).as_posix())
     return test_zip
 
 
@@ -47,7 +50,11 @@ def test_unpacked_window(tmp_path, capsys):
                   (line.split() for line in (bundle.parent/"SHA256SUMS.txt").read_text().splitlines())}
         assert sha256(bundle.read_bytes()).hexdigest() == hashes[bundle.name]
     with ZipFile(bundle) as archive:
-        exe = archive.extract("PyQuadDir.exe", tmp_path/"unpacked")
+        assert "_internal/pyproject.toml" in archive.namelist()
+        for name in archive.namelist():
+            if name == "PyQuadDir.exe" or name.startswith("_internal/"):
+                archive.extract(name, tmp_path/"unpacked")
+        exe = tmp_path/"unpacked"/"PyQuadDir.exe"
     run = subprocess.run([sys.executable, ROOT/"tools"/"windows_smoke.py", exe],
                          check=True, capture_output=True, text=True, timeout=55)
     qt, tk = [json.loads(line) for line in run.stdout.splitlines() if line.startswith("{")]

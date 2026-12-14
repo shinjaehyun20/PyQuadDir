@@ -21,9 +21,11 @@ PyQuadDir는 패널마다 여러 탭을 열 수 있는 Windows 파일 탐색기�
 
 ### v3.4.0 정식 버전 설치하기
 
-1. [Windows x64 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir-v3.4.0-Windows-x64.zip)을 내려받아 새 폴더에 압축을 풉니다. Python은 필요 없습니다.
-2. 실행 파일은 서명되지 않았습니다. PowerShell에서 `Get-FileHash .\PyQuadDir.exe`를 실행해 [SHA256SUMS.txt](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/SHA256SUMS.txt)의 EXE 값과 비교하세요.
-3. `PyQuadDir.exe`를 실행합니다. [Microsoft Visual C++ v14 x64 런타임](https://aka.ms/vc14/vc_redist.x64.exe) 14.44.35211.0 이상이 필요합니다.
+1. [Windows x64 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir-v3.4.0-Windows-x64.zip)을 내려받습니다. Python은 필요 없습니다.
+2. 파일은 서명되지 않았습니다. 압축을 풀기 전에 PowerShell에서 `Get-FileHash .\PyQuadDir-v3.4.0-Windows-x64.zip`을 실행해 [SHA256SUMS.txt](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/SHA256SUMS.txt)의 ZIP 값과 비교하세요.
+3. ZIP 전체를 풀고 `_internal` 폴더를 그대로 둔 채 `PyQuadDir.exe`를 실행합니다. [Microsoft Visual C++ v14 x64 런타임](https://aka.ms/vc14/vc_redist.x64.exe) 14.44.35211.0 이상이 필요합니다.
+
+ZIP 안의 실행 파일과 별도 다운로드용 단일 EXE는 구성이 달라 해시가 다릅니다. 파일 하나만 옮겨 쓰려면 아래 단일 EXE를 선택하세요.
 
 [단일 실행 파일](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir.exe) · [앱 소스와 빌드 자료](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.4.0/PyQuadDir-v3.4.0-sources.zip) · [구성 요소 소스 보존본의 upstream 폴더](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.3.0/PyQuadDir-v3.3.0-sources.zip)
 

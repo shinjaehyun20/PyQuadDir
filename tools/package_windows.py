@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from io import BytesIO
 import subprocess
 import sys
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -88,9 +89,30 @@ def pack():
             if changed:
                 raise ValueError(f"Native binary changed: {changed}")
     print(f"Verified {len(members)} native binaries")
+    portable = out / "PyQuadDir"
+    launcher = portable / exe.name
+    runtime = portable / "_internal"
+    internal = {str(p.relative_to(runtime)): p for p in runtime.rglob("*") if p.is_file()}
+    boot = CArchiveReader(str(launcher))
+    if set(internal) | set(boot.toc) != set(current.toc) or set(internal) & set(boot.toc):
+        raise ValueError("Portable contents do not match the standalone build")
+    for name in current.toc:
+        expected = current.extract(name)
+        actual = internal[name].read_bytes() if name in internal else boot.extract(name)
+        if name == "base_library.zip":
+            # Different ZIP timestamps are fine. Check every Python module.
+            with ZipFile(BytesIO(expected)) as first, ZipFile(BytesIO(actual)) as second:
+                if (sorted(first.namelist()) == sorted(second.namelist()) and
+                        all(first.read(n) == second.read(n) for n in first.namelist())):
+                    continue
+        if actual != expected:
+            raise ValueError(f"Portable file differs from the standalone build: {name}")
+    manifest["portable_launcher_sha256"] = digest(launcher)
+    manifest["standalone_exe_sha256"] = digest(exe)
+    print(f"Verified {len(current.toc)} portable members")
     metadata = json.dumps(manifest, indent=2, ensure_ascii=False)
     instructions = f"""PyQuadDir v{APP_VERSION} · Windows x64
-압축을 풀고 PyQuadDir.exe를 실행하세요. Microsoft Visual C++ v14 x64 14.44.35211.0 이상이 필요합니다.
+ZIP 전체를 풀고 PyQuadDir.exe를 실행하세요. _internal 폴더를 실행 파일 옆에 유지하세요. Microsoft Visual C++ v14 x64 14.44.35211.0 이상이 필요합니다.
 https://aka.ms/vc14/vc_redist.x64.exe
 바로가기는 setup/setup_desktop.ps1로 설치할 수 있습니다.
 자체 코드에는 MIT, PyQt6가 포함된 배포본에는 GPLv3 및 각 구성 요소의 라이선스가 적용됩니다.
@@ -105,7 +127,9 @@ https://github.com/shinjaehyun20/PyQuadDir/releases/download/v{APP_VERSION}/{pre
         for member in old.namelist():
             if member.startswith("licenses/"):
                 archive.writestr(member, old.read(member))
-        archive.write(exe, exe.name)
+        archive.write(launcher, exe.name)
+        for path in sorted(internal.values()):
+            archive.write(path, path.relative_to(portable).as_posix())
         archive.write("LICENSE", "LICENSE-PyQuadDir.txt")
         archive.writestr("README.txt", instructions)
         archive.writestr("source-manifest.json", metadata)

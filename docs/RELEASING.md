@@ -13,10 +13,10 @@
 
 1. 변경 기록과 `docs/releases/vX.Y.Z.md`를 작성한다. 사용자에게 필요한 수정 사항, 호환성·제한, 설치 방법, 첨부 파일을 적는다.
 2. 테스트와 GUI 자체 검사는 별도 프로필에서 실행한다. 사용자 설정·탭·즐겨찾기와 실행 중인 앱을 보존한다.
-3. `python build_exe.py --system-msvc-runtime --no-open`으로 Windows x64 실행 파일을 빌드한다. 빌드가 끝나면 실제 파일 버전, GUI 자체 검사, PyInstaller 구성과 SHA-256을 확인한다.
+3. `python build_exe.py --system-msvc-runtime --no-open`으로 Windows x64 실행 파일을 빌드한다. 같은 환경에서 `python build_exe.py --system-msvc-runtime --onedir --no-open`으로 ZIP용 폴더도 만든다. 빌드가 끝나면 실제 파일 버전, GUI 자체 검사, PyInstaller 구성과 SHA-256을 확인한다.
 4. 아래 배포 파일을 준비한다. 개인 설정·로그·이전 실행 파일·자격 증명은 포함하지 않는다.
    - `PyQuadDir.exe`: 사용자용 Windows x64 실행 파일.
-   - `PyQuadDir-vX.Y.Z-Windows-x64.zip`: 실행 파일, 프로젝트 라이선스, 포함 구성 요소의 라이선스 고지, 설치 안내.
+   - `PyQuadDir-vX.Y.Z-Windows-x64.zip`: 실행 파일과 `_internal` 폴더, 프로젝트 라이선스, 포함 구성 요소의 라이선스 고지, 설치 안내.
    - `PyQuadDir-vX.Y.Z-sources.zip`: 같은 버전의 앱 소스·빌드 안내와 제3자 대응 소스의 보존본 주소와 개별 파일 목록. 출처 URL·버전·SHA-256도 보존한다.
    - `SHA256SUMS.txt`: 공개하는 실행 파일과 ZIP의 실제 SHA-256.
 5. 검증한 소스·문서를 커밋·푸시한 뒤 해당 커밋에 `vX.Y.Z` 태그를 만든다. 기존 태그를 이동하거나 강제로 덮어쓰지 않는다.
@@ -24,6 +24,8 @@
 7. 공개 릴리스 페이지에서 태그가 가리키는 커밋, 릴리스 노트, 자산 이름·크기·해시와 README 다운로드 링크를 확인한다. 원격 파일을 확인한 뒤에 발행 완료로 보고한다.
 
 ## v3.4.0 게시 전 확인
+
+GitHub의 새 Windows 실행 환경에서 tests/test_windows_portable.py가 별도 빌드 폴더에 ZIP을 만들어 첫 창을 측정한다. 로컬에서는 배포 ZIP의 해시와 실행을 확인한다. 단일 EXE와 ZIP 내부 구성 파일을 모두 대조하며 두 실행 파일의 해시는 source-manifest.json에 각각 기록한다.
 
 Windows 전체 테스트와 두 진입점의 GUI·메뉴 자체 검사, 전후 측정, 독립 검토, 사용자 PC의 4분할·검색 확인을 마친다. 새 Windows 사용자 환경에서 ZIP으로 실행해 첫 창이 3초 안에 열리는지 확인한다. 기존 v3.3.0 자산은 계속 보존한다.
 
@@ -46,6 +48,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install PyQt6==6.11.0 PyQt6-Qt6==6.11.2 PyQt6-sip==13.13.0 PyInstaller==6.16.0 pyinstaller-hooks-contrib==2025.9 olefile==0.47 pywin32==311 pytest
 .\.venv\Scripts\python.exe -m pytest -ra
 .\.venv\Scripts\python.exe build_exe.py --system-msvc-runtime --no-open
+.\.venv\Scripts\python.exe build_exe.py --system-msvc-runtime --onedir --no-open
 $env:QT_QPA_PLATFORM = 'offscreen'
 .\dist\PyQuadDir.exe --engine qt --self-test-gui --self-test-menu --profile-dir .\test-profile
 Get-FileHash .\dist\PyQuadDir.exe -Algorithm SHA256
