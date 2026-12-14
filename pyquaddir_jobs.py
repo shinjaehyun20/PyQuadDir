@@ -135,13 +135,19 @@ _icon_lock = Lock()
 _cached_shell_image = lru_cache(maxsize=256)(_shell_image)
 
 
-def file_type_image(ext):
+def file_type_image(ext, stop=None):
     if sys.platform == "win32" and len(ext) <= 32 and ext[1:].isalnum():
-        with _icon_lock:
-            try:
+        # A slow shell handler must not tie up the other three scan workers.
+        # Use the extension badge if another pane is still fetching its icon.
+        if not _icon_lock.acquire(timeout=.025):
+            return None
+        try:
+            if stop is None or not stop.is_set():
                 return _cached_shell_image(ext)
-            except (ImportError, OSError, AttributeError):
-                pass
+        except (ImportError, OSError, AttributeError):
+            pass
+        finally:
+            _icon_lock.release()
     return None
 
 
@@ -257,7 +263,7 @@ def load_directory(tab, collect, extensions, complete):
                             if stop.is_set():
                                 return
                         seen.add(ext)
-                        emit(("type", (ext, file_type_image(ext))))
+                        emit(("type", (ext, file_type_image(ext, stop))))
             failures.extend(r["error"] for r in batch if r.get("error"))
         collect(stop, send)
         emit(("ready", None))
