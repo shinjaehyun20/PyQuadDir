@@ -83,6 +83,10 @@ python pyquaddir.py --engine qt --profile-dir .\trial-profile
 - **[파일 아이콘과 탭 예시](docs/bench/file-icons.png)** — 문서에는 Windows에 연결된 앱의 아이콘을, 사진에는 이미지 썸네일을 표시합니다. 연결된 아이콘이 없으면 확장자 앞글자를 표시합니다.
 - **목록** — 열 제목을 클릭해 정렬 방향을 바꾸고, 우클릭해 표시할 열과 폴더 우선 정렬을 선택합니다. 열 경계를 끌어 너비를 조절합니다.
 
+## Google Drive에서 공유받은 폴더 열기
+
+데스크톱용 Google Drive가 연결되어 있다면 Windows 파일 탐색기에 표시되는 폴더 경로를 PyQuadDir 주소창에 입력하세요. 웹 공유 링크는 주소창에서 직접 열리지 않습니다. 공유 문서함에만 있는 폴더는 Drive 웹에서 **정리 → 바로가기 추가**로 내 드라이브에 연결한 뒤 해당 경로를 즐겨찾기에 등록할 수 있습니다. [Google Drive 도움말](https://support.google.com/drive/answer/2375057?hl=ko)
+
 ## 파일 찾기
 
 | 하고 싶은 일 | 사용 방법 |
