@@ -114,7 +114,7 @@ def candidates(roots, recursive, stop):
     while stack and not stop.is_set():
         path, root = stack.pop()
         try:
-            if path in seen or any(part.casefold() == BACKUPS for part in path.parts):
+            if path in seen or any(part.casefold() in (BACKUPS, ".pyquaddir-trash") for part in path.parts):
                 continue
             seen.add(path)
             mode = _check_path(path).st_mode

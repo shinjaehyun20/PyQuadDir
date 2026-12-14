@@ -119,7 +119,7 @@ https://aka.ms/vc14/vc_redist.x64.exe
         for name in tracked:
             if name and (name.endswith((".py", ".toml", ".bat", ".sh", ".ps1", ".txt", ".json", ".yml"))
                          or name in ("LICENSE", "README.md", "docs/RELEASING.md", "CONTRIBUTING.md",
-                                     "docs/TERMS.md", "docs/ARCHITECTURE.md", "SECURITY.md", "STATUS.md",
+                                     "docs/TERMS.md", "docs/WORKSPACE.md", "docs/ARCHITECTURE.md", "SECURITY.md", "STATUS.md",
                                      "CHANGELOG.md", "docs/BASELINE.md", "assets/social-preview-banner.png")
                          or name.startswith("docs/bench/")):
                 archive.write(name, prefix + "/" + name)

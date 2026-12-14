@@ -101,6 +101,8 @@ def search(root, selected, options, read_text, text_types, stop, emit):
                 for entry in entries:
                     if stop.is_set():
                         return
+                    if entry.name.casefold().startswith(".pyquaddir-"):
+                        continue
                     if not hidden and entry.name.startswith("."):
                         continue
                     try:
@@ -124,6 +126,8 @@ def search(root, selected, options, read_text, text_types, stop, emit):
             if stop.is_set():
                 break
             try:
+                if any(p.casefold().startswith(".pyquaddir-") for p in Path(path).parts):
+                    continue
                 if any(is_reparse_or_symlink(p) for p in (Path(path), *Path(path).parents)):
                     continue
                 info = os.lstat(path)
@@ -134,7 +138,8 @@ def search(root, selected, options, read_text, text_types, stop, emit):
                     visit(path, os.path.basename(path), info)
             except OSError as exc:
                 failed(exc)
-    elif not any(is_reparse_or_symlink(p) for p in Path(root).parents):
+    elif not any(p.casefold().startswith(".pyquaddir-") for p in Path(root).parts) and not any(
+            is_reparse_or_symlink(p) for p in Path(root).parents):
         walk(root)
     flush()
     return matches
@@ -205,6 +210,8 @@ class Results(QWidget):
         action = menu.addAction(self.win.command_icon("path", self.win.dark_mode), text)
         action.triggered.connect(lambda: self.win.copy_paths(paths))
         menu.addAction("내용 찾기 및 바꾸기…\tCtrl+H").triggered.connect(lambda: self.win.open_replace(paths))
+        if hasattr(self.win, "file_work"):
+            self.win.file_work.context(menu, paths)
         menu.aboutToHide.connect(menu.deleteLater)
         menu.popup(self.view.viewport().mapToGlobal(pos))
 
@@ -277,7 +284,8 @@ class Results(QWidget):
 
 
 def start(win, pane, root, selected, options, api):
-    options = dict(options, hidden=win.show_hidden_files)
+    options = dict(options)
+    options.setdefault("hidden", win.show_hidden_files)
     page = Results(win, pane, root)
     index = pane.tab_widget.addTab(page, "검색 결과")
     pane.tab_widget.setCurrentIndex(index)
@@ -325,6 +333,11 @@ def prompt(win, api):
         fields[key] = field
         form.addRow(title, field)
     error = QLabel()
+    save_name = QLineEdit()
+    if hasattr(win, "file_work"):
+        save_name.setObjectName("search_save_name")
+        save_name.setPlaceholderText("선택 사항 · 이름을 입력하면 조건을 저장합니다")
+        form.addRow("검색 이름", save_name)
     form.addRow(error)
     buttons = QDialogButtonBox()
     buttons.addButton("찾기", QDialogButtonBox.ButtonRole.AcceptRole).setDefault(True)
@@ -343,6 +356,14 @@ def prompt(win, api):
         if values["scope"] == 2 and not selected:
             error.setText("먼저 파일이나 폴더를 선택하세요.")
             return
+        name = save_name.text().strip()
+        if name:
+            try:
+                if not win.file_work.save_search(name, root, selected, values):
+                    return
+            except Exception as exc:
+                error.setText(str(exc))
+                return
         win.config["search_options"] = values
         term = values["name"] or values["content"] or values["extension"]
         win.config["search_history"] = list(dict.fromkeys(([term] if term else []) + history))[:10]

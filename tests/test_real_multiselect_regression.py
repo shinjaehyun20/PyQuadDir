@@ -128,6 +128,9 @@ def probe(module_name, folder):
                                   Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier)
                 dest_view = dst.table if mode == "details" else dst.icon_list
                 dest_view.dropEvent(drop)
+                assert win.file_work.queue.active
+                wait_for_jobs(win)
+                assert not win.file_work.queue.pending and not win.file_work.queue.active
                 assert all(not (source / name).exists() for name in names), mode
                 assert all((target / name).exists() for name in names), mode
                 assert (target / "folder" / "nested.txt").read_text() == "nested"

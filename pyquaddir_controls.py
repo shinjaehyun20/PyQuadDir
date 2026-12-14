@@ -14,7 +14,9 @@ KEYS = [
     ("Ctrl+F / F3 / Shift+F3", "찾기 / 다음 결과 / 이전 결과"),
     ("Enter / Ctrl+Enter / Esc", "검색 결과 위치 열기 / 다른 패널에서 열기 / 작업 취소"),
     ("Ctrl+C / Ctrl+X / Ctrl+V", "복사 / 잘라내기 / 붙여넣기"),
-    ("Ctrl+Shift+N / Delete", "새 폴더 / 확인 후 영구 삭제"),
+    ("Ctrl+Shift+N / Delete", "새 폴더 / PyQuadDir 휴지통으로 이동"),
+    ("Shift+Delete", "확인 후 영구 삭제"),
+    ("Space", "파일 목록에서 미리보기 열기·닫기"),
     ("F2 / Ctrl+M / Ctrl+Shift+Z", "이름 바꾸기 / 일괄 이름 바꾸기 / 일괄 변경 취소"),
     ("Alt+F5 / Alt+F6", "압축 / 압축 풀기"),
     ("Ctrl+P / Ctrl+B", "빠른 이동 / 하위 파일 모아보기"),
@@ -186,8 +188,10 @@ def install(win, icon):
             button.menu().setTitle(title)
             menu.addMenu(button.menu())
         for title, button in [("미리보기", win.btn_preview_toggle), ("세부 정보", win.btn_details_toggle),
-                              ("라이트 모드로 전환" if win.dark_mode else "다크 모드로 전환", win.btn_theme), ("영구 삭제…", win.btn_del)]:
+                              ("라이트 모드로 전환" if win.dark_mode else "다크 모드로 전환", win.btn_theme), ("휴지통으로 이동…", win.btn_del)]:
             menu.addAction(button.icon(), title, button.click)
+        if hasattr(win, "file_work"):
+            win.file_work.menu(menu)
         if hasattr(win, "tools_access_menu"):
             menu.addMenu(win.tools_access_menu)
         menu.addAction("단축키 일람 (F1)", lambda: help_dialog(win))

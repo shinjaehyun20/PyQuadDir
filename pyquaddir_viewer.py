@@ -313,6 +313,12 @@ class DocumentView(QWidget):
                           "LibreOffice 변환 · 글꼴이나 배치가 다를 수 있습니다." if self.ext in OFFICE else "")
         if not getattr(self, "toggle", None) or not self.toggle.isChecked():
             self.stack.setCurrentWidget(self.pdf)
+        # The first layout of a multi-page QPdfView may reset the navigator to page 1.
+        if current > 1:
+            timer = QTimer(doc)
+            timer.setSingleShot(True)
+            timer.timeout.connect(lambda: self.jump(current) if self.doc is doc else None)
+            timer.start(0)
 
     def moved(self, index):
         with QSignalBlocker(self.page):

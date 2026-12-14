@@ -2734,6 +2734,9 @@ def _open_multi_rename_dialog(
             return
         if batch.entries:
             undo_stack.append(batch)
+            work = getattr(parent, "file_work", None)
+            if work:
+                work.guard(lambda: work.store.rename([(e.old_path, e.new_path) for e in batch.entries], batch.batch_id))
             new_map = {e.old_path.casefold(): e.new_path for e in batch.entries}
             state["paths"] = [new_map.get(p.casefold(), p) for p in state["paths"]]
         on_changed_callback()
@@ -2748,6 +2751,8 @@ def _open_multi_rename_dialog(
             QtWidgets.QMessageBox.warning(dlg, "실행 취소 차단", "\n".join(errs[:8]))
             return
         undo_stack.pop()
+        if hasattr(parent, "file_work"):
+            parent.file_work.confirm_rename(last_batch.batch_id)
         rev_map = {e.new_path.casefold(): e.old_path for e in last_batch.entries}
         state["paths"] = [rev_map.get(p.casefold(), p) for p in state["paths"]]
         on_changed_callback()
@@ -4560,6 +4565,8 @@ class PyQuadDirAddonController:
             self.qt["QtWidgets"].QMessageBox.warning(self.win, "실행 취소 차단", "\n".join(errs[:6]))
             return
         self.undo_stack.pop()
+        if hasattr(self.win, "file_work"):
+            self.win.file_work.confirm_rename(last_batch.batch_id)
         self.win.refresh_all_panes()
         self._notify(f"직전 일괄 이름 변경({len(last_batch.entries)}개)을 원본 이름으로 안전하게 복원했습니다.")
 

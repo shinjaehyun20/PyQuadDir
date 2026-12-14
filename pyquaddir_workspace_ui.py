@@ -191,6 +191,9 @@ class WorkspaceUI:
         """Append commands for the right-clicked tab, even if it is inactive."""
         menu.addSeparator()
         menu.addAction("이 탭 이름 바꾸기…", lambda: self._rename(pane, tab))
+        if hasattr(self.window, "file_work") and hasattr(tab, "stack"):
+            work = self.window.file_work
+            work.command(menu, "새 창으로 분리", lambda: work.detach(pane, tab))
         self._add_density_action(menu, pane)
 
     def _select_tab(self, pane, tab):

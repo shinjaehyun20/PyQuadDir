@@ -129,6 +129,9 @@ def test_real_hwp_multiple_occurrences(tmp_path):
         assert len(inspect_file(dest, Matcher(Query("조사"))).hits) == n
         from pyquaddir_hwp_preview import legacy_preview
         assert legacy_preview(dest).count("조사") == n
+        from pyquaddir_work import compare
+        changes = compare(p, dest, Event())[2]
+        assert sum(row[4].count("조사") for row in changes) == n
     assert p.read_bytes() == sample.read_bytes()
 
 

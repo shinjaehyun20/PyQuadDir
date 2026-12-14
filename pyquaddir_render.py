@@ -63,14 +63,14 @@ def slides(book):
                                                r"ppt/slides/slide\d+\.xml")]
 
 
-def slide_outline(raw):
+def slide_outline(raw, limit=12000):
     with package(raw) as book:
         pages = []
         for path in slides(book):
             page = xml(book.read(path))
             rows = ["".join(t.text or "" for t in p.iterfind(".//{*}t"))
                     for p in page.iterfind(".//{*}p")]
-            pages.append("\n".join(s for s in rows if s.strip())[:12000])
+            pages.append("\n".join(s for s in rows if s.strip())[:limit])
         if not pages:
             raise ValueError("슬라이드 목록을 읽을 수 없습니다.")
         return pages

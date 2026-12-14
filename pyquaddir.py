@@ -734,6 +734,7 @@ def compress_items_to_archive(
                     elif src_p.is_dir():
                         wrote_any = False
                         for root, dirs, files in os.walk(src, followlinks=False):
+                            dirs[:] = [d for d in dirs if not d.casefold().startswith(".pyquaddir-")]
                             rel_root = os.path.relpath(root, src_p.parent).replace("\\", "/")
                             if not dirs and not files:
                                 zinfo = zipfile.ZipInfo(rel_root.rstrip("/") + "/")
@@ -764,7 +765,9 @@ def compress_items_to_archive(
             with tarfile.open(tmp_archive, mode_w) as tf:
                 for src in valid_srcs:
                     src_p = Path(src)
-                    tf.add(src, arcname=src_p.name, recursive=True)
+                    tf.add(src, arcname=src_p.name, recursive=True,
+                           filter=lambda info: None if any(part.casefold().startswith(".pyquaddir-")
+                                                            for part in Path(info.name).parts) else info)
                     item_count += 1
 
         # 커밋 직전 기존 아카이브 존재 여부 재확인 (동시 충돌 방어, 기존 파일 삭제 절대 금지)
@@ -2806,6 +2809,7 @@ def run_pyqt6_app() -> None:
             pane._diff_mode_checked = False
             pane.btn_diff_mode.hide()
             pane.wide_button.hide()
+            pane.pin.hide()
             pane.btn_close.clicked.disconnect()
             pane.btn_close.clicked.connect(self.reject)
             pane.btn_close.setText("닫기")
@@ -3082,6 +3086,13 @@ def run_pyqt6_app() -> None:
             event.accept()
 
         def keyPressEvent(self, event) -> None:
+            if event.key() == Qt.Key.Key_Space and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+                if not event.isAutoRepeat():
+                    self.paneFocused.emit()
+                    win = self.dir_tab.main_window
+                    win.toggle_inspector_pane("preview", not win.btn_preview_toggle.isChecked())
+                event.accept()
+                return
             if event.key() == Qt.Key.Key_Menu or (
                 event.key() == Qt.Key.Key_F10 and event.modifiers() == Qt.KeyboardModifier.ShiftModifier
             ):
@@ -3499,6 +3510,13 @@ def run_pyqt6_app() -> None:
             event.accept()
 
         def keyPressEvent(self, event) -> None:
+            if event.key() == Qt.Key.Key_Space and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+                if not event.isAutoRepeat():
+                    self.paneFocused.emit()
+                    win = self.dir_tab.main_window
+                    win.toggle_inspector_pane("preview", not win.btn_preview_toggle.isChecked())
+                event.accept()
+                return
             if event.key() == Qt.Key.Key_Menu or (
                 event.key() == Qt.Key.Key_F10 and event.modifiers() == Qt.KeyboardModifier.ShiftModifier
             ):
@@ -4898,11 +4916,15 @@ def run_pyqt6_app() -> None:
                 elif clicked == btn_cache_open:
                     try:
                         open_path_with_os(norm_p, use_local_cache_for_virtual=True)
+                        if hasattr(self.main_window, "file_work"):
+                            self.main_window.file_work.recent(norm_p)
                     except Exception as exc:
                         QMessageBox.warning(self, "실행 오류", str(exc))
                 elif clicked == btn_raw_open:
                     try:
                         open_path_with_os(norm_p, use_local_cache_for_virtual=False)
+                        if hasattr(self.main_window, "file_work"):
+                            self.main_window.file_work.recent(norm_p)
                     except Exception as exc:
                         QMessageBox.warning(self, "실행 오류", str(exc))
                 return
@@ -4911,10 +4933,14 @@ def run_pyqt6_app() -> None:
             # 원본 실행을 시도하되, 가상 드라이브 핸들 잠금 방지를 위해 안전하게 실행
             try:
                 open_path_with_os(norm_p)
+                if hasattr(self.main_window, "file_work"):
+                    self.main_window.file_work.recent(norm_p)
             except Exception as exc:
                 QMessageBox.warning(self, "실행 오류", f"파일을 열 수 없습니다:\n{norm_p}\n\n오류: {exc}")
 
         def open_builtin_viewer(self, file_path: str) -> None:
+            if hasattr(self.main_window, "file_work"):
+                self.main_window.file_work.recent(file_path)
             dlg = BuiltinFileViewerDialog(file_path, self)
             dlg.exec()
             dlg.deleteLater()
@@ -4954,6 +4980,9 @@ def run_pyqt6_app() -> None:
                 else:
                     return
 
+            work = getattr(self.main_window, "file_work", None)
+            if work and work.queue_if_needed(paths_snapshot, target_dir, mode):
+                return
             count, errors = perform_file_transfer_qt(self, paths_snapshot, target_dir, mode=mode)
             self.main_window.refresh_all_panes()
             if errors:
@@ -5083,10 +5112,13 @@ def run_pyqt6_app() -> None:
                 menu_action(menu, "이름 바꾸기\tF2", self.rename_selected_item)
             elif selected and addons is not None:
                 menu_action(menu, "일괄 이름 바꾸기…\tCtrl+M", addons.open_multi_rename)
+            if hasattr(win, "file_work"):
+                win.file_work.context(menu, selected)
             if hasattr(win, "open_replace"):
                 menu_action(menu, "내용 찾기 및 바꾸기…\tCtrl+H", win.open_replace, selected or [self.current_path])
             if selected:
-                menu_action(menu, "영구 삭제…\tDelete", self.delete_selected_items)
+                menu_action(menu, "휴지통으로 이동…\tDelete", self.delete_selected_items)
+                menu_action(menu, "영구 삭제…\tShift+Delete", self.delete_selected_items, True)
             else:
                 menu_action(menu, "새로 고침\tF5", self.refresh)
 
@@ -5130,6 +5162,9 @@ def run_pyqt6_app() -> None:
             paths_snapshot = list(src_paths)
             if not paths_snapshot:
                 return
+            work = getattr(self.main_window, "file_work", None)
+            if work and work.queue_if_needed(paths_snapshot, dest_dir, mode):
+                return
             count, errors = perform_file_transfer_qt(self, paths_snapshot, dest_dir, mode=mode)
             self.main_window.refresh_all_panes()
             if errors:
@@ -5145,6 +5180,9 @@ def run_pyqt6_app() -> None:
             if not paths_snapshot:
                 return
             mode = self.main_window.clipboard_mode
+            work = getattr(self.main_window, "file_work", None)
+            if work and work.queue_if_needed(paths_snapshot, self.current_path, mode):
+                return
             count, errors = perform_file_transfer_qt(
                 self,
                 paths_snapshot,
@@ -5217,19 +5255,33 @@ def run_pyqt6_app() -> None:
                 self, "이름 바꾸기", "새 이름을 입력하세요:", text=src.name
             )
             if ok and new_name.strip() and new_name.strip() != src.name:
+                from pyquaddir_addons import validate_safe_filename_segment
+                if validate_safe_filename_segment(new_name.strip()):
+                    QMessageBox.warning(self, "이름 변경", "경로 없이 이름만 입력하세요.")
+                    return
                 target = src.parent / new_name.strip()
                 if target.exists():
                     QMessageBox.warning(self, "이름 중복", "해당 이름의 파일이나 폴더가 이미 존재합니다.")
                     return
                 try:
                     src.rename(target)
+                    work = getattr(self.main_window, "file_work", None)
+                    if work:
+                        work.guard(lambda: work.store.rename([(src, target)]))
                     self.main_window.refresh_all_panes()
                 except Exception as exc:
                     QMessageBox.warning(self, "이름 변경 실패", f"이름을 변경할 수 없습니다:\n{exc}")
 
-        def delete_selected_items(self) -> None:
+        def delete_selected_items(self, permanent=False) -> None:
             paths = self.selected_file_paths()
             if not paths:
+                return
+            if not permanent:
+                work = getattr(self.main_window, "file_work", None)
+                if work:
+                    work.trash(paths)
+                else:
+                    QMessageBox.warning(self, "삭제 중지", "휴지통을 사용할 수 없습니다.")
                 return
             sample_names = "\n".join(f"• {Path(p).name}" for p in paths[:6])
             if len(paths) > 6:
@@ -5534,6 +5586,13 @@ def run_pyqt6_app() -> None:
                 self.wide_button.setToolTip("미리 보기와 편집 공간의 폭을 바꿉니다")
                 self.wide_button.toggled.connect(self.main_window._fit_inspector_surface)
                 view_tools.addWidget(self.wide_button)
+                self.pin = QToolButton(self)
+                self.pin.setText("고정")
+                self.pin.setCheckable(True)
+                self.pin.setToolTip("선택한 파일이 바뀌어도 현재 미리보기를 유지합니다")
+                view_tools.addWidget(self.pin)
+                self.doc_editor.saved.connect(lambda path: self.main_window.file_work.recent(path)
+                                              if hasattr(self.main_window, "file_work") else None)
                 self.btn_native_edit = QToolButton(self)
                 self.btn_native_edit.setText("연결 앱에서 편집")
                 self.btn_native_edit.setToolTip("이 파일 형식에 연결된 앱에서 문서를 엽니다")
@@ -5802,6 +5861,8 @@ def run_pyqt6_app() -> None:
 
         def clear_document(self):
             if getattr(self, "rich", None) is not None:
+                if hasattr(self.main_window, "file_work"):
+                    self.main_window.file_work.remember_page(self)
                 self.rich.stop()
                 self.rich.hide()
                 self.rich.deleteLater()
@@ -5825,7 +5886,8 @@ def run_pyqt6_app() -> None:
                     return
                 if self.current_target_path != path_str:
                     self.css_companion = None
-                    self.last_page = 1
+                    work = getattr(self.main_window, "file_work", None)
+                    self.last_page = work.data["pages"].get(os.path.normcase(os.path.abspath(path_str)), 1) if work and path_str else 1
                 elif self.rich:
                     self.last_page = self.rich.page.value()
                 self.clear_document()
@@ -6201,6 +6263,8 @@ def run_pyqt6_app() -> None:
             self.main_window.save_config()
 
         def _update_tab_title(self, tab: DirectoryTab, new_path: str) -> None:
+            if hasattr(self.main_window, "file_work"):
+                self.main_window.file_work.navigate(tab, new_path)
             self._refresh_all_tab_titles()
             if tab == self.current_tab():
                 self.path_title_label.setText(new_path)
@@ -6536,6 +6600,12 @@ def run_pyqt6_app() -> None:
                 self.presets = Presets(self, load_app_config, VIEW_MODE_LABELS)
                 from pyquaddir_controls import install
                 install(self, create_ui_icon)
+                from pyquaddir_work_ui import Work
+                profile = get_config_candidate_paths()[0].parent if is_isolated_profile_active() else Path.home() / ".pyquaddir"
+                try:
+                    self.file_work = Work(self, globals(), profile)
+                except (OSError, ValueError, TypeError) as exc:
+                    QMessageBox.warning(self, "파일 작업 설정 오류", f"기존 설정을 보존했습니다. 휴지통과 파일 작업을 사용할 수 없습니다.\n{exc}")
             self._apply_responsive_viewport(self.width(), force=True)
 
             self._config_dirty = False
@@ -6634,6 +6704,9 @@ def run_pyqt6_app() -> None:
                 event.ignore()
                 return
             if not self._session_closed:
+                if hasattr(self, "file_work") and not self.file_work.close_session():
+                    event.ignore()
+                    return
                 self._is_initializing = False
                 self.save_config()
                 self._session_closed = True
@@ -6717,9 +6790,9 @@ def run_pyqt6_app() -> None:
             cmd_tb.addWidget(self.btn_archive)
 
             self.btn_del = QToolButton()
-            self.btn_del.setText("영구 삭제…")
+            self.btn_del.setText("휴지통으로 이동…")
             self.btn_del.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            self.btn_del.setToolTip("휴지통을 거치지 않고 삭제 (Delete)")
+            self.btn_del.setToolTip("PyQuadDir 휴지통으로 이동 (Delete)")
             self.btn_del.clicked.connect(self._shortcut_delete)
             cmd_tb.addWidget(self.btn_del)
 
@@ -7271,6 +7344,10 @@ def run_pyqt6_app() -> None:
                     self.btn_preview_toggle.setChecked(self.inspector_pane.mode == "preview")
                     self.btn_details_toggle.setChecked(self.inspector_pane.mode == "details")
                     return
+                if hasattr(self.inspector_pane, "pin"):
+                    self.inspector_pane.pin.setVisible(mode == "preview")
+                    if mode != "preview":
+                        self.inspector_pane.pin.setChecked(False)
                 self.inspector_pane.set_mode(mode)
                 self.inspector_pane.show()
                 self._fit_inspector_surface()
@@ -7293,12 +7370,15 @@ def run_pyqt6_app() -> None:
                 if hasattr(self, "jobs"):
                     self.jobs.cancel(self.inspector_pane, "preview")
             self.inspector_pane.hide()
+            if hasattr(self.inspector_pane, "pin"):
+                self.inspector_pane.pin.setChecked(False)
             self._fit_inspector_surface()
             self.btn_preview_toggle.setChecked(False)
             self.btn_details_toggle.setChecked(False)
 
         def on_active_selection_changed(self, first_selected_path: str) -> None:
-            if self.inspector_pane.isVisible():
+            pin = getattr(self.inspector_pane, "pin", None)
+            if self.inspector_pane.isVisible() and not (pin and pin.isChecked()):
                 target = first_selected_path or self.active_pane().current_path()
                 self.inspector_pane.inspect_path(target)
 
@@ -7425,6 +7505,7 @@ def run_pyqt6_app() -> None:
             QShortcut(QKeySequence("F5"), self, activated=self.refresh_all_panes)
             QShortcut(QKeySequence("F2"), self, activated=self._shortcut_rename)
             QShortcut(QKeySequence("Delete"), self, activated=self._shortcut_delete)
+            QShortcut(QKeySequence("Shift+Delete"), self, activated=lambda: self._shortcut_delete(True))
             QShortcut(QKeySequence("Ctrl+Shift+N"), self, activated=self._shortcut_new_folder)
             QShortcut(QKeySequence("Ctrl+C"), self, activated=self._shortcut_copy)
             QShortcut(QKeySequence("Ctrl+X"), self, activated=self._shortcut_cut)
@@ -7448,7 +7529,7 @@ def run_pyqt6_app() -> None:
                 t = self.panes[index].current_tab()
                 if t and self.inspector_pane.isVisible():
                     sel = t.selected_file_paths()
-                    self.inspector_pane.inspect_path(sel[0] if sel else t.current_path)
+                    self.on_active_selection_changed(sel[0] if sel else t.current_path)
                 if changed:
                     self.save_config()
 
@@ -7572,7 +7653,7 @@ def run_pyqt6_app() -> None:
                 self.btn_send.setText("전송▼")
                 self.btn_archive.setText("압축▼")
                 self.btn_archive.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.btn_del.setText("영구 삭제…")
+                self.btn_del.setText("휴지통으로 이동…")
                 self.btn_del.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
                 self.btn_sort.setText("정렬▼")
                 self.btn_sort.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -7597,7 +7678,7 @@ def run_pyqt6_app() -> None:
                 self.btn_send.setText("다른 패널로 전송 ▼")
                 self.btn_archive.setText("압축/해제 ▼")
                 self.btn_archive.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.btn_del.setText("영구 삭제…")
+                self.btn_del.setText("휴지통으로 이동…")
                 self.btn_del.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
                 self.btn_sort.setText("정렬 ▼")
                 self.btn_sort.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -7916,12 +7997,12 @@ def run_pyqt6_app() -> None:
                     return
                 t.rename_selected_item()
 
-        def _shortcut_delete(self) -> None:
+        def _shortcut_delete(self, permanent=False) -> None:
             if self._is_text_input_focused():
                 return
             t = self.active_pane().current_tab()
             if t:
-                t.delete_selected_items()
+                t.delete_selected_items(permanent)
 
         def _shortcut_new_folder(self) -> None:
             t = self.active_pane().current_tab()
@@ -8199,6 +8280,30 @@ def run_pyqt6_app() -> None:
                                 raise RuntimeError("문서 바꾸기 사본 확인 실패")
                             checked_copy.unlink()
                             batch.deleteLater()
+                            from pyquaddir_review import Collections, Comparison
+                            work = win.file_work
+                            work.add([note, right / note.name])
+                            basket = Collections(work, 0)
+                            basket.show()
+                            if basket.tree.topLevelItemCount() < 2:
+                                raise RuntimeError("작업 바구니 확인 실패")
+                            basket.reject()
+                            diff = Comparison(win, win, [note, right / note.name])
+                            diff.show()
+                            wait_for_jobs(win)
+                            if [side.toPlainText().splitlines()[-1] for side in diff.sides] != ["수정", "대조"]:
+                                raise RuntimeError("문서 본문 비교 확인 실패")
+                            diff.reject()
+                            stage = root / "copies"
+                            stage.mkdir()
+                            work.queue.enqueue([note], stage, "copy")
+                            wait_for_jobs(win)
+                            work.queue.hide()
+                            record = work.store.trash(stage / note.name)
+                            work.recover(record)
+                            wait_for_jobs(win)
+                            if not record.get("done") or (stage / note.name).read_bytes() != note.read_bytes():
+                                raise RuntimeError("전송 및 휴지통 복구 확인 실패")
                             result = compare_directories(str(left), str(right), CompareOptions(verify_sha256=True))
                             dialog = open_pair_diff(win, result, result.entries[0], dark_mode=win.dark_mode)
                             patch = dialog.diff_bundle.get("unified_diff_text", "")
@@ -8738,7 +8843,7 @@ def run_tkinter_app() -> None:
                     )
                 menu.add_separator()
                 menu.add_command(
-                    label="선택 항목 삭제",
+                    label="선택 항목 영구 삭제…",
                     command=lambda s=list(paths): self._delete_paths(s),
                 )
             menu.add_separator()
@@ -8773,7 +8878,7 @@ def run_tkinter_app() -> None:
                     messagebox.showwarning("오류", str(exc))
 
         def _delete_paths(self, paths: List[str]) -> None:
-            if not messagebox.askyesno("삭제 확인", f"{len(paths)}개 항목을 삭제하시겠습니까?"):
+            if not messagebox.askyesno("영구 삭제 확인", f"{len(paths)}개 항목을 휴지통을 거치지 않고 영구 삭제하시겠습니까?", default="no"):
                 return
             errors: List[str] = []
             for p_str in paths:

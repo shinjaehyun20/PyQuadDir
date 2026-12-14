@@ -307,6 +307,9 @@ def load_directory(tab, collect, extensions, complete):
                 item = tab.table.item(row, 0) if details else tab.icon_list.item(row)
                 if not item.data(Qt.ItemDataRole.UserRole + 1):
                     name = item.data(Qt.ItemDataRole.UserRole)
+                    work = getattr(tab.main_window, "file_work", None)
+                    if work and work.data["tags"]:
+                        work.decorate(item, name)
                     ext = file_types.get(name)
                     if ext in extensions:
                         items[name] = item

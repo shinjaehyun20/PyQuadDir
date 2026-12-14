@@ -546,6 +546,9 @@ class ReplaceDialog(QDialog):
                     self.history.append(pending)
             elif overwrite and saved:
                 self.history.append(saved)
+            work = getattr(self.win, "file_work", None)
+            if work and saved:
+                work.guard(lambda: work.track_content(saved, undo))
             self.changed |= bool(saved)
             self.busy = ""
             self.reset()
