@@ -70,4 +70,25 @@ def test_unpacked_window(tmp_path, capsys):
     with capsys.disabled():
         print(f"Windows ZIP | Qt {qt['window_ms']} ms | Tk {tk['window_ms']} ms | {qt['loaded_ms']}", flush=True)
     assert qt["engine"] == "default" and qt["panes"] == tk["panes"] == 4
+    if qt["window_ms"] > 3000 and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
+        # Only after timing the packaged first launch, diagnose expensive UI
+        # calls on the hosted VM. Never open a diagnostic window locally.
+        with capsys.disabled():
+            subprocess.run([sys.executable, "-c", """
+import cProfile, pstats, sys, tempfile
+from PyQt6.QtWidgets import QApplication
+from PyQt6.QtGui import QFontDatabase
+import pyquaddir as app
+app.set_active_profile(profile_dir=tempfile.mkdtemp())
+pr = cProfile.Profile()
+def report(qt):
+    pr.disable()
+    print('Korean font families:', QFontDatabase.families(QFontDatabase.WritingSystem.Korean))
+    pstats.Stats(pr).strip_dirs().sort_stats('tottime').print_stats(20)
+    pstats.Stats(pr).strip_dirs().sort_stats('cumtime').print_stats(20)
+    return 0
+QApplication.exec = report
+pr.enable()
+app.run_pyqt6_app()
+"""], cwd=ROOT, env=dict(os.environ, QT_QPA_PLATFORM="windows"), timeout=35)
     assert qt["window_ms"] <= 3000, qt
