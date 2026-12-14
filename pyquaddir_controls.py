@@ -1,5 +1,5 @@
 """Shared controls for the existing Qt views."""
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt, QTimer, QObject, QEvent
 from PyQt6.QtGui import QPainter, QPixmap, QColor, QShortcut, QKeySequence
 from PyQt6.QtWidgets import QMenu, QToolButton, QDialog, QVBoxLayout, QTextBrowser, QPushButton
 
@@ -263,7 +263,14 @@ def install_columns(table):
     timer = QTimer(table)
     timer.setSingleShot(True)
     timer.timeout.connect(store)
-    header.sectionResized.connect(lambda col, *_: timer.start(250) if col and header.underMouse() else None)
+    # Reparenting splitters also resizes columns. Only persist user adjustments.
+    class HeaderRelease(QObject):
+        def eventFilter(self, obj, event):
+            if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+                timer.start(250)
+            return False
+    header.column_release = HeaderRelease(header)
+    header.viewport().installEventFilter(header.column_release)
 
 
 def badge(drag, count):
