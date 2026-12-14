@@ -47,7 +47,15 @@ def build_runner_copy(work):
     code = code.replace("    app = QApplication(sys.argv)", """    import faulthandler
     fp = open(os.environ["PQ_TIMING"]+".frames","w")
     faulthandler.dump_traceback_later(.3,repeat=True,file=fp)
-    app = QApplication(sys.argv)""").replace("    status = app.exec()", """    faulthandler.cancel_dump_traceback_later()
+    app = QApplication(sys.argv)
+    from PyQt6.QtCore import QEvent, QObject
+    class Events(QObject):
+        def eventFilter(self, obj, event):
+            if event.type() in (QEvent.Type.Show, QEvent.Type.Polish, QEvent.Type.Resize, QEvent.Type.PlatformSurface):
+                _mark(str(int(event.type())) + type(obj).__name__)
+            return False
+    events = Events()
+    app.installEventFilter(events)""").replace("    status = app.exec()", """    faulthandler.cancel_dump_traceback_later()
     fp.close()
     status = app.exec()""")
     candidate.write_text(code, encoding="utf8")
@@ -90,7 +98,12 @@ def test_unpacked_window(tmp_path, capsys):
     with ZipFile(bundle) as archive:
         assert "_internal/pyproject.toml" in archive.namelist()
         assert any(name.startswith("licenses/") for name in archive.namelist())
-        archive.extractall("\\\\?\\" + str(tmp_path/"unpacked"))
+        if os.environ.get("GITHUB_EVENT_NAME") == "push" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
+            subprocess.run(["pwsh","-NoProfile","-NonInteractive","-Command",
+                            "Expand-Archive -LiteralPath $env:PQ_ZIP -DestinationPath $env:PQ_ROOT"],
+                           check=True, env=dict(os.environ,PQ_ZIP=str(bundle),PQ_ROOT=str(tmp_path/"unpacked")))
+        else:
+            archive.extractall("\\\\?\\" + str(tmp_path/"unpacked"))
         exe = tmp_path/"unpacked"/"PyQuadDir.exe"
     timing = tmp_path / "timing.json"
     run = subprocess.run([sys.executable, ROOT/"tools"/"windows_smoke.py", exe],
@@ -98,7 +111,7 @@ def test_unpacked_window(tmp_path, capsys):
     qt, tk = [json.loads(line) for line in run.stdout.splitlines() if line.startswith("{")]
     with capsys.disabled():
         print(f"Windows ZIP | Qt {qt['window_ms']} ms | Tk {tk['window_ms']} ms | {qt['loaded_ms']}", flush=True)
-    if hosted:
+    if timing.exists():
         with capsys.disabled():
             print("Phase profile", timing.read_text(), flush=True)
             print(Path(str(timing)+".frames").read_text()[-7000:], flush=True)
