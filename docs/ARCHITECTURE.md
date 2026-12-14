@@ -38,7 +38,8 @@ flowchart LR
 | `pyquaddir_hwp_preview.py`, `pyquaddir_document_edit.py` | 한글 미리보기와 문서 본문 편집 및 사본 저장 |
 | `pyquaddir_viewer.py` | 오른쪽 미리보기와 별도 창이 공유하는 문서 보기, 페이지 이동, 찾기, 원문 전환 |
 | `pyquaddir_render.py` | 슬라이드 순서, 한글 문단과 표, 임시 프로필에서 LibreOffice와 브라우저를 이용한 로컬 PDF 변환 |
-| `pyquaddir_sheets.py` | 통합 문서의 시트 순서와 셀 주소, 기본 서식 해석 및 단일 셀 수정 사본 |
+| `pyquaddir_sheets.py` | 통합 문서의 시트 순서와 셀 주소, 기본 서식 해석 및 선택한 셀 변경과 재검증 |
+| `pyquaddir_replace.py`, `pyquaddir_replace_ui.py` | 문서와 초안의 검색 결과, 선택 변경, 사본 저장과 백업 복원 |
 | `pyquaddir_xray_diff.py`, `pyquaddir_folder_compare.py` | 변경 상태와 폴더 비교 |
 | `archive_safe_core.py` | 아카이브 검사와 안전한 추출 |
 | `tests/` | 로컬 회귀 테스트 |

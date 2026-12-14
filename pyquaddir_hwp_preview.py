@@ -1,4 +1,4 @@
-"""Preview HWP 5 and edit a single phrase in a private Windows copy."""
+"""Preview HWP 5 and edit body phrases in a private Windows copy."""
 
 import hashlib
 import os
@@ -96,7 +96,12 @@ def _records(body):
 
 
 def _text_matches(body, phrase):
-    """Yield UTF-16 offsets inside paragraph text, skipping inline control payloads."""
+    for start, end in _text_ranges(body):
+        yield from _aligned_matches(body, phrase, start, end)
+
+
+def _text_ranges(body):
+    """Yield plain UTF-16 runs outside fields and inline control payloads."""
     for tag, level, record, pos, end in _records(body):
         if tag == 67:  # HWPTAG_PARA_TEXT
             size = end - pos
@@ -110,7 +115,7 @@ def _text_matches(body, phrase):
                     cursor += 2
                     continue
                 if field_depth == 0:
-                    yield from _aligned_matches(body, phrase, start, cursor)
+                    yield start, cursor
                 if code == 3:
                     field_depth += 1
                 elif code == 4:
@@ -123,7 +128,7 @@ def _text_matches(body, phrase):
                 start = cursor
             if field_depth:
                 raise ValueError("여러 문단에 걸친 필드는 연결 앱에서 편집해 주세요.")
-            yield from _aligned_matches(body, phrase, start, end)
+            yield start, end
 
 
 def _aligned_matches(data, phrase, start, end):
@@ -189,7 +194,7 @@ def _resize_plain_paragraph(body, offset, old, new):
             + encoded + payload + body[end:])
 
 
-def _prepare_copy(package, old, new):
+def _legacy_parts(package):
     names = {tuple(path) for path in package.listdir()}
     if ("FileHeader",) not in names or package.get_size("FileHeader") > 4096:
         raise ValueError("한글 HWP 5 문서의 헤더를 읽을 수 없습니다.")
@@ -208,12 +213,17 @@ def _prepare_copy(package, old, new):
         raise ValueError("선택한 문구를 본문 미리 보기에서 확인할 수 없습니다.")
     preview = package.openstream("PrvText").read()
     preview_text = preview.decode("utf-16-le")
-    if preview_text.count(old) != 1:
-        raise ValueError("미리 보기에서 한 번만 나오는 문구를 선택해 주세요.")
-    original, replacement = old.encode("utf-16-le"), new.encode("utf-16-le")
     sections = sorted(name for name in names if name[0] == "BodyText")
     if not sections or any(len(s) != 2 or not re.fullmatch(r"Section\d+", s[1]) for s in sections):
         raise ValueError("본문 구역의 형식을 확인할 수 없습니다.")
+    return preview_text, sections, bool(flags & 1)
+
+
+def _prepare_copy(package, old, new):
+    preview_text, sections, flags = _legacy_parts(package)
+    if preview_text.count(old) != 1:
+        raise ValueError("미리 보기에서 한 번만 나오는 문구를 선택해 주세요.")
+    original, replacement = old.encode("utf-16-le"), new.encode("utf-16-le")
     remaining = _BODY_LIMIT
     changes = {("PrvText",): preview_text.replace(old, new, 1).encode("utf-16-le")}
     matched = False
@@ -265,6 +275,98 @@ def _rewrite_streams(path, changes, remove_thumbnail):
     root.Commit(0)
 
 
+def _commit_streams(stage, changes):
+    import olefile
+    with olefile.OleFileIO(str(stage)) as before:
+        names = {tuple(p) for p in before.listdir()}
+        expected = {p: hashlib.sha256(changes[p] if p in changes else before.openstream(p).read()).digest()
+                    for p in names if p != ("PrvImage",)}
+    _rewrite_streams(stage, changes, ("PrvImage",) in names)
+    with olefile.OleFileIO(str(stage)) as after:
+        saved = {tuple(p): hashlib.sha256(after.openstream(p).read()).digest() for p in after.listdir()}
+        if saved != expected:
+            raise OSError("서식과 본문의 보존 검사를 통과하지 못했습니다.")
+
+
+def legacy_runs(package):
+    preview, sections, compressed = _legacy_parts(package)
+    runs, bodies = {}, {}
+    remaining = _BODY_LIMIT
+    for section in sorted(sections, key=lambda key: int(key[1][7:])):
+        body, trailer = _section_content(package.openstream(section).read(), compressed, remaining)
+        remaining -= len(body)
+        bodies[section] = (body, trailer)
+        for a, b in _text_ranges(body):
+            if b > a:
+                runs[section, a] = body[a:b].decode("utf-16-le")
+    return runs, bodies, preview, compressed
+
+
+def edit_legacy_stage(stage, edits):
+    """Only called on a private file. Apply offsets from right to left per section."""
+    import olefile
+    import pythoncom
+    pythoncom.CoInitialize()
+    try:
+        with olefile.OleFileIO(str(stage)) as package:
+            runs, bodies, preview, compressed = legacy_runs(package)
+        changed = {}
+        # Floating tables may precede the title in PrvText. Match whole runs
+        # longest-first, never guess when counts disagree or positions overlap.
+        from collections import defaultdict
+        groups = defaultdict(list)
+        for key, text in runs.items():
+            groups[text].append(key)
+        patches = []
+        taken = bytearray(len(preview))
+        for text in sorted(groups, key=len, reverse=True):
+            positions = []
+            for match in re.finditer(re.escape(text), preview):
+                a, b = match.span()
+                if not any(taken[a:b]):
+                    positions.append((a, b))
+            if len(positions) != len(groups[text]):
+                if any(k in edits for k in groups[text]):
+                    raise ValueError("저장된 한글 미리 보기와 본문을 대조할 수 없습니다.")
+                continue
+            for key, (a, b) in zip(groups[text], positions):
+                taken[a:b] = bytes([1]) * (b-a)
+                if key in edits:
+                    patches.append((a, b, edits[key]))
+        if len(patches) != len(edits):
+            raise ValueError("한글 본문 위치가 바뀌었습니다.")
+        for start, end, value in sorted(patches, reverse=True):
+            if not value or not value.isprintable() or any(ord(c) > 65535 for c in value):
+                raise ValueError("한글 문단은 비우거나 제어 문자, 이모지를 넣을 수 없습니다.")
+            preview = preview[:start] + value + preview[end:]
+        changed[("PrvText",)] = preview.encode("utf-16-le")
+        for section, (body, trailer) in bodies.items():
+            keys = [k for k in edits if k[0] == section]
+            if not keys:
+                continue
+            for key in sorted(keys, reverse=True):
+                offset = key[1]
+                old = runs[key].encode("utf-16-le")
+                new = edits[key].encode("utf-16-le")
+                if len(old) == len(new):
+                    body = body[:offset] + new + body[offset+len(old):]
+                else:
+                    body = _resize_plain_paragraph(body, offset, old, new)
+            data = body
+            if compressed:
+                data = zlib.compress(body, wbits=-15)
+                if trailer:
+                    data += struct.pack("<II", zlib.crc32(body), len(body))
+            changed[section] = data
+        _commit_streams(stage, changed)
+        with olefile.OleFileIO(str(stage)) as check:
+            values = legacy_runs(check)[0]
+            if list(values.values()) != [edits.get(k, v) for k, v in runs.items()]:
+                raise ValueError("저장한 한글 문구가 일치하지 않습니다.")
+    finally:
+        pythoncom.CoUninitialize()
+
+
 def _source_digest(source):
     if source.stat().st_size > _FILE_LIMIT:
         raise ValueError("16 MB 이하의 HWP 파일을 선택해 주세요.")
@@ -302,14 +404,7 @@ def save_legacy_replacement_copy(source, destination, old, new):
             stage.chmod(stat.S_IREAD | stat.S_IWRITE)
         with olefile.OleFileIO(str(stage)) as before:
             changes = _prepare_copy(before, old, new)
-            names = {tuple(p) for p in before.listdir()}
-            expected = {p: hashlib.sha256(changes[p] if p in changes else before.openstream(p).read()).digest()
-                        for p in names if p != ("PrvImage",)}
-        _rewrite_streams(stage, changes, ("PrvImage",) in names)
-        with olefile.OleFileIO(str(stage)) as after:
-            saved = {tuple(p): hashlib.sha256(after.openstream(p).read()).digest() for p in after.listdir()}
-            if saved != expected:
-                raise OSError("서식과 본문의 보존 검사를 통과하지 못했습니다.")
+        _commit_streams(stage, changes)
         if _source_digest(source) != snapshot:
             raise OSError("원본이 바뀌었습니다. 다시 열어 주세요.")
         # Windows rename fails atomically when another process has created destination.

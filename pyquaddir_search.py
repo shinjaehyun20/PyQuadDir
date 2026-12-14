@@ -188,6 +188,10 @@ class Results(QWidget):
         layout.addWidget(self.view)
         self.summary = ""
 
+    def selected_file_paths(self):
+        rows = sorted({i.row() for i in self.view.selectionModel().selectedIndexes()})
+        return [self.model.paths[row] for row in rows]
+
     def path_menu(self, pos):
         index = self.view.indexAt(pos)
         if not index.isValid():
@@ -200,6 +204,7 @@ class Results(QWidget):
         text = "경로 복사" if len(paths) == 1 else f"경로 복사 ({len(paths)}개)"
         action = menu.addAction(self.win.command_icon("path", self.win.dark_mode), text)
         action.triggered.connect(lambda: self.win.copy_paths(paths))
+        menu.addAction("내용 찾기 및 바꾸기…\tCtrl+H").triggered.connect(lambda: self.win.open_replace(paths))
         menu.aboutToHide.connect(menu.deleteLater)
         menu.popup(self.view.viewport().mapToGlobal(pos))
 

@@ -10,6 +10,7 @@ KEYS = [
     ("Ctrl+Shift+K / Ctrl+Shift+L", "탭 복제 / 잠금 전환"),
     ("Alt+← / Alt+→ / Alt+↑ / Backspace", "뒤로 / 앞으로 / 상위 폴더 / 상위 폴더"),
     ("Ctrl+L / F5", "주소 선택 / 새로고침"),
+    ("Ctrl+H", "문서·선택 파일·폴더에서 내용 찾기 및 바꾸기"),
     ("Ctrl+F / F3 / Shift+F3", "찾기 / 다음 결과 / 이전 결과"),
     ("Enter / Ctrl+Enter / Esc", "검색 결과 위치 열기 / 다른 패널에서 열기 / 작업 취소"),
     ("Ctrl+C / Ctrl+X / Ctrl+V", "복사 / 잘라내기 / 붙여넣기"),

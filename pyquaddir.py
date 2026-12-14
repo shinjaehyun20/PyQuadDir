@@ -2815,7 +2815,7 @@ def run_pyqt6_app() -> None:
             pane.title_lbl.setToolTip(self.file_path)
             pane.name_heading.hide()
             header = pane.layout().itemAt(0).layout()
-            for button in (pane.btn_copy_path, pane.doc_editor.edit_button,
+            for button in (pane.btn_copy_path, pane.replace_button, pane.doc_editor.edit_button,
                            pane.btn_hwp_copy, pane.btn_native_edit):
                 header.insertWidget(header.indexOf(pane.btn_close), button)
             pane.btn_native_edit.setText("연결 앱에서 열기")
@@ -2832,6 +2832,8 @@ def run_pyqt6_app() -> None:
             pane.doc_editor.edit_button.setObjectName("EditSource")
             layout.addWidget(pane)
             pane.inspect_path(self.file_path)
+            QShortcut(QKeySequence("Ctrl+F"), self, activated=lambda: pane.find_document(False))
+            QShortcut(QKeySequence("Ctrl+H"), self, activated=pane.find_document)
 
         def done(self, result):
             if not self.viewer.doc_editor.request_leave():
@@ -5081,6 +5083,8 @@ def run_pyqt6_app() -> None:
                 menu_action(menu, "이름 바꾸기\tF2", self.rename_selected_item)
             elif selected and addons is not None:
                 menu_action(menu, "일괄 이름 바꾸기…\tCtrl+M", addons.open_multi_rename)
+            if hasattr(win, "open_replace"):
+                menu_action(menu, "내용 찾기 및 바꾸기…\tCtrl+H", win.open_replace, selected or [self.current_path])
             if selected:
                 menu_action(menu, "영구 삭제…\tDelete", self.delete_selected_items)
             else:
@@ -5511,6 +5515,12 @@ def run_pyqt6_app() -> None:
                 from pyquaddir_document_edit import DocumentEditPane
                 self.doc_editor = DocumentEditPane(self, lambda: self.inspect_path(self.doc_editor.target_path))
                 self.doc_editor.saved.connect(lambda path: self.main_window.show_status_message(f"저장됨 · {path}"))
+                self.replace_button = QToolButton(self)
+                self.replace_button.setText("찾기·바꾸기")
+                self.replace_button.setToolTip("문서에서 찾기(Ctrl+F) 및 바꾸기(Ctrl+H)")
+                self.replace_button.clicked.connect(lambda: self.find_document())
+                self.replace_button.hide()
+                tools_row.addWidget(self.replace_button)
                 tools_row.addWidget(self.doc_editor.edit_button)
                 self.btn_hwp_copy = QToolButton(self)
                 self.btn_hwp_copy.setText("문구 수정")
@@ -5736,6 +5746,34 @@ def run_pyqt6_app() -> None:
                 except Exception:
                     pass
 
+        def find_document(self, replace=True):
+            from pyquaddir_replace_ui import ReplaceDialog
+            edit = self.doc_editor
+            path = edit.document.path if edit.document else self.current_target_path
+            if not path:
+                return
+            if Path(path).suffix.lower() == ".pdf":
+                if self.rich and hasattr(self.rich, "query"):
+                    self.rich.query.setFocus()
+                    self.rich.query.selectAll()
+                if replace:
+                    QMessageBox.information(self, "PDF", "PDF에서는 본문 찾기만 지원합니다.")
+                return
+            if self.replace_button.isHidden():
+                return
+            initial = ""
+            for field in (edit.editor, self.text_preview, getattr(self.rich, "text", None)):
+                if field and field.isVisible() and field.textCursor().hasSelection():
+                    initial = field.textCursor().selectedText()
+                    break
+            dialog = ReplaceDialog(self, self.main_window, [path], editor=edit, replace=replace,
+                                   initial=initial if "\u2029" not in initial else "", from_view=True)
+            dialog.exec()
+            if dialog.changed:
+                self.main_window.refresh_all_panes()
+                self.inspect_path(str(path))
+            dialog.deleteLater()
+
         def _edit_hwp_copy(self):
             from pyquaddir_hwp_preview import show_legacy_editor
             original = self.current_target_path
@@ -5792,6 +5830,9 @@ def run_pyqt6_app() -> None:
                     self.last_page = self.rich.page.value()
                 self.clear_document()
                 extension = Path(path_str or "").suffix.lower()
+                from pyquaddir_replace import SUPPORTED
+                self.replace_button.setVisible(self.mode == "preview" and bool(path_str)
+                                               and (extension or Path(path_str).name.lower()) in SUPPORTED)
                 self.btn_hwp_copy.setVisible(self.mode == "preview" and extension == ".hwp" and os.name == "nt")
                 self.btn_native_edit.setVisible(self.mode == "preview" and (getattr(self, "standalone", False) or extension in {".hwp", ".hwpx", ".docx", ".pptx", ".xlsx", ".xlsm", ".pdf"}))
             self._inspect_seq += 1
@@ -7314,7 +7355,31 @@ def run_pyqt6_app() -> None:
             if t:
                 t.create_new_text_file(default_name)
 
+        def _document_focused(self):
+            pane = self.inspector_pane
+            focus = QApplication.focusWidget()
+            return (pane.isVisible() and focus and pane.isAncestorOf(focus)
+                    and (not pane.replace_button.isHidden() or
+                         Path(pane.current_target_path or "").suffix.lower() == ".pdf"))
+
+        def open_replace(self, paths=None):
+            from pyquaddir_replace_ui import ReplaceDialog
+            if not paths:
+                if self._document_focused():
+                    self.inspector_pane.find_document()
+                    return
+                tab = self.active_pane().tab_widget.currentWidget()
+                paths = tab.selected_file_paths() or [tab.current_path]
+            dialog = ReplaceDialog(self, self, paths)
+            dialog.exec()
+            if dialog.changed:
+                self.refresh_all_panes()
+            dialog.deleteLater()
+
         def open_search(self):
+            if self._document_focused():
+                self.inspector_pane.find_document(False)
+                return
             from pyquaddir_search import prompt
             prompt(self, globals())
 
@@ -7345,6 +7410,7 @@ def run_pyqt6_app() -> None:
             if hasattr(self, "jobs"):
                 QShortcut(QKeySequence("Esc"), self, activated=self.cancel_current)
                 QShortcut(QKeySequence("Ctrl+F"), self, activated=self.open_search)
+                QShortcut(QKeySequence("Ctrl+H"), self, activated=self.open_replace)
                 QShortcut(QKeySequence("F3"), self, activated=lambda: self.step_search(1))
                 QShortcut(QKeySequence("Shift+F3"), self, activated=lambda: self.step_search(-1))
             QShortcut(QKeySequence("Ctrl+1"), self, activated=lambda: self.set_layout_mode("quad"))
@@ -8119,6 +8185,20 @@ def run_pyqt6_app() -> None:
                             editor.save_button.click()
                             if note.read_text(encoding="utf-8") != "수정":
                                 raise RuntimeError("문서 저장 확인 실패")
+                            from pyquaddir_replace_ui import ReplaceDialog
+                            from pyquaddir_menu_selftest import wait_for_jobs
+                            batch = ReplaceDialog(win, win, [note])
+                            batch.find.setText("수정")
+                            batch.to.setText("변경")
+                            batch.run()
+                            wait_for_jobs(win)
+                            batch.apply(False)
+                            wait_for_jobs(win)
+                            checked_copy = left / "문서_수정.txt"
+                            if checked_copy.read_text(encoding="utf8") != "변경" or note.read_text(encoding="utf8") != "수정":
+                                raise RuntimeError("문서 바꾸기 사본 확인 실패")
+                            checked_copy.unlink()
+                            batch.deleteLater()
                             result = compare_directories(str(left), str(right), CompareOptions(verify_sha256=True))
                             dialog = open_pair_diff(win, result, result.entries[0], dark_mode=win.dark_mode)
                             patch = dialog.diff_bundle.get("unified_diff_text", "")

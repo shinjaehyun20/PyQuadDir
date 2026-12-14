@@ -107,7 +107,9 @@ def workbook(raw, max_rows=5000, max_cols=256):
     count = 0
     with package(raw) as book:
         names = book.namelist()
-        strings = [_text(si) for si in xml(book.read("xl/sharedStrings.xml"))] if "xl/sharedStrings.xml" in names else []
+        shared = list(xml(book.read("xl/sharedStrings.xml"))) if "xl/sharedStrings.xml" in names else []
+        strings = [_text(si) for si in shared]
+        styled = {i for i, si in enumerate(shared) if si.find(".//{*}r") is not None}
         styles = _styles(book)
         wb = xml(book.read("xl/workbook.xml"))
         mac = any(n.get("date1904") in ("1", "true") for n in wb.iterfind(".//{*}workbookPr"))
@@ -146,6 +148,7 @@ def workbook(raw, max_rows=5000, max_cols=256):
                     style = styles[idx] if 0 <= idx < len(styles) else {}
                     value = cell.findtext("{*}v", "")
                     formula = cell.find("{*}f")
+                    rich_string = kind == "s" and int(value) in styled
                     if kind == "inlineStr":
                         value = _text(cell)
                     elif kind == "s":
@@ -155,7 +158,7 @@ def workbook(raw, max_rows=5000, max_cols=256):
                     display = _format(value, style.get("format", ""), mac) if kind == "n" else value
                     if formula is not None and not display:
                         display = "=" + (formula.text or "")
-                    writable = (not protected and address and formula is None and kind in ("n", "s", "inlineStr")
+                    writable = (not rich_string and not protected and address and formula is None and kind in ("n", "s", "inlineStr")
                                 and not cell.attrib.keys() - {"r", "s", "t"}
                                 and cell.find(".//{*}r") is None and cell.find("{*}extLst") is None)
                     sheet.cells[rr, c] = (display, style, address if writable else None, value)
@@ -170,22 +173,34 @@ def workbook(raw, max_rows=5000, max_cols=256):
     return result
 
 
-def _replace_cell(data, address, text):
-    if not text or len(text) > 32767 or re.search(r"[\x00-\x08\x0b-\x1f]", text):
-        raise ValueError("빈 값이나 제어 문자가 있는 셀은 연결 앱에서 편집하세요.")
+def _replace_cells(data, changes):
     parser = expat.ParserCreate()
     offsets = []
     def start(tag, attrs):
-        if tag.split(":")[-1] == "c" and attrs.get("r") == address:
-            offsets.append([parser.CurrentByteIndex, tag, attrs.get("t", "n")])
+        address = attrs.get("r")
+        if tag.split(":")[-1] == "c" and address in changes:
+            offsets.append([parser.CurrentByteIndex, tag, attrs.get("t", "n"), address])
     def end(tag):
-        if offsets and len(offsets[-1]) == 3 and tag == offsets[-1][1]:
+        if offsets and len(offsets[-1]) == 4 and tag == offsets[-1][1]:
             offsets[-1].append(parser.CurrentByteIndex)
     parser.StartElementHandler, parser.EndElementHandler = start, end
     parser.Parse(data, True)
-    if len(offsets) != 1 or b"\0" in data[:32]:
+    if (len(offsets) != len(changes) or {row[3] for row in offsets} != set(changes)
+            or b"\0" in data[:32]):
         raise ValueError("셀 위치를 확인할 수 없습니다.")
-    left, tag, kind, right = offsets[0]
+    chunks, cursor = [], 0
+    for left, tag, kind, address, right in offsets:
+        if left < cursor:
+            raise ValueError("셀 위치가 겹칩니다.")
+        chunks.append(data[cursor:left])
+        value, cursor = _cell_xml(data, left, tag, kind, right, changes[address])
+        chunks.append(value)
+    return b"".join(chunks) + data[cursor:]
+
+
+def _cell_xml(data, left, tag, kind, right, text):
+    if not text or len(text) > 32767 or re.search(r"[\x00-\x08\x0b-\x1f]", text):
+        raise ValueError("빈 값이나 제어 문자가 있는 셀은 연결 앱에서 편집하세요.")
     opening = data[left:data.index(b">", left)+1]
     if not opening.endswith(b"/>"):
         right = data.index(b">", right)+1
@@ -195,28 +210,37 @@ def _replace_cell(data, address, text):
             f'<{prefix}is><{prefix}t xml:space="preserve">{escape(text)}</{prefix}t></{prefix}is>')
     opening = re.sub(rb"""\s+t\s*=\s*("[^"]*"|'[^']*')""", b"", opening.rstrip(b"/>"))
     value = opening + (b' t="n">' if number else b' t="inlineStr">') + (body + f"</{tag}>").encode()
-    return data[:left] + value + data[right:]
+    return value, right
 
 
 def cell_copy(path, raw, part, address, value, out):
     path, out = Path(path), Path(out)
     if path.suffix.lower() != ".xlsx" or out.suffix.lower() != ".xlsx":
         raise ValueError("XLSX 사본만 지원합니다.")
-    sheet = next(s for s in workbook(raw) if s.part == part)
-    if not address or sheet.cells[position(address)][2] != address:
-        raise ValueError("일반 값 셀만 수정할 수 있습니다.")
     if path.read_bytes() != raw:
         raise ValueError("파일이 변경되었습니다. 다시 열어 주세요.")
+    result = updated_workbook(raw, {(part, address): value})
+    with out.open("xb") as stream:
+        stream.write(result)
+
+
+def updated_workbook(raw, changes):
+    sheets = {s.part: s for s in workbook(raw)}
+    groups = {}
+    for (part, address), value in changes.items():
+        if not address or sheets[part].cells[position(address)][2] != address:
+            raise ValueError("일반 값 셀만 수정할 수 있습니다.")
+        groups.setdefault(part, {})[address] = value
     buf = BytesIO()
     with package(raw) as src, ZipFile(buf, "w") as dst:
         dst.comment = src.comment
         for info in src.infolist():
             data = src.read(info)
-            if info.filename == part:
-                data = _replace_cell(data, address, value)
+            if info.filename in groups:
+                data = _replace_cells(data, groups[info.filename])
             dst.writestr(copy.copy(info), data)
-    updated = next(s for s in workbook(buf.getvalue()) if s.part == part)
-    if updated.cells[position(address)][3] != value:
-        raise ValueError("사본의 셀 값을 확인하지 못했습니다.")
-    with out.open("xb") as stream:
-        stream.write(buf.getvalue())
+    updated = {s.part: s for s in workbook(buf.getvalue())}
+    for (part, address), value in changes.items():
+        if updated[part].cells[position(address)][3] != value:
+            raise ValueError("사본의 셀 값을 확인하지 못했습니다.")
+    return buf.getvalue()
