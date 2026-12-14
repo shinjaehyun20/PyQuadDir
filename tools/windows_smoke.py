@@ -30,6 +30,11 @@ u.CloseDesktop.argtypes = [w.HANDLE]
 def smoke(program, tk=False, *, hosted=False):
     profile = Path(tempfile.mkdtemp(prefix="pq-native-"))
     env = {k: v for k, v in os.environ.items() if not k.startswith(("QT_", "QDIR_"))}
+    if hosted:
+        if os.environ.get("GITHUB_EVENT_NAME") == "push":
+            env["QT_QPA_PLATFORM"] = "windows:fontengine=gdi"
+        else:
+            env["QT_STYLE_OVERRIDE"] = "Fusion"
     name = "pq" + uuid.uuid4().hex
     if hosted:
         if not (os.environ.get("GITHUB_ACTIONS") == "true" and
@@ -61,6 +66,7 @@ def smoke(program, tk=False, *, hosted=False):
                    "qwindows.dll", "QtWidgets.pyd"}
         next_sample = t
         main = []
+        last_sample = set()
 
         @callback
         def inspect(hwnd, _):
@@ -78,13 +84,16 @@ def smoke(program, tk=False, *, hosted=False):
             u.EnumDesktopWindows(desktop, inspect, 0)
             if main:
                 break
-            if pending and clock() >= next_sample:
+            if clock() >= next_sample:
                 next_sample = clock() + .075
                 try:
                     for module in win32process.EnumProcessModules(proc):
+                        if module in last_sample:
+                            continue
+                        last_sample.add(module)
                         filename = os.path.basename(win32process.GetModuleFileNameEx(proc, module))
-                        if filename in pending:
-                            pending.remove(filename)
+                        if filename in pending or clock() - t > .55:
+                            pending.discard(filename)
                             loaded[filename] = round((clock() - t)*1000)
                 except win32api.error:
                     pass  # Process loader is still initializing.

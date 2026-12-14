@@ -37,6 +37,8 @@ def build_runner_copy(work):
         ("                from pyquaddir_workspace_ui import install_workspace_ui", "extras"),
         ("    restore_without_focus = ", "show"),
         ("    status = app.exec()", "event_loop"),
+        ("            super().showEvent(event)", "show_event"),
+        ("            super().resizeEvent(event)", "resize_event"),
         ("            self.icon_provider = QFileIconProvider()", "provider"),
         ("            self._build_ui()\n            self.refresh_nav_icons()", "tab_ui"),
     ]:
