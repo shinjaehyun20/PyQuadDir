@@ -124,12 +124,12 @@ https://github.com/shinjaehyun20/PyQuadDir/releases/download/v{APP_VERSION}/{pre
     bundle = out / f"{prefix}-Windows-x64.zip"
     src = out / f"{prefix}-sources.zip"
     with ZipFile(bundle, "w", ZIP_DEFLATED) as archive, ZipFile(binary) as old:
-        for member in old.namelist():
-            if member.startswith("licenses/"):
-                archive.writestr(member, old.read(member))
         archive.write(launcher, exe.name)
         for path in sorted(internal.values()):
             archive.write(path, path.relative_to(portable).as_posix())
+        for member in old.namelist():
+            if member.startswith("licenses/"):
+                archive.writestr(member, old.read(member))
         archive.write("LICENSE", "LICENSE-PyQuadDir.txt")
         archive.writestr("README.txt", instructions)
         archive.writestr("source-manifest.json", metadata)

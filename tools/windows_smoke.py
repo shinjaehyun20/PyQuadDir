@@ -48,6 +48,10 @@ def smoke(program, tk=False):
             win32con.CREATE_UNICODE_ENVIRONMENT, env, str(program.parent), startup)
         thread.Close()
         observed = set()
+        loaded = {}
+        pending = {"python311.dll", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll",
+                   "qwindows.dll", "QtWidgets.pyd"}
+        next_sample = t
         main = []
 
         @callback
@@ -64,6 +68,16 @@ def smoke(program, tk=False):
             u.EnumDesktopWindows(desktop, inspect, 0)
             if main:
                 break
+            if pending and clock() >= next_sample:
+                next_sample = clock() + .075
+                try:
+                    for module in win32process.EnumProcessModules(proc):
+                        filename = os.path.basename(win32process.GetModuleFileNameEx(proc, module))
+                        if filename in pending:
+                            pending.remove(filename)
+                            loaded[filename] = round((clock() - t)*1000)
+                except win32api.error:
+                    pass  # Process loader is still initializing.
             time.sleep(.005)
         start = round((clock() - t)*1000, 2)
         assert main, (observed, win32process.GetExitCodeProcess(proc))
@@ -76,7 +90,7 @@ def smoke(program, tk=False):
         stop = round((clock() - t)*1000, 2)
         assert win32process.GetExitCodeProcess(proc) == 0
         state = json.loads((profile / ".qdir_session.json").read_text(encoding="utf8"))
-        result = dict(engine="tk" if tk else "default", window_ms=start, close_ms=stop,
+        result = dict(engine="tk" if tk else "default", window_ms=start, close_ms=stop, loaded_ms=loaded,
                       layout=state["layout_mode"], panes=len(state["pane_tabs"]), classes=sorted(observed))
         print(json.dumps(result), flush=True)
         assert not observed.intersection({"ConsoleWindowClass", "#32770"})
