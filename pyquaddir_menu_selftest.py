@@ -254,11 +254,6 @@ def _verify_search(win, root, snapshot):
     QTimer.singleShot(80, verify_prompt)
     prompt(win, win.file_work.api)
     _check(checked == ["1048576"], "Search size unit conversion")
-    for key, value in saved.items():
-        if value is None:
-            win.config.pop(key, None)
-        else:
-            win.config[key] = value
     page = pane.tab_widget.currentWidget()
     wait_for_jobs(win)
     view = page.view
@@ -279,6 +274,27 @@ def _verify_search(win, root, snapshot):
         page.resize(1050, 320)
         page.layout().activate()
         _check(page.grab().save(str(snapshot.with_name("search-details.png"))), "Search view capture")
+    def narrow_selection():
+        dialog = QApplication.activeModalWidget()
+        try:
+            dialog.findChild(QComboBox, "search_scope").setCurrentIndex(2)
+            buttons = dialog.findChild(QDialogButtonBox)
+            next(b for b in buttons.buttons() if b.text() == "찾기").click()
+        finally:
+            if dialog and dialog.isVisible():
+                dialog.reject()
+    QTimer.singleShot(60, narrow_selection)
+    prompt(win, win.file_work.api)
+    wait_for_jobs(win)
+    narrowed = pane.tab_widget.currentWidget()
+    _check(narrowed is not page and set(narrowed.model.paths) == set(page.selected_file_paths()),
+           "Search within selected sorted results")
+    pane.close_tab(pane.tab_widget.indexOf(narrowed))
+    for key, value in saved.items():
+        if value is None:
+            win.config.pop(key, None)
+        else:
+            win.config[key] = value
     view.setCurrentIndex(model.index(0, 4))
     page.reveal(False)
     wait_for_jobs(win)

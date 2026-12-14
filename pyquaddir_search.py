@@ -386,9 +386,9 @@ def start(win, pane, root, selected, options, api):
 
 def prompt(win, api):
     pane = win.active_pane()
-    tab = pane.current_tab()
-    root = pane.tab_widget.currentWidget().current_path
-    selected = tab.selected_file_paths() if tab else []
+    tab = pane.tab_widget.currentWidget()
+    root = tab.current_path
+    selected = tab.selected_file_paths() if hasattr(tab, "selected_file_paths") else []
     dialog = QDialog(win)
     dialog.setWindowTitle("파일 찾기")
     dialog.setObjectName("FileSearch")
@@ -423,6 +423,16 @@ def prompt(win, api):
     scope.addItems(["현재 폴더 안의 파일만", "현재 폴더와 모든 하위 폴더",
                     f"선택한 항목 {len(selected)}개만 (폴더는 하위까지)"])
     scope.setCurrentIndex(opts.get("scope", 1))
+
+    def show_scope(index):
+        if index == 2:
+            location.setText(f"검색 위치   선택한 파일 및 폴더 {len(selected)}개")
+            location.setToolTip("\n".join(map(str, selected[:10])))
+        else:
+            location.setText("검색 위치   " + display_path(str(root)))
+            location.setToolTip(str(root))
+    scope.currentIndexChanged.connect(show_scope)
+    show_scope(scope.currentIndex())
     form.addRow("어디에서 찾을까요?", scope)
     help_line = QLabel("입력한 조건을 모두 만족하는 파일을 찾습니다. 필요 없는 칸은 비워 두세요.")
     help_line.setWordWrap(True)
