@@ -175,7 +175,9 @@ class WorkspaceUI:
                     suffix = os.sep.join(parts[-depth:])
                     if not any(p == _path_key(suffix) or p.endswith(os.sep + _path_key(suffix)) for p in other_paths):
                         break
-                name = f"{name} · {suffix}"
+                from pyquaddir_shared import display_path
+                friendly = display_path(page.current_path)
+                name = f"{name} · {friendly if friendly != page.current_path else suffix}"
             action = tab_menu.addAction(f"{i + 1}. {_menu_text(name)}")
             action.setCheckable(True)
             action.setChecked(page is tab)

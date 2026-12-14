@@ -34,6 +34,16 @@ def test_display_only_changes_drive_target_paths():
         assert shared.display_path(path) == path
 
 
+def test_id_levels_and_duplicate_tabs():
+    root = r"G:\.shortcut-targets-by-id"
+    assert shared.is_index_path(root)
+    assert shared.is_index_path(root + r"\target1")
+    peers = [root + r"\target1\개발", root + r"\target2\개발"]
+    assert not shared.is_index_path(peers[0])
+    assert [shared.shared_tab_label(p, peers) for p in reversed(peers)] == ["개발 (공유 2)", "개발 (공유 1)"]
+    assert shared.shared_tab_label(r"D:\일반\개발", peers) is None
+
+
 def test_cancel_and_partial_access(tmp_path, monkeypatch):
     index = tmp_path / shared.INDEX
     good = index / "id-one" / "유지"

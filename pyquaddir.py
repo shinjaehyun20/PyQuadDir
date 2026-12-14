@@ -3182,7 +3182,7 @@ def run_pyqt6_app() -> None:
                     item = self.item(idx.row(), 0)
                     if item is not None:
                         full_path = item.data(Qt.ItemDataRole.UserRole)
-                        if full_path and os.path.isdir(full_path):
+                        if full_path and (item.data(Qt.ItemDataRole.UserRole + 1) or os.path.isdir(full_path)):
                             self.middleClickedFolder.emit(full_path)
                             return
 
@@ -3586,7 +3586,7 @@ def run_pyqt6_app() -> None:
                 item = self.itemAt(pos)
                 if item is not None:
                     full_path = item.data(Qt.ItemDataRole.UserRole)
-                    if full_path and os.path.isdir(full_path):
+                    if full_path and (item.data(Qt.ItemDataRole.UserRole + 1) or os.path.isdir(full_path)):
                         self.middleClickedFolder.emit(full_path)
                         return
 
@@ -4186,9 +4186,8 @@ def run_pyqt6_app() -> None:
             allow_missing_file_parent: bool = True,
         ) -> bool:
             if self.current_path and hasattr(self.main_window, "open_shared"):
-                from pyquaddir_shared import shared_parts
-                parts = shared_parts(path_str)
-                if len(parts) == 2 or (len(parts) == 3 and Path(self.current_path).parent == Path(path_str)):
+                from pyquaddir_shared import INDEX, is_index_path
+                if INDEX in str(path_str).lower() and is_index_path(normalize_user_input_path(path_str)):
                     self.address_edit.set_location(self.current_path)
                     self.main_window.open_shared()
                     return False
@@ -4894,7 +4893,8 @@ def run_pyqt6_app() -> None:
 
         def _activate_path(self, full_path: str) -> None:
             norm_p = safe_norm_path(full_path)
-            if os.path.isdir(norm_p):
+            from pyquaddir_shared import is_index_path
+            if is_index_path(norm_p) or os.path.isdir(norm_p):
                 self.navigate_to(norm_p, record_history=True)
                 return
 
@@ -6201,7 +6201,7 @@ def run_pyqt6_app() -> None:
             tab.statusUpdated.connect(lambda text: self.main_window.show_status_message(text)
                                       if self.current_tab() is tab and self.main_window.active_pane_index == self.pane_index else None)
             tab.selectionChangedSignal.connect(self.main_window.on_active_selection_changed)
-            tab.openInNewTabRequested.connect(self.add_new_tab)
+            tab.openInNewTabRequested.connect(self._open_folder_tab)
             tab.paneActivated.connect(lambda: self.paneActivated.emit(self.pane_index))
 
             idx = self.tab_widget.addTab(tab, self._short_tab_name(target))
@@ -6210,6 +6210,13 @@ def run_pyqt6_app() -> None:
             self._update_tab_title(tab, target)
             self.main_window.save_config()
             return tab
+
+        def _open_folder_tab(self, path):
+            from pyquaddir_shared import is_index_path
+            if hasattr(self.main_window, "open_shared") and is_index_path(path):
+                self.main_window.open_shared(new_tab=True)
+            else:
+                self.add_new_tab(path)
 
         def close_tab(self, index: int) -> None:
             if self.tab_widget.count() <= 1:
@@ -6329,7 +6336,8 @@ def run_pyqt6_app() -> None:
                     if x != path_str and (Path(x).name or x).casefold() == name.casefold()
                 ]
                 if same_leaf and p.parent and p.parent.name:
-                    name = f"{p.parent.name}/{name}"
+                    from pyquaddir_shared import shared_tab_label
+                    name = shared_tab_label(path_str, peer_paths) or f"{p.parent.name}/{name}"
             return name
 
     # -----------------------------------------------------------------------

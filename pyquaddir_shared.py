@@ -32,6 +32,19 @@ def shared_parts(path):
     return p.parts
 
 
+def is_index_path(path):
+    return len(shared_parts(path)) in (2, 3)
+
+
+def shared_tab_label(path, peers):
+    parts = shared_parts(path)
+    if len(parts) != 4:
+        return None
+    shared = sorted({p for p in peers if len(shared_parts(p)) == 4
+                     and PureWindowsPath(p).name.casefold() == parts[-1].casefold()})
+    return f"{parts[-1]} (공유 {shared.index(path)+1})" if path in shared else parts[-1]
+
+
 def display_path(path):
     parts = shared_parts(path)
     if len(parts) < 4:
@@ -71,7 +84,7 @@ def discover(stop, emit):
 
 
 class SharedFolders(QDialog):
-    def __init__(self, win):
+    def __init__(self, win, new_tab=False):
         super().__init__(win)
         self.win = win
         self.pane = win.active_pane()
@@ -119,14 +132,14 @@ class SharedFolders(QDialog):
         close = QPushButton("닫기")
         for button in (self.new_tab, self.open_here, close, self.reload_button):
             button.setAutoDefault(False)
-        self.open_here.setDefault(True)
+        (self.new_tab if new_tab else self.open_here).setDefault(True)
         controls.addWidget(self.new_tab)
         controls.addStretch()
         controls.addWidget(close)
         controls.addWidget(self.open_here)
         layout.addLayout(controls)
         self.query.textChanged.connect(self.filter_list)
-        self.listing.itemActivated.connect(lambda _: self.open_folder(False))
+        self.listing.itemActivated.connect(lambda _: self.open_folder(new_tab))
         self.new_tab.clicked.connect(lambda: self.open_folder(True))
         self.open_here.clicked.connect(lambda: self.open_folder(False))
         close.clicked.connect(self.reject)
@@ -215,6 +228,6 @@ class SharedFolders(QDialog):
         self.win.jobs.start(self, "shared", check, None, enter, self.failed)
 
 
-def show_shared(win):
-    dialog = SharedFolders(win)
+def show_shared(win, new_tab=False):
+    dialog = SharedFolders(win, new_tab)
     dialog.open()

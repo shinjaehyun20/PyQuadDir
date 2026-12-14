@@ -145,7 +145,7 @@ def help_dialog(win):
 
 def install(win, icon):
     from pyquaddir_shared import show_shared
-    win.open_shared = lambda: show_shared(win)
+    win.open_shared = lambda new_tab=False: show_shared(win, new_tab)
     win.command_icon = icon
     bar = win.cmd_tb
     win.menuBar().hide()
