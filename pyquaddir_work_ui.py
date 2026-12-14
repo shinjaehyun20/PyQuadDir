@@ -328,7 +328,14 @@ class Work(QObject):
         try:
             self.store.save()
         except Exception as exc:
-            return self.ask("작업 상태 저장 실패", f"{exc}\n작업 상태를 저장하지 않고 닫을까요?")
+            if not self.ask("작업 상태 저장 실패", f"{exc}\n작업 상태를 저장하지 않고 닫을까요?"):
+                return False
+        self.drag = None
+        for bar in self.bars:
+            if not sip.isdeleted(bar):
+                bar.removeEventFilter(self)
+        self.bars.clear()
+        self.links.clear()
         return True
 
     def locked(self, tab):

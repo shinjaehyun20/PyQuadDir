@@ -8330,7 +8330,14 @@ def run_pyqt6_app() -> None:
             win.close()
             app.exit(status)
         QTimer.singleShot(180, _finish_self_test)
-    sys.exit(app.exec())
+    status = app.exec()
+    # Tear down the widget tree while the QApplication and its platform
+    # integration still exist, before SystemExit releases the Python frames.
+    if hasattr(win, "metaObject"):
+        from PyQt6 import sip
+        if not sip.isdeleted(win):
+            sip.delete(win)
+    sys.exit(status)
 
 
 # ===========================================================================
