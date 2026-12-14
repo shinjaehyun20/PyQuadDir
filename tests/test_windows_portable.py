@@ -50,7 +50,8 @@ def build_runner_copy(work):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows desktop required")
 def test_unpacked_window(tmp_path, capsys):
-    if os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
+    hosted = os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+    if hosted:
         bundle = build_runner_copy(tmp_path)
     else:
         bundle = ROOT/"dist"/f"PyQuadDir-v{APP_VERSION}-Windows-x64.zip"
@@ -64,31 +65,16 @@ def test_unpacked_window(tmp_path, capsys):
         assert any(name.startswith("licenses/") for name in archive.namelist())
         archive.extractall("\\\\?\\" + str(tmp_path/"unpacked"))
         exe = tmp_path/"unpacked"/"PyQuadDir.exe"
-    run = subprocess.run([sys.executable, ROOT/"tools"/"windows_smoke.py", exe],
+    args = [sys.executable, ROOT/"tools"/"windows_smoke.py", exe]
+    run = subprocess.run(args + (["--hosted-desktop"] if hosted else []),
                          check=True, capture_output=True, text=True, timeout=55)
     qt, tk = [json.loads(line) for line in run.stdout.splitlines() if line.startswith("{")]
     with capsys.disabled():
         print(f"Windows ZIP | Qt {qt['window_ms']} ms | Tk {tk['window_ms']} ms | {qt['loaded_ms']}", flush=True)
     assert qt["engine"] == "default" and qt["panes"] == tk["panes"] == 4
-    if qt["window_ms"] > 3000 and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
-        # Only after timing the packaged first launch, diagnose expensive UI
-        # calls on the hosted VM. Never open a diagnostic window locally.
+    if hosted:
+        # Compare the isolated desktop used for non-interactive local checks.
+        private = subprocess.run(args, check=True, capture_output=True, text=True, timeout=55)
         with capsys.disabled():
-            subprocess.run([sys.executable, "-c", """
-import cProfile, pstats, sys, tempfile
-from PyQt6.QtWidgets import QApplication
-from PyQt6.QtGui import QFontDatabase
-import pyquaddir as app
-app.set_active_profile(profile_dir=tempfile.mkdtemp())
-pr = cProfile.Profile()
-def report(qt):
-    pr.disable()
-    print('Korean font families:', QFontDatabase.families(QFontDatabase.WritingSystem.Korean))
-    pstats.Stats(pr).strip_dirs().sort_stats('tottime').print_stats(20)
-    pstats.Stats(pr).strip_dirs().sort_stats('cumtime').print_stats(20)
-    return 0
-QApplication.exec = report
-pr.enable()
-app.run_pyqt6_app()
-"""], cwd=ROOT, env=dict(os.environ, QT_QPA_PLATFORM="windows"), timeout=35)
+            print("Secondary desktop (second launch)", private.stdout.splitlines()[0], flush=True)
     assert qt["window_ms"] <= 3000, qt

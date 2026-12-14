@@ -1,4 +1,4 @@
-"""Launch a local Windows candidate on a private, never-activated desktop."""
+"""Launch on a private desktop locally and the login desktop of a hosted CI VM."""
 import ctypes as c
 from ctypes import wintypes as w
 import json
@@ -27,17 +27,25 @@ u.EnumDesktopWindows.argtypes = [w.HANDLE, callback, w.LPARAM]
 u.CloseDesktop.argtypes = [w.HANDLE]
 
 
-def smoke(program, tk=False):
+def smoke(program, tk=False, *, hosted=False):
     profile = Path(tempfile.mkdtemp(prefix="pq-native-"))
     env = {k: v for k, v in os.environ.items() if not k.startswith(("QT_", "QDIR_"))}
     name = "pq" + uuid.uuid4().hex
-    desktop = u.CreateDesktopW(name, None, None, 0, 0x1ff, None)
+    if hosted:
+        if not (os.environ.get("GITHUB_ACTIONS") == "true" and
+                os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"):
+            raise RuntimeError("Only a disposable GitHub-hosted VM may use the login desktop")
+        u.GetThreadDesktop.restype = w.HANDLE
+        desktop = u.GetThreadDesktop(win32api.GetCurrentThreadId())
+    else:
+        desktop = u.CreateDesktopW(name, None, None, 0, 0x1ff, None)
     if not desktop:
         raise c.WinError(c.get_last_error())
     proc = None
     try:
         startup = win32process.STARTUPINFO()
-        startup.lpDesktop = name
+        if not hosted:
+            startup.lpDesktop = name
         args = [str(program), "--profile-dir", str(profile)]
         if tk:
             args += ["--engine", "tk", "--self-test-gui"]
@@ -56,6 +64,8 @@ def smoke(program, tk=False):
 
         @callback
         def inspect(hwnd, _):
+            if hosted and win32process.GetWindowThreadProcessId(hwnd)[1] != pid:
+                return True
             if win32gui.IsWindowVisible(hwnd):
                 title = win32gui.GetWindowText(hwnd)
                 cls = win32gui.GetClassName(hwnd)
@@ -102,10 +112,12 @@ def smoke(program, tk=False):
             if win32event.WaitForSingleObject(proc, 0) != 0:
                 win32api.TerminateProcess(proc, 1)
             proc.Close()
-        u.CloseDesktop(desktop)
+        if not hosted:
+            u.CloseDesktop(desktop)
 
 
 if __name__ == "__main__":
     program = Path(sys.argv[1]).resolve(strict=True)
-    smoke(program)
-    smoke(program, True)
+    hosted = "--hosted-desktop" in sys.argv[2:]
+    smoke(program, hosted=hosted)
+    smoke(program, True, hosted=hosted)
