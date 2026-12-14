@@ -43,19 +43,24 @@ def probe(module, folder):
             win._set_active_pane(0)
             tab = win.active_pane().current_tab()
             tab.refresh()
+            from pyquaddir_menu_selftest import wait_for_jobs
+            wait_for_jobs(win)
             win.toggle_inspector_pane('details', True)
             app.processEvents()
             # Real itemSelectionChanged -> DirectoryTab signal -> main window.
             row = next(i for i in range(tab.table.rowCount()) if name in tab.table.item(i, 0).text())
             tab.table.selectRow(row)
             app.processEvents()
+            wait_for_jobs(win)
             inspector = win.inspector_pane
             assert q.safe_norm_path(inspector.current_target_path) == q.safe_norm_path(str(files / name))
             assert inspector.name_heading.toPlainText() == name
             assert inspector.name_heading.wordWrapMode() == QTextOption.WrapMode.WrapAnywhere
             assert inspector.meta_label.wordWrapMode() == QTextOption.WrapMode.WrapAnywhere
             assert not inspector.img_label.isVisible()
+            win.set_clipboard_files([str(files / name)], "move")
             QTest.mouseClick(inspector.btn_copy_path, Qt.MouseButton.LeftButton)
+            assert not win.clipboard_paths and win.clipboard_mode == "copy"
             assert q.safe_norm_path(app.clipboard().text()) == q.safe_norm_path(str(files / name))
             for width, height in [(1520,940), (360,780), (780,360)]:
                 win.close_inspector_pane()
@@ -68,6 +73,7 @@ def probe(module, folder):
                     win._apply_theme()
                     win.toggle_inspector_pane('details', True)
                     app.processEvents()
+                    wait_for_jobs(win)
                     rect = inspector.geometry()
                     assert win.centralWidget().rect().contains(rect), (width, rect, win.centralWidget().rect())
                     close_pos = inspector.btn_close.mapTo(win.centralWidget(), QPoint(0,0))

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Q-Dir Desktop Explorer v3.1 통합 자동 검증 테스트 스위트 (test_q_dir_v31.py)
+PyQuadDir v3.1 통합 자동 검증 테스트 스위트 (test_q_dir_v31.py)
 ==========================================================================
 Windows 및 Linux(Headless Qt/Xvfb) 환경에서 다음 10대 핵심 항목을 실증 테스트합니다:
   [TC-01] 한글 파일·폴더·빈 폴더 ZIP / TAR.GZ / TAR 왕복 및 구형 CP949 ZIP 복원
@@ -578,7 +578,7 @@ class QDirV31VerificationSuite(unittest.TestCase):
         )
 
         # 4) UI/UX 핵심 기능 보존 검증 (4분할 균등 폭/분할선 동기화, 다크모드 즐겨찾기, Enter 실행, Ctrl+휠 8단계, ElidedLabel)
-        qdir_source = (SCRIPT_DIR / "q_dir.py").read_text(encoding="utf-8")
+        qdir_source = Path(q_dir.__file__).read_text(encoding="utf-8")
         self.assertEqual(
             q_dir.ZOOM_WHEEL_ORDER,
             ["details", "list", "content", "tiles", "small_icons", "medium_icons", "large_icons", "extra_large_icons"],

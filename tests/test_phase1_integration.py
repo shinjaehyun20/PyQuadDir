@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-PyQuadDir v3.3.0 Phase 1 Integration & Regression Test Suite (`test_phase1_integration.py`)
+PyQuadDir v3.4.0 Phase 1 Integration & Regression Test Suite (`test_phase1_integration.py`)
 ===========================================================================================
 듀얼 모드(Dual-Mode) 통합 검증 스위트:
   1. [Mode A — AST + Stateful Qt6/Tk Semantic Harness]:
      `PyQt6` / `tkinter` 미설치 CI 샌드박스에서도 실제 `pyquaddir.py`, `q_dir.py`, `pyquaddir_addons.py`,
      `build_exe.py`의 AST 및 런타임 코드를 100% 직접 컴파일·구동하여 다음 계약을 전수 검증합니다:
-       - `APP_VERSION == "3.3.0"` 유지 및 `pyquaddir.py` ↔ `q_dir.py` 4줄 브랜딩 외 완전 동일성
+       - `APP_VERSION == "3.4.0"` 유지 및 `pyquaddir.py` ↔ `q_dir.py` 공통 진입점 확인
        - `build_exe.py`의 `PyQt6` 단일 바인딩 계약, `--hidden-import=pyquaddir_xray_diff`, `packaging_environment()`,
          `--system-msvc-runtime` 보존
        - `pyquaddir_addons.py` 쓰기 안전성 핵심 함수 4종(`_copy_file_exclusive_no_overwrite`, `export_file_list_safe`,
@@ -23,8 +23,8 @@ PyQuadDir v3.3.0 Phase 1 Integration & Regression Test Suite (`test_phase1_integ
        - `PyQuadDirAddonController` `250ms` 디바운스 + `AsyncScanCoordinator` 백그라운드 레이더 스캔,
          파일명 셀(`item(row, 0).text()`) 및 `UserRole` 무오염 + `유형` 컬럼(`[Git M]`, `[Δ M]`, `[Δ N건]`) 배지 표기,
          레이더 갱신 시 다중 선택·포커스 행·스크롤 위치 완벽 보존
-       - `"Δ 변경된 항목만 보기 (Ctrl+Shift+D)"` 필터 토글, `🧰 도구 ▾` / 우클릭 메뉴 4종 액션,
-         모달리스 Diff 상세 다이얼로그(`Ctrl+D`) 및 클립보드 Unified Diff 복사
+       - `"Δ 변경된 항목만 보기 (Ctrl+Shift+D)"` 필터 토글, `도구 ▾` / 우클릭 메뉴 4종 액션,
+         모달리스 Diff 상세 다이얼로그(`Ctrl+D`) 및 클립보드 변경 비교 복사
        - Tkinter 폴백(`install_tk_addons`, `_tk_save_snapshot`, `_tk_show_change_summary`) 및 `atexit` / `closeEvent`
          `AsyncScanCoordinator.shutdown()` 정상 정리
   2. [Mode B — Real PyQt6 Offscreen GUI Subprocess Probe]:
@@ -357,7 +357,7 @@ def build_reference_xray_diff_module(
         chg = int(radar.get("total_changed", 0)) if isinstance(radar, dict) else 0
         return (
             f"<div class='pyquaddir-dir-xray' data-theme='{theme_tag}'>"
-            f"<h3>📂 X-Ray: {html.escape(str(xray.get('dir_name', '')))}</h3>"
+            f"<h3>X-Ray: {html.escape(str(xray.get('dir_name', '')))}</h3>"
             f"<p>폴더 {xray.get('dir_count', 0)}개 · 파일 {xray.get('file_count', 0)}개 · 변경 {chg}건</p>"
             f"</div>"
         )
@@ -1923,6 +1923,9 @@ def build_phase1_qt_harness() -> Tuple[Dict[str, Any], Any]:
 
 def load_entry_bundle(entry_filename: str) -> Tuple[Any, Dict[str, Any], Dict[str, Any], Dict[str, Any], Any]:
     target_file = ROOT / entry_filename
+    if entry_filename == 'q_dir.py':
+        import q_dir
+        target_file = Path(q_dir.__file__)
     mod_name = f"_phase1_entry_{target_file.stem}"
     spec = importlib.util.spec_from_file_location(mod_name, str(target_file))
     assert spec is not None and spec.loader is not None
@@ -2138,20 +2141,15 @@ def load_entry_bundle(entry_filename: str) -> Tuple[Any, Dict[str, Any], Dict[st
 class TestPhase1ContractsAndPackaging(unittest.TestCase):
     def test_01_version_and_entry_parity_preserved(self) -> None:
         import build_exe
-        pyq_text = (ROOT / "pyquaddir.py").read_text(encoding="utf-8")
-        qdir_text = (ROOT / "q_dir.py").read_text(encoding="utf-8")
-
-        self.assertIn('APP_VERSION = "3.3.0"', pyq_text)
-        self.assertIn('APP_VERSION = "3.3.0"', qdir_text)
-        self.assertEqual(build_exe.APP_VERSION, (3, 3, 0, 0))
-
-        pyq_lines = pyq_text.splitlines()
-        qdir_lines = qdir_text.splitlines()
-        self.assertEqual(len(pyq_lines), len(qdir_lines))
-        diffs = [(i + 1, a, b) for i, (a, b) in enumerate(zip(pyq_lines, qdir_lines)) if a != b]
-        self.assertEqual(len(diffs), 4, f"Unexpected drift between pyquaddir.py and q_dir.py: {diffs}")
-        for _, line_a, line_b in diffs:
-            self.assertEqual(line_a.replace("PyQuadDir Desktop Explorer", "Q-Dir Desktop Explorer"), line_b)
+        import pyquaddir, q_dir, tomllib
+        expected = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
+        self.assertIs(q_dir.main, pyquaddir.main)
+        self.assertLessEqual(len((ROOT / "q_dir.py").read_text().splitlines()), 10)
+        self.assertEqual(pyquaddir.APP_VERSION, expected)
+        self.assertEqual(build_exe.APP_VERSION, (*map(int, expected.split(".")), 0))
+        for file, marker in [("README.md", "Source-v"), ("STATUS.md", "Source Version**: `v"),
+                             ("version_info.txt", "FileVersion', '")]:
+            self.assertIn(marker + expected, (ROOT / file).read_text("utf-8"))
 
     def test_02_build_exe_pyqt6_only_and_xray_diff_packaging(self) -> None:
         import build_exe
@@ -2435,7 +2433,7 @@ class TestPhase1ASTIntegration(unittest.TestCase):
                 inspector.inspect_path(str(self.clean_dir))
                 stale_seq = inspector._inspect_seq
                 self.assertTrue(inspector.html_browser.isVisible())
-                self.assertIn("X-Ray", inspector.html_browser.toHtml())
+                self.assertIn("폴더 분석", inspector.html_browser.toHtml())
                 # Immediately switch to workspace before clean_dir finishes
                 inspector.inspect_path(str(self.workspace))
                 ctrl.wait_for_radar_scans(timeout=3.0)
@@ -2537,10 +2535,10 @@ class TestPhase1ASTIntegration(unittest.TestCase):
             self.assertEqual(len(ctx_menu.submenus), 1)
             act_texts = [a.text() for a in ctx_menu.submenus[0].actions]
             for expected_label in (
-                "📸 현재 폴더 기준선(Snapshot) 저장 (Ctrl+Shift+S)",
-                "🗑️ 현재 폴더 기준선(Snapshot) 해제",
+                "현재 폴더 기준선 저장 (Ctrl+Shift+S)",
+                "현재 폴더 기준선 해제",
                 "Δ 변경 항목만 필터링 토글 (Ctrl+Shift+D)",
-                "🔀 선택 파일 변경점(Diff) 상세 창 열기 (Ctrl+D)",
+                "선택 파일 변경 비교 (Ctrl+D)",
             ):
                 self.assertTrue(any(expected_label in t for t in act_texts), f"Missing menu item: {expected_label}")
 
@@ -2563,7 +2561,7 @@ class TestPhase1ASTIntegration(unittest.TestCase):
             tk_app = tk_cls()
             self.assertTrue(getattr(tk_app, "_tk_addons_installed", False))
             menu_labels = [lbl for lbl, _ in tk_app.m_tools.commands]
-            self.assertIn("📸 현재 폴더 기준선(Snapshot) 저장", menu_labels)
+            self.assertIn("현재 폴더 기준선 저장", menu_labels)
             self.assertIn("Δ 변경 항목 요약 보기", menu_labels)
 
             tk_tab = types.SimpleNamespace(
@@ -2743,8 +2741,10 @@ def _run_real_pyqt6_offscreen_probe(module_name: str, work_folder: Path) -> None
             assert not snap_dir.exists(), "Snapshots dir must not exist before save"
 
             # Save snapshot & create changes
+            from pyquaddir_menu_selftest import wait_for_jobs
             ctrl.save_current_directory_snapshot()
-            assert snap_dir.exists()
+            wait_for_jobs(win)
+            assert snap_dir.exists() and any(snap_dir.iterdir())
             (repo / long_name).write_text("baseline line 1\nadded line 2\n", encoding="utf-8", newline="\n")
             (sub / "mod.py").write_text("X = 2\n", encoding="utf-8", newline="\n")
 
@@ -2752,16 +2752,17 @@ def _run_real_pyqt6_offscreen_probe(module_name: str, work_folder: Path) -> None
             ctrl._invalidate_radar_cache_for_tree(str(repo))
             ctrl.schedule_tab_radar_scan(tab, immediate=True)
             ctrl.wait_for_radar_scans(timeout=4.0)
-            app.processEvents()
+            from pyquaddir_menu_selftest import wait_for_jobs
+            wait_for_jobs(win)
 
             row = next(i for i in range(tab.table.rowCount()) if tab.table.item(i, 0).text() == long_name)
             assert "[" in tab.table.item(row, 2).text()
             tab.table.selectRow(row)
-            app.processEvents()
+            wait_for_jobs(win)
 
             # Verify details regression at 780x420
             win.resize(780, 360)
-            app.processEvents()
+            wait_for_jobs(win)
             tab.table.verticalScrollBar().setValue(12)
             before = (
                 win.active_pane_index,
@@ -2770,7 +2771,7 @@ def _run_real_pyqt6_offscreen_probe(module_name: str, work_folder: Path) -> None
                 tab.table.verticalScrollBar().value(),
             )
             win.toggle_inspector_pane("details", True)
-            app.processEvents()
+            wait_for_jobs(win)
             insp = win.inspector_pane
             assert not insp.btn_diff_mode.isVisible()
             assert not insp.img_label.isVisible()
@@ -2780,7 +2781,7 @@ def _run_real_pyqt6_offscreen_probe(module_name: str, work_folder: Path) -> None
             vbar = insp.meta_label.verticalScrollBar()
             assert vbar.maximum() > 0
             QTest.mouseClick(insp.btn_close, Qt.MouseButton.LeftButton)
-            app.processEvents()
+            wait_for_jobs(win)
             after = (
                 win.active_pane_index,
                 win.active_pane().tab_widget.currentIndex(),
@@ -2792,27 +2793,27 @@ def _run_real_pyqt6_offscreen_probe(module_name: str, work_folder: Path) -> None
             # Verify preview inline diff & directory X-Ray
             win.resize(1520, 940)
             win.toggle_inspector_pane("preview", True)
-            app.processEvents()
+            wait_for_jobs(win)
             assert insp.btn_diff_mode.isVisible()
             assert insp.html_browser.isVisible()
             assert "added line 2" in insp.html_browser.toPlainText()
 
             QTest.mouseClick(insp.btn_diff_mode, Qt.MouseButton.LeftButton)
-            app.processEvents()
+            wait_for_jobs(win)
             assert insp.text_preview.isVisible()
 
             insp.inspect_path(str(repo))
             ctrl.wait_for_radar_scans(timeout=4.0)
-            app.processEvents()
+            wait_for_jobs(win)
             assert insp.html_browser.isVisible()
 
             # Detailed diff dialog + clipboard copy
             tab.select_specific_file(str(repo / long_name))
             dlg = ctrl.open_selected_file_diff_dialog(modal=False)
-            app.processEvents()
+            wait_for_jobs(win)
             assert dlg is not None and dlg.isVisible()
             QTest.mouseClick(dlg.btn_copy_diff, Qt.MouseButton.LeftButton)
-            app.processEvents()
+            wait_for_jobs(win)
             assert "+added line 2" in app.clipboard().text()
         except BaseException:
             import traceback

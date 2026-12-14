@@ -94,9 +94,9 @@ def probe(module, phase, folder):
 
             name = "가나다 프로젝트 배포 후보"
             if phase == "write":
-                assert button.text() == "#3 ▾"
+                assert button.text() == "#3 ▼"
                 select_menu("패널 이름 바꾸기", value="개발팀")
-                assert button.text() == "개발팀 ▾" and pane.pane_title == "개발팀"
+                assert button.text() == "개발팀 ▼" and pane.pane_title == "개발팀"
                 select_menu("현재 탭 이름 바꾸기", value=name)
                 page = tabs.currentWidget()
                 QTest.mouseClick(pane.btn_new_tab, Qt.MouseButton.LeftButton)
@@ -107,7 +107,7 @@ def probe(module, phase, folder):
                 assert tabs.tabToolTip(0).startswith(name + " 2")
                 assert "운영" in tabs.tabText(1)
                 select_menu("이 탭 잠금", context_tab=0)
-                assert "🔒" in tabs.tabText(0) and name in tabs.tabText(0)
+                assert "[잠금]" in tabs.tabText(0) and name in tabs.tabText(0)
                 tabs.tabCloseRequested.emit(0)
                 assert tabs.count() == 2
                 select_menu("탭 잠금 해제", context_tab=0)
@@ -152,7 +152,7 @@ def probe(module, phase, folder):
                 assert tabs.count() == 10
                 select_menu("이 패널만 보기")
             else:
-                assert button.text() == "개발팀 ▾" and len(ui.compact) == 1 and 2 in ui.compact
+                assert button.text() == "개발팀 ▼" and len(ui.compact) == 1 and 2 in ui.compact
                 assert tabs.count() == 10 and tabs.currentIndex() == 1
                 assert "운영" in tabs.tabText(0) and name + " 2" in tabs.tabToolTip(1)
                 assert all(p.isVisible() for p in win.panes) and win.current_layout_mode == "quad"
@@ -162,7 +162,51 @@ def probe(module, phase, folder):
                 select_menu("현재 탭 이름 바꾸기", value="")
                 assert "data" in tabs.tabText(1)
                 select_menu("패널 이름 바꾸기", value="")
-                assert button.text() == "#3 ▾"
+                assert button.text() == "#3 ▼"
+            if phase == "read":
+                popup = win.createPopupMenu()
+                assert not any("스위처" in a.text() for a in popup.actions())
+                assert not hasattr(win, "mobile_switcher_tb")
+                win.resize(1440, 830)
+                next(a for a in win.layout_menu.actions() if "가로 한 줄" in a.text()).trigger()
+                QTest.qWait(100)
+                splitter = win.main_splitter
+                assert splitter.orientation() == Qt.Orientation.Horizontal
+                assert [splitter.widget(i) for i in range(splitter.count())] == win.panes
+                assert max(splitter.sizes()) - min(splitter.sizes()) <= 1
+                splitter.moveSplitter(460, 1)
+                QTest.qWait(60)
+                widths = splitter.sizes()
+                assert widths[0] > widths[1] + 90, widths
+                for panel in win.panes:
+                    t = panel.current_tab()
+                    assert t.filter_edit.geometry().right() < t.width()
+                    assert t.address_edit.geometry().right() < t.filter_edit.x()
+                ui._focus(pane)
+                ui.restore_focus()
+                win.set_layout_mode("quad")
+                win.set_layout_mode("4h")
+                QTest.qWait(70)
+                assert splitter.sizes() == widths, (widths, splitter.sizes())
+                win.resize(895, 600)
+                win.toggle_inspector_pane("details", True)
+                QTest.qWait(70)
+                assert win.inspector_pane.isVisible() and not splitter.isVisible()
+                win.close_inspector_pane()
+                assert splitter.isVisible()
+                for width, label, visible in ((360, "#4", [3]), (780, "#1 · #2", [0, 1])):
+                    win.resize(width, 520)
+                    QTest.qWait(80)
+                    header = ui.header_buttons[win.active_pane_index].menu()
+                    header.aboutToShow.emit()
+                    next(a for a in header.actions() if a.text().startswith(label)).trigger()
+                    assert [i for i, panel in enumerate(win.panes) if panel.isVisible()] == visible
+                win.resize(1440, 830)
+                QTest.qWait(80)
+                assert win.current_layout_mode == "4h" and splitter.sizes() == widths
+                win.equalize_splitters()
+                assert max(splitter.sizes()) - min(splitter.sizes()) <= 1
+                win.set_layout_mode("quad")
             win.close()
             saved = json.loads((profile / ".qdir_session.json").read_text(encoding="utf-8"))
             assert saved["existing_preference"] == "유지" and saved["layout_mode"] == "quad"

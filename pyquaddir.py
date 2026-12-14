@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 r"""
-PyQuadDir Desktop Explorer v3.3.0 (Quad-View File Manager for Windows)
+PyQuadDir Desktop Explorer (Quad-View File Manager for Windows)
 ================================================================
 [v3.1 보안·무결성·트랜잭션 아카이브 엔진 & 프로필 격리/호환 패치 (기준본 v3.0 B3810E3827B1)]
 1. [사전 전수 검사 (Pre-Write Full Inspection)] 첫 바이트 쓰기 전 ZIP·TAR 모든 엔트리 및 대상 경로 검증:
@@ -24,7 +24,7 @@ PyQuadDir Desktop Explorer v3.3.0 (Quad-View File Manager for Windows)
      Ctrl+마우스 휠 보기 전환, QRubberBand 드래그 선택, 360px/780px 반응형 뷰포트, 긴 한글 파일명 크기 안정성 유지.
    - Qt↔Tk 엔진 전환 시 상대 엔진의 보기·창·탭·즐겨찾기 설정을 지우지 않고 병합 보존합니다.
    - `--profile-dir <DIR>` / `--config <FILE>` / `QDIR_PROFILE_DIR` / `QDIR_CONFIG_PATH` 지정 시 사용자 홈(`~`)과
-     실행 파일 인접 설정(`.qdir_session.json`)을 일절 읽거나 쓰지 않습니다.
+     실행 파일 인접 설정(`.pyquaddir_session.json`, `.qdir_session.json`)을 일절 읽거나 쓰지 않습니다.
 ================================================================
 [v3.0 멀티 에이전트 오케스트레이션 통합 업데이트 — 5대 UX/기능 패치 & 모던 UI 리서치 반영]
 1. [세션 #1] 다크모드 즐겨찾기 바 가시성 100% 보장 (FavToolbar 전용 QSS + 인라인 고대비 스타일):
@@ -34,11 +34,10 @@ PyQuadDir Desktop Explorer v3.3.0 (Quad-View File Manager for Windows)
    - 이미 선택된 항목 위에서 드래그할 때만 다른 패널로 파일 이동/복사(Drag & Drop)가 시작됩니다.
 3. [세션 #2] 스마트폰 원격 브라우저 360px(세로) / 780px(가로) 반응형 뷰포트 엔진:
    - 최소 창 크기를 320x420px로 완화하고, 창 폭에 따라 자동으로:
-     • <= 520px (360px 세로): 1분할(single) + 상단 [#1][#2][#3][#4] 원터치 패널 스위처 바 + 아이콘 툴바 축약 + 부가 컬럼(유형/수정일) 자동 숨김
-     • 521~860px (780px 가로): 좌/우 2분할(2h) + 상단 [1·2번 창 보기]<->[3·4번 창 보기] 페어 스위처 + 슬림 툴바/필터
-     • > 860px (데스크톱): 4분할(quad) 및 전체 컬럼/버튼 자동 복원 (레이아웃 메뉴에서 360px/780px/1520px 원클릭 프리셋 테스트 지원)
+     • 520px 이하에서는 1분할, 521~860px에서는 좌우 2분할. 패널 번호 메뉴로 전환합니다.
+     • 860px 초과에서는 선택한 레이아웃과 가로 한 줄의 패널 비율을 복원합니다.
 4. [세션 #3] 디렉토리·파일 다중 압축(.zip / .tar.gz / .tar) 및 스마트 압축 풀기 엔진:
-   - 상단 [🗜️ 압축/해제 ▾] 버튼, 우클릭 메뉴, 단축키(Alt+F5 압축 / Alt+F6 해제) 지원.
+   - 상단 [압축/해제 ▼] 버튼, 우클릭 메뉴, 단축키(Alt+F5 압축 / Alt+F6 해제) 지원.
    - 현재 폴더 풀기, '<파일명>/' 하위 폴더 생성 후 풀기, [1~4번 다른 패널로 즉시 압축 풀기] 지원.
    - 구형 알집/Windows ZIP의 한글 파일명(CP949/EUC-KR) 자동 감지 복원 및 Zip Slip 경로 탈출 차단.
 5. [세션 #1] 디폴트(자세히) 및 타일(Tiles)·아이콘 보기 영역 확장 & 텍스트/아이콘 밀림 해결:
@@ -48,10 +47,11 @@ PyQuadDir Desktop Explorer v3.3.0 (Quad-View File Manager for Windows)
 직접 제어하는 데스크톱 4분할(Quad) 다중 탭 파일 탐색기입니다.
 
 [v2.5 핵심 업데이트 — 종료 전 디렉터리 세션 완벽 복원 & 창 크기 튐 방지 & 4분할 상하 너비 동기화]
-1. 종료 전 열어둔 디렉터리/탭/활성 상태 실시간 자동 저장 및 재실행 시 100% 복원:
+1. 종료 전 디렉터리/탭/활성 상태 저장과 재실행 시 복원:
    - 폴더 이동·탭 추가·탭 닫기·탭 전환·종료 시점마다 각 패널(1~4번 창)의 열린 탭 경로, 활성 탭 번호,
-     패널별 보기 모드, 창 크기 및 위치를 사용자 홈(`~/.qdir_py_config.json`)과 실행 파일 폴더(`.qdir_session.json`)에
-     동시 저장하여 재실행 시 마지막 작업 디렉터리가 그대로 열립니다.
+     패널별 보기 모드, 창 크기 및 위치를 설정 후보에 저장합니다. 홈의 `.qdir_py_config.json`과
+     `.pyquaddir_config.json`, 실행 폴더의 `.pyquaddir_session.json`과 `.qdir_session.json`을 지원합니다.
+     격리 프로필을 쓰면 그 안의 세션과 설정만 사용합니다.
 2. 텍스트 길이에 따른 창/패널 크기 튐(Jumping) 현상 완벽 제거 (`ElidedLabel` & `QSizePolicy.Ignored`):
    - 긴 폴더 경로와 상태 요약 텍스트를 폭에 맞춰 말줄임표(`...`)로 렌더링하는 `ElidedLabel`을 도입하고,
      모든 패널과 상태바의 최소 폭 힌트(`minimumSizeHint`)를 텍스트 길이와 분리하여 긴 폴더에 들어가도
@@ -76,7 +76,7 @@ PyQuadDir Desktop Explorer v3.3.0 (Quad-View File Manager for Windows)
      `SoftCamp`, `MarkAny` 등 — 감리/PMO 문서에서 빈번), 확장자 불일치(실제 내용은 HTML/XLS인데 확장자만
      .xlsx인 경우)를 1ms 만에 판별하여 왜 안 열리는지 정확한 원인과 해결책을 즉시 안내합니다.
 4. 내장 Excel(`.xlsx`) 표 뷰어 & 내장 HTML/텍스트 뷰어 탑재:
-   - 외부 프로그램 없이도 `.xlsx` 엑셀 시트 내용, `.html` 웹 문서, `.md`/`.txt`를 Q-Dir 내부에서
+   - 외부 프로그램 없이도 `.xlsx` 엑셀 시트 내용, `.html` 웹 문서, `.md`/`.txt`를 PyQuadDir 내부에서
      즉시 표와 렌더링 화면으로 열람할 수 있습니다.
 5. 주소창 `file:///` 및 `%20` URL 인코딩 자동 해독 & 다단계 안전 삭제(`safe_delete_path`) 지원.
 """
@@ -111,7 +111,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 # ---------------------------------------------------------------------------
 CONFIG_PATH = Path.home() / ".qdir_py_config.json"
 APP_NAME = "PyQuadDir Desktop Explorer"
-APP_VERSION = "3.3.0"
+from pyquaddir_version import APP_VERSION
 RELEASES_URL = "https://github.com/shinjaehyun20/PyQuadDir/releases/latest"
 
 IMAGE_EXTENSIONS = {
@@ -734,6 +734,7 @@ def compress_items_to_archive(
                     elif src_p.is_dir():
                         wrote_any = False
                         for root, dirs, files in os.walk(src, followlinks=False):
+                            dirs[:] = [d for d in dirs if not d.casefold().startswith(".pyquaddir-")]
                             rel_root = os.path.relpath(root, src_p.parent).replace("\\", "/")
                             if not dirs and not files:
                                 zinfo = zipfile.ZipInfo(rel_root.rstrip("/") + "/")
@@ -764,7 +765,9 @@ def compress_items_to_archive(
             with tarfile.open(tmp_archive, mode_w) as tf:
                 for src in valid_srcs:
                     src_p = Path(src)
-                    tf.add(src, arcname=src_p.name, recursive=True)
+                    tf.add(src, arcname=src_p.name, recursive=True,
+                           filter=lambda info: None if any(part.casefold().startswith(".pyquaddir-")
+                                                            for part in Path(info.name).parts) else info)
                     item_count += 1
 
         # 커밋 직전 기존 아카이브 존재 여부 재확인 (동시 충돌 방어, 기존 파일 삭제 절대 금지)
@@ -1611,7 +1614,7 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
         win_err = getattr(exc, "winerror", None)
         return {
             "status": "cloud_offline",
-            "title": "☁️ 클라우드 파일 스트리밍(다운로드) 실패",
+            "title": "클라우드 파일 스트리밍(다운로드) 실패",
             "detail": (
                 f"'{p.name}' 파일은 현재 PC에 저장되지 않은 '구글 드라이브 온라인 전용(스트리밍)' 파일입니다.\n"
                 f"현재 Google Drive 데스크톱 프로그램이 오프라인이거나 연결이 끊겨 있어(WinError {win_err}) "
@@ -1631,7 +1634,7 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
         if stat_size > 0 or is_cloud_placeholder:
             return {
                 "status": "cloud_offline",
-                "title": "☁️ 구글 드라이브 스트리밍 데이터 미수신 (0 바이트 응답)",
+                "title": "구글 드라이브 스트리밍 데이터 미수신 (0 바이트 응답)",
                 "detail": (
                     f"'{p.name}' 파일의 목록상 크기는 {format_size(stat_size)}이지만, "
                     f"실제 파일 데이터를 읽었을 때 0 바이트가 반환되었습니다.\n\n"
@@ -1644,7 +1647,7 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
             }
         return {
             "status": "empty",
-            "title": "⚠️ 내용이 비어 있는 0 바이트(0 B) 파일",
+            "title": "내용이 비어 있는 0 바이트(0 B) 파일",
             "detail": (
                 f"'{p.name}' 파일은 실제 크기가 0 B인 빈 파일입니다.\n"
                 f"내용이 전혀 없기 때문에 브라우저(HTML)에서는 빈 화면으로 열리고, "
@@ -1658,7 +1661,7 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
     if len(head) >= 64 and all(b == 0 for b in head):
         return {
             "status": "cloud_offline",
-            "title": "☁️ 미동기화 클라우드 파일 (NULL 블록 감지)",
+            "title": "미동기화 클라우드 파일 (NULL 블록 감지)",
             "detail": (
                 f"'{p.name}' 파일의 데이터 영역이 모두 빈 값(0x00)으로 채워져 있습니다.\n"
                 f"구글 드라이브(G:) 동기화가 완료되지 않았거나 오프라인 상태에서 캐시가 깨진 파일입니다."
@@ -1682,7 +1685,7 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
         if marker_bytes in head_upper:
             return {
                 "status": "drm_encrypted",
-                "title": f"🔒 기업/기관 문서보안(DRM) 암호화 파일 ({drm_name})",
+                "title": f"기업/기관 문서보안(DRM) 암호화 파일 ({drm_name})",
                 "detail": (
                     f"'{p.name}' 파일은 [{drm_name}]으로 암호화되어 있는 보안 문서입니다.\n"
                     f"(파일 헤더: {header_hex})\n\n"
@@ -1700,12 +1703,12 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
             if b"<HTML" in head_upper or b"<!DOCTYPE HTML" in head_upper:
                 return {
                     "status": "ext_mismatch",
-                    "title": "⚠️ 확장자 불일치 (.pdf 이름이지만 실제 내용은 웹 HTML 문서)",
+                    "title": "확장자 불일치 (.pdf 이름이지만 실제 내용은 웹 HTML 문서)",
                     "detail": (
                         f"'{p.name}' 파일은 확장자가 .pdf로 되어 있으나, 실제 내부 데이터는 PDF(`%PDF-`)가 아니라 "
                         f"웹 페이지(HTML) 코드입니다.\n(헤더: {header_hex})\n\n"
                         f"• 원인: 웹사이트나 클라우드에서 다운로드할 때 로그인/오류 웹페이지가 .pdf 확장자로 저장된 경우입니다.\n"
-                        f"• 아래 [🌐 내장 뷰어로 내용 확인] 버튼을 누르면 파일 안에 어떤 텍스트/웹페이지가 들어있는지 바로 볼 수 있습니다."
+                        f"• 아래 [내장 뷰어로 내용 확인] 버튼을 누르면 파일 안에 어떤 텍스트/웹페이지가 들어있는지 바로 볼 수 있습니다."
                     ),
                     "suggested_ext": ".html",
                     "header_hex": header_hex,
@@ -1713,7 +1716,7 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
             if head[:4] == b"PK\x03\x04":
                 return {
                     "status": "ext_mismatch",
-                    "title": "⚠️ 확장자 불일치 (.pdf 이름이지만 실제 내용은 ZIP/오피스 포맷)",
+                    "title": "확장자 불일치 (.pdf 이름이지만 실제 내용은 ZIP/오피스 포맷)",
                     "detail": (
                         f"'{p.name}' 파일은 확장자가 .pdf이지만 실제 파일 헤더는 ZIP/Office(`PK\\x03\\x04`) 형식입니다.\n"
                         f"Adobe Acrobat에서는 열리지 않으며 확장자를 원래 형식으로 변경해야 합니다."
@@ -1723,7 +1726,7 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
                 }
             return {
                 "status": "corrupted",
-                "title": "⚠️ 유효한 PDF 헤더(`%PDF-`)가 없는 손상/암호화 파일",
+                "title": "유효한 PDF 헤더(`%PDF-`)가 없는 손상/암호화 파일",
                 "detail": (
                     f"'{p.name}' 파일 시작 부분에 표준 PDF 시그니처(`%PDF-`)가 존재하지 않습니다.\n"
                     f"• 실제 파일 시작 바이트(HEX): {header_hex}\n\n"
@@ -1739,13 +1742,13 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
             # 구형 Excel 97-2003 (.xls) 또는 비밀번호/IRM 암호화된 오피스 문서(OLE2 Compound Document)
             return {
                 "status": "ext_mismatch",
-                "title": "⚠️ 구형 엑셀(.xls) 형식 또는 암호 보호된 문서 (확장자 불일치)",
+                "title": "구형 엑셀(.xls) 형식 또는 암호 보호된 문서 (확장자 불일치)",
                 "detail": (
                     f"'{p.name}' 파일은 확장자가 `.xlsx`로 되어 있지만, 실제 내부 바이너리 구조는 "
                     f"ZIP(`.xlsx`)이 아니라 **OLE2 복합 문서(`.xls` 구형 엑셀 또는 암호 설정 문서, 헤더: D0 CF 11 E0)**입니다!\n\n"
                     f"• 원인: 최신 Microsoft Excel은 실제 구조가 `.xls`인 파일의 이름만 `.xlsx`로 되어 있으면 보안 정책상 "
                     f"'파일 형식 또는 파일 확장명이 잘못되어 열 수 없습니다'라며 실행을 차단합니다.\n"
-                    f"• 해결: 아래 [🔧 .xls 확장자로 사본 만들어 바로 열기] 버튼을 누르면 즉시 정상 실행됩니다!"
+                    f"• 해결: 아래 [.xls 확장자로 사본 만들어 바로 열기] 버튼을 누르면 즉시 정상 실행됩니다!"
                 ),
                 "suggested_ext": ".xls",
                 "header_hex": header_hex,
@@ -1754,11 +1757,11 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
             # 웹 시스템(PMO/ERP)에서 엑셀 다운로드 시 흔히 발생하는 HTML Table -> .xlsx 저장 케이스
             return {
                 "status": "ext_mismatch",
-                "title": "⚠️ 웹 표(HTML) 형식의 엑셀 파일 (확장자 불일치)",
+                "title": "웹 표(HTML) 형식의 엑셀 파일 (확장자 불일치)",
                 "detail": (
                     f"'{p.name}' 파일은 확장자가 `.xlsx`이지만, 실제 내용은 그룹웨어/PMO 웹 시스템에서 내려받은 **HTML 표(`<table ...>`)** 데이터입니다!\n\n"
                     f"• 원인: Excel에서 `.xlsx` 확장자는 반드시 ZIP(OOXML) 구조만 허용하므로, HTML 표가 들어있으면 '확장명이 잘못되었다'며 열기를 거부합니다.\n"
-                    f"• 해결: 아래 [🌐 내장 뷰어로 바로 보기] 또는 [🔧 .xls / .html로 사본 열어보기]를 클릭하세요!"
+                    f"• 해결: 아래 [내장 뷰어로 바로 보기] 또는 [.xls / .html로 사본 열어보기]를 클릭하세요!"
                 ),
                 "suggested_ext": ".xls",
                 "header_hex": header_hex,
@@ -1766,7 +1769,7 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
         if head[:4] != b"PK\x03\x04":
             return {
                 "status": "corrupted",
-                "title": "⚠️ 표준 Excel(.xlsx) 헤더가 아닌 파일",
+                "title": "표준 Excel(.xlsx) 헤더가 아닌 파일",
                 "detail": (
                     f"'{p.name}' 파일이 표준 `.xlsx` (PK ZIP) 구조를 가지고 있지 않습니다.\n"
                     f"• 파일 시작 바이트(HEX): {header_hex}\n\n"
@@ -1788,7 +1791,8 @@ def diagnose_file_health(file_path: str) -> Dict[str, object]:
 def read_text_file_smart(file_path: str, max_bytes: int = 262144) -> Tuple[str, str]:
     """UTF-8, UTF-8-SIG, CP949, UTF-16 순으로 텍스트/HTML 파일을 안전하게 읽어 (내용, 인코딩)을 반환합니다."""
     try:
-        raw = Path(file_path).read_bytes()[:max_bytes]
+        with open(file_path, "rb") as stream:
+            raw = stream.read(max_bytes)
     except Exception as exc:
         return f"파일 읽기 오류: {exc}", "오류"
     if not raw:
@@ -1802,104 +1806,12 @@ def read_text_file_smart(file_path: str, max_bytes: int = 262144) -> Tuple[str, 
 
 
 def parse_xlsx_preview_sheets(file_path: str, max_rows: int = 200) -> Tuple[List[Tuple[str, List[List[str]]]], str]:
-    """
-    외부 패키지 없이 Python 표준 `zipfile` + `xml.etree.ElementTree`만으로
-    `.xlsx` 엑셀 파일의 시트 목록과 셀 데이터를 추출합니다.
-    반환값: ([(시트명, 2차원 문자열 배열), ...], 오류메시지)
-    """
-    norm_p = safe_norm_path(file_path)
+    """Compatibility adapter; the two Qt surfaces share the sparse sheet model."""
+    from pyquaddir_sheets import workbook
     try:
-        with zipfile.ZipFile(norm_p, "r") as zf:
-            # 1) 공유 문자열(sharedStrings.xml) 파싱
-            shared_strings: List[str] = []
-            if "xl/sharedStrings.xml" in zf.namelist():
-                ss_xml = zf.read("xl/sharedStrings.xml")
-                ss_root = ET.fromstring(ss_xml)
-                for si in ss_root.iter():
-                    if si.tag.endswith("}si") or si.tag == "si":
-                        texts = [
-                            t.text or ""
-                            for t in si.iter()
-                            if (t.tag.endswith("}t") or t.tag == "t") and t.text
-                        ]
-                        shared_strings.append("".join(texts))
-
-            # 2) 시트 이름(workbook.xml) 파싱
-            sheet_names: List[str] = []
-            if "xl/workbook.xml" in zf.namelist():
-                wb_xml = zf.read("xl/workbook.xml")
-                wb_root = ET.fromstring(wb_xml)
-                for elem in wb_root.iter():
-                    if elem.tag.endswith("}sheet") or elem.tag == "sheet":
-                        s_name = elem.attrib.get("name", f"Sheet{len(sheet_names)+1}")
-                        sheet_names.append(s_name)
-
-            # 3) xl/worksheets/sheet*.xml 파싱
-            ws_files = sorted(
-                [n for n in zf.namelist() if n.startswith("xl/worksheets/sheet") and n.endswith(".xml")]
-            )
-            result_sheets: List[Tuple[str, List[List[str]]]] = []
-
-            def _col_letters_to_idx(cell_ref: str) -> int:
-                letters = "".join(ch for ch in cell_ref if ch.isalpha()).upper()
-                idx = 0
-                for ch in letters:
-                    idx = idx * 26 + (ord(ch) - ord("A") + 1)
-                return max(0, idx - 1)
-
-            for s_idx, ws_path in enumerate(ws_files):
-                title = sheet_names[s_idx] if s_idx < len(sheet_names) else f"Sheet{s_idx+1}"
-                ws_root = ET.fromstring(zf.read(ws_path))
-                rows_data: List[List[str]] = []
-                max_col_seen = 0
-
-                for row_elem in ws_root.iter():
-                    if not (row_elem.tag.endswith("}row") or row_elem.tag == "row"):
-                        continue
-                    if len(rows_data) >= max_rows:
-                        break
-                    row_dict: Dict[int, str] = {}
-                    for c_elem in row_elem:
-                        if not (c_elem.tag.endswith("}c") or c_elem.tag == "c"):
-                            continue
-                        ref = c_elem.attrib.get("r", "")
-                        col_i = _col_letters_to_idx(ref) if ref else len(row_dict)
-                        c_type = c_elem.attrib.get("t", "")
-                        val_str = ""
-                        for child in c_elem:
-                            if child.tag.endswith("}v") or child.tag == "v":
-                                raw_v = child.text or ""
-                                if c_type == "s":
-                                    try:
-                                        s_i = int(raw_v)
-                                        val_str = shared_strings[s_i] if 0 <= s_i < len(shared_strings) else raw_v
-                                    except Exception:
-                                        val_str = raw_v
-                                else:
-                                    val_str = raw_v
-                            elif child.tag.endswith("}is") or child.tag == "is":
-                                texts = [
-                                    t.text or ""
-                                    for t in child.iter()
-                                    if (t.tag.endswith("}t") or t.tag == "t") and t.text
-                                ]
-                                val_str = "".join(texts)
-                        row_dict[col_i] = val_str
-                        if col_i + 1 > max_col_seen:
-                            max_col_seen = min(50, col_i + 1)
-
-                    if row_dict:
-                        row_list = [row_dict.get(c, "") for c in range(max_col_seen)]
-                        rows_data.append(row_list)
-
-                # 열 개수 정규화
-                for r in rows_data:
-                    if len(r) < max_col_seen:
-                        r.extend([""] * (max_col_seen - len(r)))
-
-                result_sheets.append((title, rows_data))
-
-            return result_sheets, ""
+        sheets = workbook(Path(file_path).read_bytes(), max_rows=max_rows, max_cols=50)
+        return [(sheet.title, [[sheet.cells.get((r, c), ("",))[0] for c in range(1, sheet.cols + 1)]
+                               for r in range(1, sheet.rows + 1)]) for sheet in sheets], ""
     except Exception as exc:
         return [], str(exc)
 
@@ -2062,7 +1974,7 @@ def set_active_profile(
 ) -> None:
     """
     테스트 전용 프로필 폴더(`--profile-dir` / `QDIR_PROFILE_DIR`) 또는 단일 설정 파일(`--config` / `QDIR_CONFIG_PATH`)을
-    활성화합니다. 지정된 경우 사용자 홈(`~`)이나 실행 파일 인접(`.qdir_session.json`)을 절대 읽거나 쓰지 않습니다.
+    활성화합니다. 지정된 경우 사용자 홈(`~`)이나 실행 파일 인접(`.pyquaddir_session.json`, `.qdir_session.json`)을 절대 읽거나 쓰지 않습니다.
     """
     global _ACTIVE_PROFILE_DIR, _ACTIVE_CONFIG_PATH
     _ACTIVE_CONFIG_PATH = Path(safe_norm_path(config_path)) if config_path else None
@@ -2282,11 +2194,11 @@ def resolve_restorable_dir(path_str: str) -> Optional[str]:
 def get_default_favorites() -> List[Dict[str, str]]:
     home = Path.home()
     candidates = [
-        ("🏠 홈 폴더", home),
-        ("🖥️ 바탕화면", home / "Desktop"),
-        ("📥 다운로드", home / "Downloads"),
-        ("📄 문서", home / "Documents"),
-        ("🖼️ 사진", home / "Pictures"),
+        ("홈 폴더", home),
+        ("바탕화면", home / "Desktop"),
+        ("다운로드", home / "Downloads"),
+        ("문서", home / "Documents"),
+        ("사진", home / "Pictures"),
     ]
     favs: List[Dict[str, str]] = []
     for name, path in candidates:
@@ -2502,8 +2414,7 @@ def match_color_hex(
 
 def get_initial_4_paths() -> List[str]:
     home = Path.home()
-    drives = get_mounted_drives()
-    first_drive = str(drives[0]["root"]) if drives else str(home)
+    first_drive = home.anchor or str(home)
     return [
         first_drive,
         str(home / "Desktop") if (home / "Desktop").is_dir() else str(home),
@@ -2543,7 +2454,7 @@ def _check_or_install_pyqt6() -> bool:
     install = False
     if platform.system() == "Windows":
         try:
-            res = ctypes.windll.user32.MessageBoxW(0, msg, "Q-Dir 실행 엔진 선택", 0x24)
+            res = ctypes.windll.user32.MessageBoxW(0, msg, "PyQuadDir 실행 엔진 선택", 0x24)
             install = (res == 6)
         except Exception:
             install = False
@@ -2565,7 +2476,7 @@ def _check_or_install_pyqt6() -> bool:
 
 
 # ===========================================================================
-# 1. PyQt6 기반 메인 Q-Dir 엔진
+# 1. PyQt6 기반 메인 PyQuadDir 엔진
 # ===========================================================================
 def run_pyqt6_app() -> None:
     from PyQt6.QtCore import (
@@ -2733,7 +2644,14 @@ def run_pyqt6_app() -> None:
         accent_purple = QColor("#C084FC" if dark_mode else "#7C3AED")
         accent_red = QColor("#F87171" if dark_mode else "#DC2626")
 
-        if kind == "new":
+        if kind in ("cut", "copy", "paste", "rename", "filter", "path", "view", "light", "dark", "favorite"):
+            from pyquaddir_controls import paint_command
+            paint_command(p, kind, size, fg_main, accent_blue, accent_amber)
+        elif kind == "search":
+            p.setPen(QPen(accent_blue, 2))
+            p.drawEllipse(QRectF(2, 2, size - 8, size - 8))
+            p.drawLine(size - 8, size - 8, size - 2, size - 2)
+        elif kind == "new":
             pen = QPen(accent_blue, 1.8)
             p.setPen(pen)
             p.setBrush(QColor(37, 99, 235, 45))
@@ -2757,17 +2675,6 @@ def run_pyqt6_app() -> None:
             p.drawLine(QPointF(11.0, 12.5), QPointF(14.0, 16.0))
             p.drawLine(QPointF(17.0, 12.5), QPointF(14.0, 16.0))
 
-        elif kind == "view":
-            pen = QPen(accent_blue, 1.8)
-            p.setPen(pen)
-            p.setBrush(QColor(56, 189, 248, 55))
-            p.drawRoundedRect(QRectF(2.5, 2.5, 6.5, 6.5), 1.5, 1.5)
-            p.drawRoundedRect(QRectF(11.0, 2.5, 6.5, 6.5), 1.5, 1.5)
-            p.setPen(QPen(fg_main, 1.8))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(QRectF(2.5, 11.0, 6.5, 6.5), 1.5, 1.5)
-            p.drawRoundedRect(QRectF(11.0, 11.0, 6.5, 6.5), 1.5, 1.5)
-
         elif kind == "preview":
             p.setPen(QPen(fg_main, 1.8))
             p.setBrush(Qt.BrushStyle.NoBrush)
@@ -2785,6 +2692,11 @@ def run_pyqt6_app() -> None:
             for y_pos in (7.0, 10.0, 13.0):
                 p.drawLine(QPointF(12.2, y_pos), QPointF(15.8, y_pos))
 
+        elif kind == "4h":
+            p.setPen(Qt.PenStyle.NoPen)
+            for index, color in enumerate((accent_blue, accent_green, accent_amber, accent_purple)):
+                p.setBrush(color)
+                p.drawRoundedRect(QRectF(1 + index * 4.7, 2, 3.7, 16), 1, 1)
         elif kind == "layout":
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(accent_blue)
@@ -2845,56 +2757,12 @@ def run_pyqt6_app() -> None:
         p.end()
         return QIcon(pix)
 
-    THUMBNAIL_CACHE: Dict[Tuple[str, int, int], QIcon] = {}
-
-    def get_entry_icon_or_thumbnail(
-        icon_provider: QFileIconProvider,
-        path_str: str,
-        is_dir: bool,
-        ext: str,
-        mtime: float,
-        icon_px: int,
-        show_icons: bool = True,
-    ) -> QIcon:
+    def get_entry_icon_or_thumbnail(icon_provider, path_str, is_dir, ext, mtime, icon_px, show_icons=True):
+        # Avoid blocking shell icon lookups for remote files. Images arrive separately.
         if not show_icons:
             return QIcon()
-        if not is_dir and ext in IMAGE_EXTENSIONS and icon_px >= 20:
-            key = (path_str, int(mtime * 1000), icon_px)
-            cached = THUMBNAIL_CACHE.get(key)
-            if cached is not None:
-                return cached
-            try:
-                reader = QImageReader(path_str)
-                reader.setAutoTransform(True)
-                orig_size = reader.size()
-                if orig_size.isValid() and (orig_size.width() > icon_px or orig_size.height() > icon_px):
-                    scaled_size = orig_size.scaled(
-                        QSize(icon_px, icon_px), Qt.AspectRatioMode.KeepAspectRatio
-                    )
-                    reader.setScaledSize(scaled_size)
-                img = reader.read()
-                if not img.isNull():
-                    canvas = QPixmap(icon_px, icon_px)
-                    canvas.fill(Qt.GlobalColor.transparent)
-                    pix = QPixmap.fromImage(img).scaled(
-                        icon_px,
-                        icon_px,
-                        Qt.AspectRatioMode.KeepAspectRatio,
-                        Qt.TransformationMode.SmoothTransformation,
-                    )
-                    painter = QPainter(canvas)
-                    x_off = (icon_px - pix.width()) // 2
-                    y_off = (icon_px - pix.height()) // 2
-                    painter.drawPixmap(x_off, y_off, pix)
-                    painter.end()
-                    ic = QIcon(canvas)
-                    if len(THUMBNAIL_CACHE) > 1500:
-                        THUMBNAIL_CACHE.clear()
-                    THUMBNAIL_CACHE[key] = ic
-                    return ic
-            except Exception:
-                pass
-        return icon_provider.icon(QFileInfo(path_str))
+        kind = QFileIconProvider.IconType
+        return icon_provider.icon(kind.Folder if is_dir else kind.File)
 
     class SortableTableWidgetItem(QTableWidgetItem):
         def __init__(
@@ -2924,99 +2792,59 @@ def run_pyqt6_app() -> None:
             return super().__lt__(other)
 
     # -----------------------------------------------------------------------
-    # 내장 통합 뷰어 다이얼로그 (HTML 렌더링 + Excel .xlsx 시트 표 뷰어 + 텍스트/헤더 진단)
-    # -----------------------------------------------------------------------
+    # The standalone viewer and preview pane use the same file dispatch and editor.
     class BuiltinFileViewerDialog(QDialog):
-        def __init__(self, file_path: str, parent: Optional[QWidget] = None):
+        def __init__(self, file_path, parent):
             super().__init__(parent)
             self.file_path = safe_norm_path(file_path)
-            p = Path(self.file_path)
-            ext = p.suffix.lower()
-            try:
-                size_b = p.stat().st_size
-            except Exception:
-                size_b = 0
-
-            diag = diagnose_file_health(self.file_path)
-            self.setWindowTitle(f"🌐 Q-Dir 내장 만능 파일 뷰어 — {p.name} ({format_size(size_b)})")
-            self.resize(940, 660)
-
+            self.setWindowTitle("PyQuadDir  ·  " + Path(file_path).name)
+            self.resize(1160, 800)
             layout = QVBoxLayout(self)
+            layout.setContentsMargins(0, 0, 0, 0)
+            pane = self.viewer = InspectorPane(parent.main_window, self)
+            pane.standalone = True
+            pane.setMinimumWidth(0)
+            pane.setMaximumWidth(16777215)
+            pane.btn_diff_mode.setChecked(False)
+            pane._diff_mode_checked = False
+            pane.btn_diff_mode.hide()
+            pane.wide_button.hide()
+            pane.pin.hide()
+            pane.btn_close.clicked.disconnect()
+            pane.btn_close.clicked.connect(self.reject)
+            pane.btn_close.setText("닫기")
+            pane.title_lbl.setTextFormat(Qt.TextFormat.PlainText)
+            pane.title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            pane.title_lbl.setText(Path(file_path).name)
+            pane.title_lbl.setToolTip(self.file_path)
+            pane.name_heading.hide()
+            header = pane.layout().itemAt(0).layout()
+            for button in (pane.btn_copy_path, pane.replace_button, pane.doc_editor.edit_button,
+                           pane.btn_hwp_copy, pane.btn_native_edit):
+                header.insertWidget(header.indexOf(pane.btn_close), button)
+            pane.btn_native_edit.setText("연결 앱에서 열기")
+            pane.setObjectName("DocumentWindow")
+            pane.setStyleSheet(pane.styleSheet() + """
+                QFrame#DocumentWindow { border: none; }
+                QToolButton { padding: 4px 8px; border: 1px solid #899bb0; border-radius: 5px; }
+                QToolButton:hover, QToolButton:checked { color: white; background: #2563eb; }
+                QToolButton#EditSource { color: white; background: #2563eb; border-color: #2563eb; }
+                QToolButton#EditSource:hover { background: #1d4ed8; }
+                QComboBox, QSpinBox, QLineEdit { min-height: 22px; }
+                QSplitter::handle { background-color: #94a3b8; }
+            """)
+            pane.doc_editor.edit_button.setObjectName("EditSource")
+            layout.addWidget(pane)
+            pane.inspect_path(self.file_path)
+            QShortcut(QKeySequence("Ctrl+F"), self, activated=lambda: pane.find_document(False))
+            QShortcut(QKeySequence("Ctrl+H"), self, activated=pane.find_document)
 
-            info_bar = QHBoxLayout()
-            info_lbl = QLabel(
-                f"📍 경로: {self.file_path}   |   크기: {format_size(size_b)} ({size_b:,} B)   |   헤더: {diag.get('header_hex', '')}"
-            )
-            info_bar.addWidget(info_lbl, stretch=1)
-
-            btn_open_cache = QPushButton("⚡ 로컬 캐시(C:)로 복사 후 외부 실행")
-            btn_open_cache.setToolTip("가상 드라이브(G:) 오류를 우회하기 위해 C: 임시 폴더로 복사한 뒤 실행합니다")
-            btn_open_cache.clicked.connect(lambda: open_path_with_os(self.file_path, use_local_cache_for_virtual=True))
-            info_bar.addWidget(btn_open_cache)
-
-            btn_open_ext = QPushButton("🪟 기본 프로그램으로 열기")
-            btn_open_ext.clicked.connect(lambda: open_path_with_os(self.file_path))
-            info_bar.addWidget(btn_open_ext)
-            layout.addLayout(info_bar)
-
-            if diag["status"] != "ok":
-                warn_lbl = QLabel(f"🔎 [{diag['title']}]\n{diag['detail']}")
-                warn_lbl.setWordWrap(True)
-                warn_lbl.setStyleSheet(
-                    "background-color: #1E293B; color: #FBBF24; font-weight: bold; padding: 10px; border: 1px solid #FBBF24; border-radius: 6px;"
-                )
-                layout.addWidget(warn_lbl)
-
-            # 1) Excel (.xlsx / .xlsm) 내장 시트 표 뷰어
-            if ext in EXCEL_EXTENSIONS and diag["status"] == "ok":
-                sheets, err_str = parse_xlsx_preview_sheets(self.file_path, max_rows=300)
-                if sheets:
-                    sheet_tabs = QTabWidget()
-                    for s_name, rows_data in sheets:
-                        tbl = QTableWidget()
-                        r_cnt = len(rows_data)
-                        c_cnt = max((len(r) for r in rows_data), default=0)
-                        tbl.setRowCount(r_cnt)
-                        tbl.setColumnCount(c_cnt)
-                        for r_i, row_vals in enumerate(rows_data):
-                            for c_i, cell_val in enumerate(row_vals):
-                                tbl.setItem(r_i, c_i, QTableWidgetItem(str(cell_val)))
-                        tbl.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-                        tbl.setAlternatingRowColors(True)
-                        sheet_tabs.addTab(tbl, f"📊 {s_name} ({r_cnt}행)")
-                    layout.addWidget(sheet_tabs, stretch=1)
-                else:
-                    err_edit = QPlainTextEdit(f"엑셀 내부 구조 파싱 실패: {err_str}")
-                    err_edit.setReadOnly(True)
-                    layout.addWidget(err_edit, stretch=1)
-
-            # 2) HTML (또는 확장자는 .xlsx/.pdf이지만 실제 내용이 HTML인 경우)
-            elif ext in HTML_EXTENSIONS or diag.get("suggested_ext") == ".html" or "HTML" in str(diag.get("title", "")):
-                text_content, _ = read_text_file_smart(self.file_path, max_bytes=524288)
-                tabs = QTabWidget()
-                browser = QTextBrowser()
-                browser.setOpenExternalLinks(True)
-                browser.setSearchPaths([str(p.parent)])
-                browser.setHtml(text_content)
-                tabs.addTab(browser, "🌐 웹(HTML) 렌더링 화면")
-
-                raw_edit = QPlainTextEdit()
-                raw_edit.setReadOnly(True)
-                raw_edit.setPlainText(text_content)
-                tabs.addTab(raw_edit, "📝 원본 소스 코드")
-                layout.addWidget(tabs, stretch=1)
-
-            # 3) 일반 텍스트 / 마크다운 / 기타 파일 바이너리 프리뷰
-            else:
-                text_content, _ = read_text_file_smart(self.file_path, max_bytes=262144)
-                raw_edit = QPlainTextEdit()
-                raw_edit.setReadOnly(True)
-                raw_edit.setPlainText(text_content)
-                layout.addWidget(raw_edit, stretch=1)
-
-            close_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-            close_box.rejected.connect(self.reject)
-            layout.addWidget(close_box)
+        def done(self, result):
+            if not self.viewer.doc_editor.request_leave():
+                return
+            self.viewer.clear_document()
+            self.viewer.main_window.jobs.cancel(self.viewer)
+            super().done(result)
 
     def perform_file_transfer_qt(
         parent_widget: QWidget,
@@ -3155,7 +2983,7 @@ def run_pyqt6_app() -> None:
             self.setIconSize(QSize(22, 22))
 
             header = self.horizontalHeader()
-            header.setMinimumHeight(32)
+            header.setMinimumHeight(23)
             header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
             header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
             header.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
@@ -3174,6 +3002,8 @@ def run_pyqt6_app() -> None:
                             option.text = option.text[5:16]
 
                 self.setItemDelegateForColumn(3, DateDelegate(self))
+                from pyquaddir_controls import install_columns
+                install_columns(self)
 
             self.setDragEnabled(False)
             self.setAcceptDrops(True)
@@ -3198,21 +3028,32 @@ def run_pyqt6_app() -> None:
             width = self.viewport().width() if hasattr(self, "metaObject") else 0
             density = viewport_tier
             if viewport_tier == "desktop" and 0 < width < 560:
-                density = "narrow_pane" if width < 425 else "medium_pane"
+                if width < 320:
+                    density = "compact"
+                else:
+                    density = "narrow_pane" if width < 425 else "medium_pane"
             if density == getattr(self, "_column_density", None):
                 return
             self._column_density = density
             size, kind, date = {
+                "compact": (0, 0, 0),
                 "mobile_portrait": (74, 0, 0),
                 "mobile_landscape": (82, 0, 118),
                 "narrow_pane": (73, 88, 0),
                 "medium_pane": (73, 88, 115),
             }.get(density, (95, 105, 142))
-            self.setColumnWidth(1, size)
-            for index, value in ((2, kind), (3, date)):
+            for index, value in ((1, size), (2, kind), (3, date)):
                 self.setColumnHidden(index, value == 0)
                 if value:
                     self.setColumnWidth(index, value)
+
+            if density == "desktop" and hasattr(self, "metaObject"):
+                columns = self.dir_tab.main_window.config.get("columns", [])
+                if isinstance(columns, list) and len(columns) == 3:
+                    for i, value in enumerate(columns, 1):
+                        if isinstance(value, list) and len(value) == 2 and isinstance(value[1], int):
+                            self.setColumnWidth(i, max(45, min(value[1], 800)))
+                            self.setColumnHidden(i, not value[0])
 
         def selectAll(self) -> None:
             self.clearSelection()
@@ -3245,6 +3086,13 @@ def run_pyqt6_app() -> None:
             event.accept()
 
         def keyPressEvent(self, event) -> None:
+            if event.key() == Qt.Key.Key_Space and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+                if not event.isAutoRepeat():
+                    self.paneFocused.emit()
+                    win = self.dir_tab.main_window
+                    win.toggle_inspector_pane("preview", not win.btn_preview_toggle.isChecked())
+                event.accept()
+                return
             if event.key() == Qt.Key.Key_Menu or (
                 event.key() == Qt.Key.Key_F10 and event.modifiers() == Qt.KeyboardModifier.ShiftModifier
             ):
@@ -3545,10 +3393,21 @@ def run_pyqt6_app() -> None:
 
             drag = QDrag(self)
             drag.setMimeData(mime)
+            if hasattr(drag, "setPixmap"):
+                from pyquaddir_controls import badge
+                badge(drag, len(paths))
             drag.exec(Qt.DropAction.CopyAction | Qt.DropAction.MoveAction)
+
+        def dragLeaveEvent(self, event):
+            from pyquaddir_controls import highlight
+            highlight(self, False)
+            super().dragLeaveEvent(event)
 
         def dragEnterEvent(self, event) -> None:
             if event.mimeData().hasUrls():
+                if hasattr(self, "metaObject"):
+                    from pyquaddir_controls import highlight
+                    highlight(self, True)
                 event.acceptProposedAction()
             else:
                 super().dragEnterEvent(event)
@@ -3560,6 +3419,9 @@ def run_pyqt6_app() -> None:
                 super().dragMoveEvent(event)
 
         def dropEvent(self, event) -> None:
+            if hasattr(self, "metaObject"):
+                from pyquaddir_controls import highlight
+                highlight(self, False)
             if not event.mimeData().hasUrls():
                 return
             src_paths: List[str] = []
@@ -3648,6 +3510,13 @@ def run_pyqt6_app() -> None:
             event.accept()
 
         def keyPressEvent(self, event) -> None:
+            if event.key() == Qt.Key.Key_Space and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+                if not event.isAutoRepeat():
+                    self.paneFocused.emit()
+                    win = self.dir_tab.main_window
+                    win.toggle_inspector_pane("preview", not win.btn_preview_toggle.isChecked())
+                event.accept()
+                return
             if event.key() == Qt.Key.Key_Menu or (
                 event.key() == Qt.Key.Key_F10 and event.modifiers() == Qt.KeyboardModifier.ShiftModifier
             ):
@@ -3893,10 +3762,21 @@ def run_pyqt6_app() -> None:
 
             drag = QDrag(self)
             drag.setMimeData(mime)
+            if hasattr(drag, "setPixmap"):
+                from pyquaddir_controls import badge
+                badge(drag, len(paths))
             drag.exec(Qt.DropAction.CopyAction | Qt.DropAction.MoveAction)
+
+        def dragLeaveEvent(self, event):
+            from pyquaddir_controls import highlight
+            highlight(self, False)
+            super().dragLeaveEvent(event)
 
         def dragEnterEvent(self, event) -> None:
             if event.mimeData().hasUrls():
+                if hasattr(self, "metaObject"):
+                    from pyquaddir_controls import highlight
+                    highlight(self, True)
                 event.acceptProposedAction()
             else:
                 super().dragEnterEvent(event)
@@ -3908,6 +3788,9 @@ def run_pyqt6_app() -> None:
                 super().dragMoveEvent(event)
 
         def dropEvent(self, event) -> None:
+            if hasattr(self, "metaObject"):
+                from pyquaddir_controls import highlight
+                highlight(self, False)
             if not event.mimeData().hasUrls():
                 return
             src_paths: List[str] = []
@@ -3954,6 +3837,7 @@ def run_pyqt6_app() -> None:
             main_window: "QDirMainWindow",
             pane: "ExplorerPane",
             parent: Optional[QWidget] = None,
+            *, preset_tab=None,
         ):
             super().__init__(parent)
             self.main_window = main_window
@@ -3973,12 +3857,18 @@ def run_pyqt6_app() -> None:
 
             self._build_ui()
             self.refresh_nav_icons()
-            self.navigate_to(initial_path, record_history=True)
+            if preset_tab is not None:
+                # The preset worker has already checked this exact folder.
+                self.view_mode = preset_tab["view"]
+                self.setProperty("workspaceName", preset_tab["name"])
+                self._enter_directory(initial_path, True)
+            else:
+                self.navigate_to(initial_path, record_history=True)
 
         def _build_ui(self) -> None:
             layout = QVBoxLayout(self)
-            layout.setContentsMargins(4, 4, 4, 4)
-            layout.setSpacing(4)
+            layout.setContentsMargins(2, 1, 2, 1)
+            layout.setSpacing(1)
 
             nav_layout = QHBoxLayout()
             nav_layout.setContentsMargins(0, 0, 0, 0)
@@ -4007,12 +3897,18 @@ def run_pyqt6_app() -> None:
             self.address_edit.escapePressed.connect(self._on_address_escaped)
 
             self.btn_star = QToolButton()
-            self.btn_star.setText("⭐")
+            self.btn_star.setText("추가")
             self.btn_star.setToolTip("현재 폴더를 즐겨찾기 바에 추가")
             self.btn_star.clicked.connect(self._add_current_to_favorites)
 
             self.filter_edit = FilterLineEdit()
-            self.filter_edit.setPlaceholderText("🔍 이름/확장자 필터...")
+            self.filter_edit.setPlaceholderText("이름 필터")
+            self.filter_edit.setToolTip("현재 목록의 이름·확장자만 필터링합니다. 하위 폴더와 내용 검색은 Ctrl+F")
+            if hasattr(self.filter_edit, "metaObject"):
+                self.filter_edit.setAccessibleName("현재 목록 이름 필터")
+                self.filter_icon = self.filter_edit.addAction(
+                    create_ui_icon("filter", self.main_window.dark_mode), QLineEdit.ActionPosition.LeadingPosition)
+                self.filter_icon.triggered.connect(lambda: self.filter_edit.setFocus())
             self.filter_edit.setFixedWidth(135)
             self.filter_edit.setClearButtonEnabled(True)
             self.filter_edit.focused.connect(self.paneActivated.emit)
@@ -4020,11 +3916,29 @@ def run_pyqt6_app() -> None:
             self.filter_edit.returnPressed.connect(lambda: self.stack.currentWidget().setFocus())
             self.filter_edit.escapePressed.connect(self._on_filter_escaped)
 
+            if hasattr(self, "metaObject"):
+                self.nav_menu = QToolButton()
+                self.nav_menu.setText("•••")
+                self.nav_menu.setStyleSheet("QToolButton { padding: 0px; font-size: 11px; }")
+                self.nav_menu.setToolTip("폴더 이동 및 즐겨찾기")
+                self.nav_menu.setFixedSize(23, 24)
+                self.nav_menu.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+                menu = QMenu(self.nav_menu)
+                for btn in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh, self.btn_star):
+                    menu.addAction(btn.toolTip(), btn.click)
+                self.nav_menu.setMenu(menu)
+                nav_layout.addWidget(self.nav_menu)
+                self.nav_menu.hide()
+
             for w in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh):
                 w.setFixedSize(28, 28)
                 w.setIconSize(QSize(18, 18))
                 nav_layout.addWidget(w)
 
+            if hasattr(self, "metaObject"):
+                for btn in (self.btn_star, self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh):
+                    btn.setStyleSheet("QToolButton { padding: 1px; }")
+                    btn.setIconSize(QSize(18, 18))
             self.btn_star.setFixedSize(28, 28)
             nav_layout.addWidget(self.address_edit, stretch=1)
             nav_layout.addWidget(self.btn_star)
@@ -4059,9 +3973,13 @@ def run_pyqt6_app() -> None:
             self.summary_label = ElidedLabel("", Qt.TextElideMode.ElideRight)
             self.summary_label.setObjectName("PaneSummaryLabel")
             layout.addWidget(self.summary_label)
+            self.summary_label.hide()
 
         def refresh_nav_icons(self) -> None:
             dm = self.main_window.dark_mode
+            if hasattr(self, "filter_icon"):
+                self.filter_icon.setIcon(create_ui_icon("filter", dm))
+            self.btn_star.setIcon(create_ui_icon("favorite", dm, 18))
             self.btn_back.setIcon(create_ui_icon("back", dm, 18))
             self.btn_forward.setIcon(create_ui_icon("forward", dm, 18))
             self.btn_up.setIcon(create_ui_icon("up", dm, 18))
@@ -4146,6 +4064,11 @@ def run_pyqt6_app() -> None:
                             break
 
         def select_specific_file(self, target_file_path: str) -> bool:
+            if getattr(self, "_loading", False):
+                self._select_after_load = target_file_path
+            return self._select_loaded(target_file_path)
+
+        def _select_loaded(self, target_file_path):
             norm_target = safe_norm_path(target_file_path).casefold()
             if self.filter_edit.text().strip():
                 target_name_cf = Path(target_file_path).name.casefold()
@@ -4173,7 +4096,12 @@ def run_pyqt6_app() -> None:
                         p = it.data(Qt.ItemDataRole.UserRole)
                         if p and safe_norm_path(str(p)).casefold() == norm_target:
                             self.table.setCurrentCell(row, 0)
-                            self.table.selectRow(row)
+                            if hasattr(self.table, "metaObject"):
+                                flags = QItemSelectionModel.SelectionFlag
+                                self.table.selectionModel().select(self.table.model().index(row, 0),
+                                                                   flags.ClearAndSelect | flags.Rows)
+                            else:
+                                self.table.selectRow(row)
                             self.table.scrollToItem(
                                 it, QAbstractItemView.ScrollHint.PositionAtCenter
                             )
@@ -4200,7 +4128,7 @@ def run_pyqt6_app() -> None:
                     self.extra_zoom_px = min(220, self.extra_zoom_px + 24)
                     self.refresh()
                     self.main_window.statusBar().showMessage(
-                        f"🔍 [Ctrl+마우스 휠] 보기 확대: 아주 큰 아이콘 ({self.extra_zoom_px}px)", 2500
+                        f"[Ctrl+마우스 휠] 보기 확대: 아주 큰 아이콘 ({self.extra_zoom_px}px)", 2500
                     )
                 return
 
@@ -4208,7 +4136,7 @@ def run_pyqt6_app() -> None:
                 self.extra_zoom_px = max(148, self.extra_zoom_px - 24)
                 self.refresh()
                 self.main_window.statusBar().showMessage(
-                    f"🔍 [Ctrl+마우스 휠] 보기 축소: 아주 큰 아이콘 ({self.extra_zoom_px}px)", 2500
+                    f"[Ctrl+마우스 휠] 보기 축소: 아주 큰 아이콘 ({self.extra_zoom_px}px)", 2500
                 )
                 return
 
@@ -4219,7 +4147,7 @@ def run_pyqt6_app() -> None:
                 self.set_view_mode(new_mode)
                 mode_kr = VIEW_MODE_LABELS.get(new_mode, new_mode)
                 self.main_window.statusBar().showMessage(
-                    f"🔍 [Ctrl+마우스 휠] 보기 모드 전환: {mode_kr}", 2500
+                    f"[Ctrl+마우스 휠] 보기 모드 전환: {mode_kr}", 2500
                 )
 
         def set_sort(self, sort_by: Optional[str] = None, ascending: Optional[bool] = None) -> None:
@@ -4227,6 +4155,10 @@ def run_pyqt6_app() -> None:
                 self.sort_by = sort_by
             if ascending is not None:
                 self.sort_asc = ascending
+            if hasattr(self.main_window, "jobs"):
+                col = {"name": 0, "size": 1, "type": 2, "modified": 3}.get(self.sort_by, -1)
+                order = Qt.SortOrder.AscendingOrder if self.sort_asc else Qt.SortOrder.DescendingOrder
+                self.table.horizontalHeader().setSortIndicator(col, order)
             self.refresh()
 
         def set_group_by(self, group_by: str) -> None:
@@ -4278,7 +4210,7 @@ def run_pyqt6_app() -> None:
                     allow_missing_file_parent=False,
                 ):
                     self.main_window.show_status_message(
-                        f"ℹ️ '{missing_name}' 파일이 아직 없어 상위 폴더('{parent_dir}')로 이동했습니다.",
+                        f"'{missing_name}' 파일이 아직 없어 상위 폴더('{parent_dir}')로 이동했습니다.",
                         4500,
                     )
                     return True
@@ -4293,7 +4225,9 @@ def run_pyqt6_app() -> None:
                 self.address_edit.setText(self.current_path)
                 return False
 
-            norm_path = str(resolved["target_dir"])
+            return self._enter_directory(str(resolved["target_dir"]), record_history)
+
+        def _enter_directory(self, norm_path: str, record_history: bool) -> bool:
             self.current_path = norm_path
             self.address_edit.setText(norm_path)
             self.address_edit.setToolTip(f"전체 경로: {norm_path}\n(클릭하여 직접 경로 편집 후 Enter)")
@@ -4358,14 +4292,24 @@ def run_pyqt6_app() -> None:
 
         def _collect_sorted_entries(self, p: Path) -> List[Dict[str, object]]:
             raw_entries: List[os.DirEntry] = []
+            stop = getattr(self, "stop", None)
             with os.scandir(p) as it:
                 for entry in it:
+                    if stop and stop.is_set():
+                        return []
                     if not self.main_window.show_hidden_files and entry.name.startswith("."):
                         continue
                     raw_entries.append(entry)
 
             records: List[Dict[str, object]] = []
+            if getattr(self, "stream", None):
+                raw_entries.sort(key=lambda e: e.name.casefold(), reverse=not self.sort_asc)
+                if self.folders_first:
+                    raw_entries.sort(key=lambda e: not e.is_dir(follow_symlinks=False))
             for entry in raw_entries:
+                if stop and stop.is_set():
+                    return []
+                error = ""
                 try:
                     is_dir = entry.is_dir(follow_symlinks=False)
                 except Exception:
@@ -4378,7 +4322,8 @@ def run_pyqt6_app() -> None:
                     ctime = stat.st_ctime
                     date_str = datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M")
                     day_group = datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d")
-                except Exception:
+                except Exception as exc:
+                    error = f"{entry.name} · {exc}"
                     size_b = 0
                     mtime = 0.0
                     ctime = 0.0
@@ -4411,7 +4356,11 @@ def run_pyqt6_app() -> None:
                     "ctime": ctime,
                     "date_str": date_str,
                     "day_group": day_group,
+                    "error": error,
                 })
+                if getattr(self, "stream", None) and len(records) == 96:
+                    self.stream(records)
+                    records = []
 
             def _key_fn(r: Dict[str, object]) -> object:
                 if self.sort_by == "modified":
@@ -4426,6 +4375,8 @@ def run_pyqt6_app() -> None:
                     return str(r["ext"]).lower()
                 return str(r["name"]).lower()
 
+            if not getattr(self, "folders_first", True):
+                return sorted(records, key=_key_fn, reverse=not self.sort_asc)
             dirs = [r for r in records if r["is_dir"]]
             files = [r for r in records if not r["is_dir"]]
             dirs.sort(key=_key_fn, reverse=not self.sort_asc)
@@ -4437,13 +4388,20 @@ def run_pyqt6_app() -> None:
                 return
 
             p = Path(self.current_path)
+            if hasattr(self.main_window, "jobs"):
+                from pyquaddir_jobs import load_directory, collector
+                factory = getattr(self, "_prepare_records", None)
+                work = collector(self, DirectoryTab._collect_sorted_entries, factory, classify_size_bucket)
+                load_directory(self, work, IMAGE_EXTENSIONS, getattr(self, "_restore_view", None))
+                self._restore_view = None
+                return
             try:
                 records = self._collect_sorted_entries(p)
             except PermissionError:
-                self.summary_label.setText("🔒 접근 권한이 없는 폴더입니다.")
+                self.summary_label.setText("접근 권한이 없는 폴더입니다.")
                 return
             except Exception as exc:
-                self.summary_label.setText(f"⚠️ 읽기 오류: {exc}")
+                self.summary_label.setText(f"읽기 오류: {exc}")
                 return
 
             dir_count = sum(1 for r in records if r["is_dir"])
@@ -4482,40 +4440,46 @@ def run_pyqt6_app() -> None:
             horizontal = view.horizontalScrollBar()
             scroll = (vertical.value(), horizontal.value())
 
-            blocked = view.blockSignals(True)
-            try:
-                self.refresh()
-                model = view.model()
-                selection = QItemSelection()
-                for row in range(model.rowCount()):
-                    index = model.index(row, 0)
-                    path = index.data(role)
-                    if not path or view.isRowHidden(row):
-                        continue
-                    key = os.path.normcase(path)
-                    if key in selected:
-                        selection.select(index, index)
-                    if key == current_key:
-                        view.selectionModel().setCurrentIndex(index, QItemSelectionModel.SelectionFlag.NoUpdate)
-                if not selection.isEmpty():
-                    view.selectionModel().select(
-                        selection, QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
-                    )
-                vertical.setValue(scroll[0])
-                horizontal.setValue(scroll[1])
-            finally:
-                view.blockSignals(blocked)
-            self.update_status_summary()
-            win = self.main_window
-            if win.inspector_pane.isVisible() and win.active_pane().current_tab() is self:
-                remaining = self.selected_file_paths()
-                win.on_active_selection_changed(remaining[0] if remaining else "")
+            def restore():
+                blocked = view.blockSignals(True)
+                try:
+                    model = view.model()
+                    selection = QItemSelection()
+                    for row in range(model.rowCount()):
+                        index = model.index(row, 0)
+                        path = index.data(role)
+                        if not path or view.isRowHidden(row):
+                            continue
+                        key = os.path.normcase(path)
+                        if key in selected:
+                            selection.select(index, index)
+                        if key == current_key:
+                            view.selectionModel().setCurrentIndex(index, QItemSelectionModel.SelectionFlag.NoUpdate)
+                    if not selection.isEmpty():
+                        view.selectionModel().select(
+                            selection, QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+                        )
+                    vertical.setValue(scroll[0])
+                    horizontal.setValue(scroll[1])
+                finally:
+                    view.blockSignals(blocked)
+                self.update_status_summary()
+                win = self.main_window
+                if win.inspector_pane.isVisible() and win.active_pane().current_tab() is self:
+                    remaining = self.selected_file_paths()
+                    win.on_active_selection_changed(remaining[0] if remaining else "")
+
+            self._restore_view = restore
+            self.refresh()
+            if not hasattr(self.main_window, "jobs"):
+                restore()
 
         def _populate_table_view(
-            self, p: Path, records: List[Dict[str, object]], has_parent: bool
+            self, p: Path, records: List[Dict[str, object]], has_parent: bool, append=False
         ) -> None:
             self.table.setSortingEnabled(False)
-            self.table.setRowCount(0)
+            if not append:
+                self.table.setRowCount(0)
 
             icon_px = 40 if self.view_mode == "content" else 22
             row_h = 52 if self.view_mode == "content" else 34
@@ -4524,16 +4488,18 @@ def run_pyqt6_app() -> None:
             self.table.apply_responsive_columns(getattr(self.main_window, "viewport_tier", "desktop"))
 
             grouped_rows: List[Tuple[str, Optional[Dict[str, object]]]] = []
-            if self.group_by == "none":
+            if self.group_by == "none" or hasattr(self.main_window, "jobs"):
                 for r in records:
+                    if "heading" in r:
+                        grouped_rows.append(("group:" + r["heading"], None))
                     grouped_rows.append(("item", r))
             else:
                 groups: Dict[str, List[Dict[str, object]]] = {}
                 for r in records:
                     if self.group_by == "type":
-                        g_key = "📁 폴더" if r["is_dir"] else str(r["type_str"])
+                        g_key = "폴더" if r["is_dir"] else str(r["type_str"])
                     elif self.group_by == "modified":
-                        g_key = f"📅 {r['day_group']}"
+                        g_key = f"{r['day_group']}"
                     elif self.group_by == "size":
                         g_key = classify_size_bucket(int(r["size_b"]), bool(r["is_dir"]))  # type: ignore[arg-type]
                     else:
@@ -4546,12 +4512,11 @@ def run_pyqt6_app() -> None:
                         grouped_rows.append(("item", r))
 
             total_rows = len(grouped_rows) + (1 if has_parent else 0)
-            self.table.setRowCount(total_rows)
-
-            row_idx = 0
+            row_idx = self.table.rowCount() if append else 0
+            self.table.setRowCount(row_idx + total_rows)
             if has_parent:
                 parent_str = safe_norm_path(str(p.parent))
-                item_name = SortableTableWidgetItem("📁 .. (상위 폴더)", "", is_dir=True, is_parent=True)
+                item_name = SortableTableWidgetItem(".. (상위 폴더)", "", is_dir=True, is_parent=True)
                 item_name.setData(Qt.ItemDataRole.UserRole, parent_str)
                 item_name.setData(Qt.ItemDataRole.UserRole + 1, True)
                 item_name.setFlags(Qt.ItemFlag.ItemIsEnabled)
@@ -4575,7 +4540,7 @@ def run_pyqt6_app() -> None:
             for kind, rec in grouped_rows:
                 if kind.startswith("group:") and rec is None:
                     g_label = kind.split("group:", 1)[1]
-                    hdr_item = SortableTableWidgetItem(f"▾ {g_label}", g_label, is_dir=True, is_parent=True)
+                    hdr_item = SortableTableWidgetItem(f"▼ {g_label}", g_label, is_dir=True, is_parent=True)
                     hdr_item.setData(Qt.ItemDataRole.UserRole, "")
                     hdr_item.setData(Qt.ItemDataRole.UserRole + 1, True)
                     hdr_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
@@ -4640,15 +4605,16 @@ def run_pyqt6_app() -> None:
                 self.table.setItem(row_idx, 3, item_date)
                 row_idx += 1
 
-            if self.group_by == "none":
+            if self.group_by == "none" and not hasattr(self.main_window, "jobs"):
                 self.table.setSortingEnabled(True)
 
         def _populate_icon_view(
-            self, p: Path, records: List[Dict[str, object]], has_parent: bool
+            self, p: Path, records: List[Dict[str, object]], has_parent: bool, append=False
         ) -> None:
             self.icon_list.setUpdatesEnabled(False)
             try:
-                self.icon_list.clear()
+                if not append:
+                    self.icon_list.clear()
 
                 xl_px = self.extra_zoom_px
                 mode_specs = {
@@ -4732,7 +4698,7 @@ def run_pyqt6_app() -> None:
 
                 if has_parent:
                     parent_str = safe_norm_path(str(p.parent))
-                    p_item = QListWidgetItem("📁 .. (상위 폴더)")
+                    p_item = QListWidgetItem(".. (상위 폴더)")
                     p_item.setData(Qt.ItemDataRole.UserRole, parent_str)
                     p_item.setData(Qt.ItemDataRole.UserRole + 1, True)
                     p_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
@@ -4792,6 +4758,10 @@ def run_pyqt6_app() -> None:
 
         def apply_filter(self, keyword: str) -> None:
             kw = keyword.strip().lower()
+            if hasattr(self.main_window, "jobs"):
+                from pyquaddir_jobs import filter_rows
+                filter_rows(self, kw)
+                return
             for row in range(self.table.rowCount()):
                 name_item = self.table.item(row, 0)
                 if name_item is None:
@@ -4822,18 +4792,12 @@ def run_pyqt6_app() -> None:
 
         def update_status_summary(self) -> None:
             selected_paths = self.selected_file_paths()
-            free_b, total_b = _safe_disk_usage(self.current_path)
+            free_b, total_b = 0, 0
             free_str = f"여유 {format_size(free_b)}" if total_b > 0 else ""
             mode_kr = VIEW_MODE_LABELS.get(self.view_mode, self.view_mode)
 
             if selected_paths:
-                sel_bytes = 0
-                for p in selected_paths:
-                    try:
-                        if os.path.isfile(p):
-                            sel_bytes += os.path.getsize(p)
-                    except Exception:
-                        pass
+                sel_bytes = sum(getattr(self, "_sizes", {}).get(p, 0) for p in selected_paths)
                 msg = (
                     f"[{mode_kr}] 선택: {len(selected_paths)}개 ({format_size(sel_bytes)})  |  "
                     f"폴더 {getattr(self, '_dir_count', 0)}개, 파일 {getattr(self, '_file_count', 0)}개 "
@@ -4845,10 +4809,10 @@ def run_pyqt6_app() -> None:
                     f"({format_size(getattr(self, '_total_bytes', 0))})"
                 )
             if free_str:
-                msg += f"  |  💾 {free_str}"
+                msg += f"  |  {free_str}"
 
             self.summary_label.setText(msg)
-            self.statusUpdated.emit(f"[{self.pane.pane_title}] {self.current_path}  —  {msg}")
+            self.statusUpdated.emit(f"[{self.pane.pane_title}] {msg}")
 
         def activate_selected_or_current(self) -> None:
             self.paneActivated.emit()
@@ -4925,17 +4889,17 @@ def run_pyqt6_app() -> None:
                 btn_fix_ext = None
                 if suggested_ext:
                     btn_fix_ext = msg_box.addButton(
-                        f"🔧 {suggested_ext} 확장자로 로컬 캐시 사본 만들어 바로 열기",
+                        f"{suggested_ext} 확장자로 로컬 캐시 사본 만들어 바로 열기",
                         QMessageBox.ButtonRole.AcceptRole,
                     )
                 btn_viewer = msg_box.addButton(
-                    "🌐 Q-Dir 내장 뷰어로 내용 확인", QMessageBox.ButtonRole.ActionRole
+                    "내장 뷰어로 내용 확인", QMessageBox.ButtonRole.ActionRole
                 )
                 btn_cache_open = msg_box.addButton(
-                    "⚡ 로컬 캐시(C:)로 복사 후 기본 프로그램 실행", QMessageBox.ButtonRole.ActionRole
+                    "로컬 캐시(C:)로 복사 후 기본 프로그램 실행", QMessageBox.ButtonRole.ActionRole
                 )
                 btn_raw_open = msg_box.addButton(
-                    "🪟 그냥 원본 경로로 열기", QMessageBox.ButtonRole.ActionRole
+                    "그냥 원본 경로로 열기", QMessageBox.ButtonRole.ActionRole
                 )
                 msg_box.addButton("취소", QMessageBox.ButtonRole.RejectRole)
                 msg_box.exec()
@@ -4952,11 +4916,15 @@ def run_pyqt6_app() -> None:
                 elif clicked == btn_cache_open:
                     try:
                         open_path_with_os(norm_p, use_local_cache_for_virtual=True)
+                        if hasattr(self.main_window, "file_work"):
+                            self.main_window.file_work.recent(norm_p)
                     except Exception as exc:
                         QMessageBox.warning(self, "실행 오류", str(exc))
                 elif clicked == btn_raw_open:
                     try:
                         open_path_with_os(norm_p, use_local_cache_for_virtual=False)
+                        if hasattr(self.main_window, "file_work"):
+                            self.main_window.file_work.recent(norm_p)
                     except Exception as exc:
                         QMessageBox.warning(self, "실행 오류", str(exc))
                 return
@@ -4965,12 +4933,17 @@ def run_pyqt6_app() -> None:
             # 원본 실행을 시도하되, 가상 드라이브 핸들 잠금 방지를 위해 안전하게 실행
             try:
                 open_path_with_os(norm_p)
+                if hasattr(self.main_window, "file_work"):
+                    self.main_window.file_work.recent(norm_p)
             except Exception as exc:
                 QMessageBox.warning(self, "실행 오류", f"파일을 열 수 없습니다:\n{norm_p}\n\n오류: {exc}")
 
         def open_builtin_viewer(self, file_path: str) -> None:
+            if hasattr(self.main_window, "file_work"):
+                self.main_window.file_work.recent(file_path)
             dlg = BuiltinFileViewerDialog(file_path, self)
             dlg.exec()
+            dlg.deleteLater()
 
         def _on_files_dropped(
             self, src_paths: List[str], target_dir: str, modifiers: Qt.KeyboardModifier
@@ -4995,10 +4968,10 @@ def run_pyqt6_app() -> None:
                 mode = "copy"
             else:
                 menu = QMenu(self)
-                act_copy = menu.addAction(f"📄 여기에 복사 ({len(paths_snapshot)}개 항목)")
-                act_move = menu.addAction(f"✂️ 여기에 이동 ({len(paths_snapshot)}개 항목)")
+                act_copy = menu.addAction(f"여기에 복사 ({len(paths_snapshot)}개 항목)")
+                act_move = menu.addAction(f"여기에 이동 ({len(paths_snapshot)}개 항목)")
                 menu.addSeparator()
-                menu.addAction("❌ 취소")
+                menu.addAction("취소")
                 chosen = menu.exec(self.cursor().pos())
                 if chosen == act_copy:
                     mode = "copy"
@@ -5007,14 +4980,17 @@ def run_pyqt6_app() -> None:
                 else:
                     return
 
+            work = getattr(self.main_window, "file_work", None)
+            if work and work.queue_if_needed(paths_snapshot, target_dir, mode):
+                return
             count, errors = perform_file_transfer_qt(self, paths_snapshot, target_dir, mode=mode)
             self.main_window.refresh_all_panes()
             if errors:
-                QMessageBox.warning(self, "작업 중 오류 발생", "\n".join(errors[:10]))
+                self.main_window.show_status_message(str(errors[0]).splitlines()[0], 5000)
             else:
                 action_kr = "이동" if mode == "move" else "복사"
                 self.main_window.show_status_message(
-                    f"✅ {count}개 항목을 '{target_dir}'(으)로 {action_kr}했습니다.", 4000
+                    f"{count}개 항목을 '{target_dir}'(으)로 {action_kr}했습니다.", 4000
                 )
 
         def _add_current_to_favorites(self) -> None:
@@ -5093,6 +5069,19 @@ def run_pyqt6_app() -> None:
             destinations = self._panel_destinations() if selected else []
             menu = QMenu(self)
 
+            def add_path():
+                paths = selected or [self.current_path]
+                label = "경로 복사" if selected else "현재 폴더 경로 복사"
+                if len(paths) > 1:
+                    label += f" ({len(paths)}개)"
+
+                action = menu_action(menu, label, win.copy_paths, paths)
+                if hasattr(action, "setIcon"):
+                    action.setIcon(create_ui_icon("path", win.dark_mode))
+
+            if not selected:
+                add_path()
+                menu.addSeparator()
             if single:
                 menu_action(menu, "열기\tEnter", self._activate_path, single)
                 if folder:
@@ -5104,8 +5093,12 @@ def run_pyqt6_app() -> None:
                                 lambda: open_path_with_os(single, use_local_cache_for_virtual=True))
                 menu.addSeparator()
             if selected:
-                menu_action(menu, "복사\tCtrl+C", win.set_clipboard_files, selected, "copy")
-                menu_action(menu, "잘라내기\tCtrl+X", win.set_clipboard_files, selected, "move")
+                copy_action = menu_action(menu, "복사\tCtrl+C", win.set_clipboard_files, selected, "copy")
+                add_path()
+                cut_action = menu_action(menu, "잘라내기\tCtrl+X", win.set_clipboard_files, selected, "move")
+                if hasattr(copy_action, "setIcon"):
+                    copy_action.setIcon(create_ui_icon("copy", win.dark_mode))
+                    cut_action.setIcon(create_ui_icon("cut", win.dark_mode))
                 if destinations:
                     self._add_transfer_actions(menu, selected, destinations)
                 menu.addSeparator()
@@ -5119,24 +5112,26 @@ def run_pyqt6_app() -> None:
                 menu_action(menu, "이름 바꾸기\tF2", self.rename_selected_item)
             elif selected and addons is not None:
                 menu_action(menu, "일괄 이름 바꾸기…\tCtrl+M", addons.open_multi_rename)
+            if hasattr(win, "file_work"):
+                win.file_work.context(menu, selected)
+            if hasattr(win, "open_replace"):
+                menu_action(menu, "내용 찾기 및 바꾸기…\tCtrl+H", win.open_replace, selected or [self.current_path])
             if selected:
-                menu_action(menu, "영구 삭제…\tDelete", self.delete_selected_items)
+                menu_action(menu, "휴지통으로 이동…\tDelete", self.delete_selected_items)
+                menu_action(menu, "영구 삭제…\tShift+Delete", self.delete_selected_items, True)
             else:
                 menu_action(menu, "새로 고침\tF5", self.refresh)
 
             def add_view(parent):
                 sub = parent.addMenu("보기")
+                if hasattr(self, "metaObject"):
+                    from pyquaddir_controls import theme_choices
+                    theme_choices(sub, win, create_ui_icon)
                 for key, label, _ in VIEW_MODES_META:
                     menu_action(sub, ("• " if key == self.view_mode else "") + label, self.set_view_mode, key)
 
-            def add_path(parent):
-                label = "선택 경로 복사" if selected else "폴더 경로 복사"
-                menu_action(parent, label, QApplication.clipboard().setText,
-                            "\n".join(selected) if selected else self.current_path)
-
             if not selected:
                 add_view(menu)
-                add_path(menu)
             more = menu.addMenu("더 보기")
             if selected:
                 if len(selected) > 1:
@@ -5145,7 +5140,6 @@ def run_pyqt6_app() -> None:
                     menu_action(more, f"여기에 붙여넣기 ({len(win.clipboard_paths)}개)\tCtrl+V", self.paste_files_here)
                 if single and not archive:
                     self._add_archive_actions(more, selected, destinations)
-                add_path(more)
                 add_view(more)
             menu_action(more, "탐색기에서 이 폴더 열기", open_path_with_os, self.current_path)
             menu_action(more, "여기서 터미널 열기", self._open_terminal_here)
@@ -5168,6 +5162,9 @@ def run_pyqt6_app() -> None:
             paths_snapshot = list(src_paths)
             if not paths_snapshot:
                 return
+            work = getattr(self.main_window, "file_work", None)
+            if work and work.queue_if_needed(paths_snapshot, dest_dir, mode):
+                return
             count, errors = perform_file_transfer_qt(self, paths_snapshot, dest_dir, mode=mode)
             self.main_window.refresh_all_panes()
             if errors:
@@ -5175,7 +5172,7 @@ def run_pyqt6_app() -> None:
             else:
                 action_kr = "이동" if mode == "move" else "복사"
                 self.main_window.show_status_message(
-                    f"✅ {count}개 항목을 '{dest_dir}'(으)로 {action_kr} 완료!", 4000
+                    f"{count}개 항목을 '{dest_dir}'(으)로 {action_kr} 완료!", 4000
                 )
 
         def paste_files_here(self) -> None:
@@ -5183,6 +5180,9 @@ def run_pyqt6_app() -> None:
             if not paths_snapshot:
                 return
             mode = self.main_window.clipboard_mode
+            work = getattr(self.main_window, "file_work", None)
+            if work and work.queue_if_needed(paths_snapshot, self.current_path, mode):
+                return
             count, errors = perform_file_transfer_qt(
                 self,
                 paths_snapshot,
@@ -5200,7 +5200,7 @@ def run_pyqt6_app() -> None:
             elif count > 0:
                 action_kr = "이동" if mode == "move" else "복사"
                 self.main_window.show_status_message(
-                    f"✅ {count}개 항목을 '{self.current_path}'(으)로 {action_kr}했습니다.", 4000
+                    f"{count}개 항목을 '{self.current_path}'(으)로 {action_kr}했습니다.", 4000
                 )
 
         def create_new_folder(self) -> None:
@@ -5255,19 +5255,33 @@ def run_pyqt6_app() -> None:
                 self, "이름 바꾸기", "새 이름을 입력하세요:", text=src.name
             )
             if ok and new_name.strip() and new_name.strip() != src.name:
+                from pyquaddir_addons import validate_safe_filename_segment
+                if validate_safe_filename_segment(new_name.strip()):
+                    QMessageBox.warning(self, "이름 변경", "경로 없이 이름만 입력하세요.")
+                    return
                 target = src.parent / new_name.strip()
                 if target.exists():
                     QMessageBox.warning(self, "이름 중복", "해당 이름의 파일이나 폴더가 이미 존재합니다.")
                     return
                 try:
                     src.rename(target)
+                    work = getattr(self.main_window, "file_work", None)
+                    if work:
+                        work.guard(lambda: work.store.rename([(src, target)]))
                     self.main_window.refresh_all_panes()
                 except Exception as exc:
                     QMessageBox.warning(self, "이름 변경 실패", f"이름을 변경할 수 없습니다:\n{exc}")
 
-        def delete_selected_items(self) -> None:
+        def delete_selected_items(self, permanent=False) -> None:
             paths = self.selected_file_paths()
             if not paths:
+                return
+            if not permanent:
+                work = getattr(self.main_window, "file_work", None)
+                if work:
+                    work.trash(paths)
+                else:
+                    QMessageBox.warning(self, "삭제 중지", "휴지통을 사용할 수 없습니다.")
                 return
             sample_names = "\n".join(f"• {Path(p).name}" for p in paths[:6])
             if len(paths) > 6:
@@ -5296,7 +5310,7 @@ def run_pyqt6_app() -> None:
                 msg_box.setWindowTitle("삭제 중 클라우드/파일 시스템 안내")
                 msg_box.setText("\n\n".join(errors[:6]))
                 btn_open_exp = msg_box.addButton(
-                    "🪟 Windows 탐색기에서 이 폴더 열기", QMessageBox.ButtonRole.ActionRole
+                    "Windows 탐색기에서 이 폴더 열기", QMessageBox.ButtonRole.ActionRole
                 )
                 msg_box.addButton("확인", QMessageBox.ButtonRole.AcceptRole)
                 msg_box.exec()
@@ -5364,7 +5378,7 @@ def run_pyqt6_app() -> None:
             if ok:
                 self.select_specific_file(result_msg)
                 self.main_window.show_status_message(
-                    f"✅ {cnt}개 항목을 '{Path(result_msg).name}'(으)로 압축했습니다.", 4000
+                    f"{cnt}개 항목을 '{Path(result_msg).name}'(으)로 압축했습니다.", 4000
                 )
             else:
                 QMessageBox.warning(self, "압축 오류", result_msg)
@@ -5381,7 +5395,7 @@ def run_pyqt6_app() -> None:
             default_name = f"{stem}.zip"
             name_str, ok = QInputDialog.getText(
                 self,
-                "🗜️ 파일/폴더 압축하기",
+                "파일/폴더 압축하기",
                 "생성할 압축 파일 이름 (.zip, .tar.gz, .tar 지원):",
                 text=default_name,
             )
@@ -5403,7 +5417,7 @@ def run_pyqt6_app() -> None:
             if ok_c:
                 self.select_specific_file(result_msg)
                 self.main_window.show_status_message(
-                    f"✅ {cnt}개 항목을 '{Path(result_msg).name}'(으)로 압축 완료!", 4000
+                    f"{cnt}개 항목을 '{Path(result_msg).name}'(으)로 압축 완료!", 4000
                 )
             else:
                 QMessageBox.warning(self, "압축 오류", result_msg)
@@ -5440,41 +5454,43 @@ def run_pyqt6_app() -> None:
                 QMessageBox.warning(self, "압축 해제 오류", "\n".join(errors[:8]))
             else:
                 self.main_window.show_status_message(
-                    f"📂 압축 해제 완료 ({total_extracted}개 파일 -> '{last_target_dir}')", 4000
+                    f"압축 해제 완료 ({total_extracted}개 파일 -> '{last_target_dir}')", 4000
                 )
 
+        def resizeEvent(self, event) -> None:
+            super().resizeEvent(event)
+            if hasattr(self, "filter_edit"):
+                self.apply_responsive_mode(self.main_window.viewport_tier)
+
         def apply_responsive_mode(self, viewport_tier: str) -> None:
-            nav_lay = self.layout()
-            if nav_lay is not None:
-                if viewport_tier == "mobile_portrait":
-                    nav_lay.setContentsMargins(2, 2, 2, 2)
-                    nav_lay.setSpacing(2)
-                else:
-                    nav_lay.setContentsMargins(4, 4, 4, 4)
-                    nav_lay.setSpacing(4)
-
-            if viewport_tier == "mobile_portrait":
-                self.address_edit.setMinimumWidth(95)
-                self.filter_edit.setFixedWidth(64)
-                self.filter_edit.setPlaceholderText("🔍필터")
-                self.btn_forward.hide()
-                for w in (self.btn_back, self.btn_up, self.btn_refresh, self.btn_star):
-                    w.setFixedSize(24, 24)
-            elif viewport_tier == "mobile_landscape":
-                self.address_edit.setMinimumWidth(115)
-                self.filter_edit.setFixedWidth(82)
-                self.filter_edit.setPlaceholderText("🔍 필터...")
-                self.btn_forward.show()
-                for w in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh, self.btn_star):
-                    w.setFixedSize(25, 25)
+            width = self.width()
+            if width < 285:
+                density = "compact"
+            elif width < 350 or viewport_tier == "mobile_portrait":
+                density = "mobile_portrait"
+            elif width < 435 or viewport_tier == "mobile_landscape":
+                density = "mobile_landscape"
             else:
-                self.address_edit.setMinimumWidth(140)
-                self.filter_edit.setFixedWidth(115)
-                self.filter_edit.setPlaceholderText("🔍 이름/확장자 필터...")
-                self.btn_forward.show()
-                for w in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh, self.btn_star):
-                    w.setFixedSize(28, 28)
-
+                density = "desktop"
+            if (density, viewport_tier) == getattr(self, "_nav_density", None):
+                return
+            self._nav_density = (density, viewport_tier)
+            address, filter_width, button = {
+                "compact": (42, 74, 22),
+                "mobile_portrait": (82, 76, 24),
+                "mobile_landscape": (102, 82, 25),
+                "desktop": (140, 115, 28),
+            }[density]
+            self.address_edit.setMinimumWidth(address)
+            self.address_edit.setClearButtonEnabled(density != "compact")
+            self.filter_edit.setFixedWidth(filter_width)
+            self.filter_edit.setPlaceholderText("이름 필터" if density == "desktop" else "필터")
+            if hasattr(self, "nav_menu"):
+                self.nav_menu.setVisible(density == "compact")
+            for w in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh, self.btn_star):
+                w.setFixedSize(button, button)
+                show = density != "compact" and (w is not self.btn_forward or density != "mobile_portrait")
+                w.setVisible(show)
             self.table.apply_responsive_columns(viewport_tier)
 
     # -----------------------------------------------------------------------
@@ -5504,13 +5520,13 @@ def run_pyqt6_app() -> None:
             layout.setSpacing(6)
 
             hdr = QHBoxLayout()
-            self.title_lbl = QLabel("🖼️ 미리 보기 창")
+            self.title_lbl = QLabel("미리 보기 창")
             self.title_lbl.setObjectName("InspectorTitleLabel")
             hdr.addWidget(self.title_lbl, stretch=1)
 
             self.btn_diff_mode = QToolButton()
             self.btn_diff_mode.setObjectName("InspectorDiffModeBtn")
-            self.btn_diff_mode.setText("🔀 변경점 우선")
+            self.btn_diff_mode.setText("변경점 우선")
             self.btn_diff_mode.setToolTip("변경점이 있는 파일 선택 시 인라인 Unified Diff를 우선 표시합니다")
             self.btn_diff_mode.setCheckable(True)
             self.btn_diff_mode.setChecked(True)
@@ -5542,7 +5558,7 @@ def run_pyqt6_app() -> None:
             layout.insertWidget(1, self.name_heading)
             self.btn_copy_path = QToolButton()
             self.btn_copy_path.setText("경로 복사")
-            self.btn_copy_path.clicked.connect(lambda: QApplication.clipboard().setText(self.current_target_path))
+            self.btn_copy_path.clicked.connect(lambda: self.main_window.copy_paths([self.current_target_path]))
             tools_row = QHBoxLayout()
             view_tools = QHBoxLayout()
             tools_row.addWidget(self.btn_copy_path)
@@ -5550,6 +5566,13 @@ def run_pyqt6_app() -> None:
             if hasattr(self, "metaObject"):
                 from pyquaddir_document_edit import DocumentEditPane
                 self.doc_editor = DocumentEditPane(self, lambda: self.inspect_path(self.doc_editor.target_path))
+                self.doc_editor.saved.connect(lambda path: self.main_window.show_status_message(f"저장됨 · {path}"))
+                self.replace_button = QToolButton(self)
+                self.replace_button.setText("찾기·바꾸기")
+                self.replace_button.setToolTip("문서에서 찾기(Ctrl+F) 및 바꾸기(Ctrl+H)")
+                self.replace_button.clicked.connect(lambda: self.find_document())
+                self.replace_button.hide()
+                tools_row.addWidget(self.replace_button)
                 tools_row.addWidget(self.doc_editor.edit_button)
                 self.btn_hwp_copy = QToolButton(self)
                 self.btn_hwp_copy.setText("문구 수정")
@@ -5563,6 +5586,13 @@ def run_pyqt6_app() -> None:
                 self.wide_button.setToolTip("미리 보기와 편집 공간의 폭을 바꿉니다")
                 self.wide_button.toggled.connect(self.main_window._fit_inspector_surface)
                 view_tools.addWidget(self.wide_button)
+                self.pin = QToolButton(self)
+                self.pin.setText("고정")
+                self.pin.setCheckable(True)
+                self.pin.setToolTip("선택한 파일이 바뀌어도 현재 미리보기를 유지합니다")
+                view_tools.addWidget(self.pin)
+                self.doc_editor.saved.connect(lambda path: self.main_window.file_work.recent(path)
+                                              if hasattr(self.main_window, "file_work") else None)
                 self.btn_native_edit = QToolButton(self)
                 self.btn_native_edit.setText("연결 앱에서 편집")
                 self.btn_native_edit.setToolTip("이 파일 형식에 연결된 앱에서 문서를 엽니다")
@@ -5590,6 +5620,13 @@ def run_pyqt6_app() -> None:
             self.text_preview.setReadOnly(True)
             self.text_preview.hide()
             layout.addWidget(self.text_preview, stretch=1)
+            if hasattr(self.main_window, "jobs"):
+                self.more = QPushButton("더 보기")
+                self.more.hide()
+                layout.addWidget(self.more)
+                from pyquaddir_preview import inspect
+                self.more.clicked.connect(lambda: inspect(self, self.current_target_path, globals(),
+                                                          self.preview_limit + 65536))
 
             self.meta_label = QTextBrowser()
             self.meta_label.setPlainText("파일이나 폴더를 선택하면 여기에 정보가 표시됩니다.")
@@ -5601,7 +5638,13 @@ def run_pyqt6_app() -> None:
             self.meta_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             layout.addWidget(self.meta_label, stretch=1)
             if self.doc_editor is not None:
-                layout.addWidget(self.doc_editor, stretch=1)
+                self.rich = None
+                self.split_view = QSplitter(Qt.Orientation.Horizontal)
+                self.split_view.setChildrenCollapsible(False)
+                self.split_view.addWidget(self.doc_editor)
+                self.doc_editor.editor.textChanged.connect(self.preview_draft)
+                self.split_view.hide()
+                layout.addWidget(self.split_view, stretch=4)
             self.apply_theme(getattr(self.main_window, "dark_mode", True))
 
         def apply_theme(self, dark_mode: bool) -> None:
@@ -5671,7 +5714,7 @@ def run_pyqt6_app() -> None:
             fg_col = "#E2E8F0" if dark_mode else "#1E293B"
             loading_html = (
                 f"<div style='background:{bg_col};color:{fg_col};padding:12px;font-family:sans-serif;font-size:12px;'>"
-                "<b>🔎 폴더 X-Ray 스캔 중...</b><br/>하위 구성 및 변경 상태를 분석하고 있습니다.</div>"
+                "<b>폴더 분석 스캔 중...</b><br/>하위 구성 및 변경 상태를 분석하고 있습니다.</div>"
             )
             if callable(self.xray_provider):
                 self.img_label.hide()
@@ -5762,6 +5805,34 @@ def run_pyqt6_app() -> None:
                 except Exception:
                     pass
 
+        def find_document(self, replace=True):
+            from pyquaddir_replace_ui import ReplaceDialog
+            edit = self.doc_editor
+            path = edit.document.path if edit.document else self.current_target_path
+            if not path:
+                return
+            if Path(path).suffix.lower() == ".pdf":
+                if self.rich and hasattr(self.rich, "query"):
+                    self.rich.query.setFocus()
+                    self.rich.query.selectAll()
+                if replace:
+                    QMessageBox.information(self, "PDF", "PDF에서는 본문 찾기만 지원합니다.")
+                return
+            if self.replace_button.isHidden():
+                return
+            initial = ""
+            for field in (edit.editor, self.text_preview, getattr(self.rich, "text", None)):
+                if field and field.isVisible() and field.textCursor().hasSelection():
+                    initial = field.textCursor().selectedText()
+                    break
+            dialog = ReplaceDialog(self, self.main_window, [path], editor=edit, replace=replace,
+                                   initial=initial if "\u2029" not in initial else "", from_view=True)
+            dialog.exec()
+            if dialog.changed:
+                self.main_window.refresh_all_panes()
+                self.inspect_path(str(path))
+            dialog.deleteLater()
+
         def _edit_hwp_copy(self):
             from pyquaddir_hwp_preview import show_legacy_editor
             original = self.current_target_path
@@ -5783,22 +5854,53 @@ def run_pyqt6_app() -> None:
 
         def set_mode(self, mode: str) -> None:
             self.mode = mode
-            self.title_lbl.setText("🖼️ 미리 보기 창" if mode == "preview" else "📋 세부 정보 창")
+            self.title_lbl.setText("미리 보기 창" if mode == "preview" else "세부 정보 창")
             if hasattr(self, "btn_diff_mode"):
                 self.btn_diff_mode.setVisible(mode == "preview")
             self.inspect_path(self.current_target_path)
+
+        def clear_document(self):
+            if getattr(self, "rich", None) is not None:
+                if hasattr(self.main_window, "file_work"):
+                    self.main_window.file_work.remember_page(self)
+                self.rich.stop()
+                self.rich.hide()
+                self.rich.deleteLater()
+                self.rich = None
+            if hasattr(self, "split_view"):
+                self.split_view.hide()
+
+        def preview_draft(self):
+            if self.rich and self.rich.kind == "source" and self.doc_editor.document:
+                self.rich.display(self.doc_editor.editor.toPlainText(), draft=True)
+
+        def resizeEvent(self, event):
+            super().resizeEvent(event)
+            if hasattr(self, "split_view"):
+                self.split_view.setOrientation(Qt.Orientation.Horizontal if self.width() >= 720
+                                               else Qt.Orientation.Vertical)
 
         def inspect_path(self, path_str: str) -> None:
             if getattr(self, "doc_editor", None) is not None:
                 if self.doc_editor.set_target(path_str, self.mode == "preview"):
                     return
+                if self.current_target_path != path_str:
+                    self.css_companion = None
+                    work = getattr(self.main_window, "file_work", None)
+                    self.last_page = work.data["pages"].get(os.path.normcase(os.path.abspath(path_str)), 1) if work and path_str else 1
+                elif self.rich:
+                    self.last_page = self.rich.page.value()
+                self.clear_document()
                 extension = Path(path_str or "").suffix.lower()
+                from pyquaddir_replace import SUPPORTED
+                self.replace_button.setVisible(self.mode == "preview" and bool(path_str)
+                                               and (extension or Path(path_str).name.lower()) in SUPPORTED)
                 self.btn_hwp_copy.setVisible(self.mode == "preview" and extension == ".hwp" and os.name == "nt")
-                self.btn_native_edit.setVisible(self.mode == "preview" and extension in {".hwp", ".hwpx", ".docx"})
+                self.btn_native_edit.setVisible(self.mode == "preview" and (getattr(self, "standalone", False) or extension in {".hwp", ".hwpx", ".docx", ".pptx", ".xlsx", ".xlsm", ".pdf"}))
             self._inspect_seq += 1
             req_seq = self._inspect_seq
             if hasattr(self, "btn_diff_mode"):
-                self.btn_diff_mode.setVisible(self.mode == "preview")
+                self.btn_diff_mode.setVisible(self.mode == "preview" and not getattr(self, "standalone", False))
             if hasattr(self.meta_label, "setMaximumHeight"):
                 self.meta_label.setMaximumHeight(16777215 if self.mode == "details" else 44)
             self.current_target_path = path_str
@@ -5809,6 +5911,10 @@ def run_pyqt6_app() -> None:
             self.excel_table.hide()
             self.text_preview.hide()
 
+            if hasattr(self.main_window, "jobs"):
+                from pyquaddir_preview import inspect
+                inspect(self, path_str, globals())
+                return
             if not path_str or not os.path.exists(path_str):
                 self.img_label.show()
                 self.img_label.setPixmap(QPixmap())
@@ -5835,7 +5941,7 @@ def run_pyqt6_app() -> None:
             if self.mode == "preview":
                 if is_dir:
                     if self._start_directory_xray_preview(norm_p, req_seq, dark_mode):
-                        self.meta_label.setPlainText(f"📂 {p.name}  (폴더 X-Ray)")
+                        self.meta_label.setPlainText(f"{p.name}  (폴더 분석)")
                         self.meta_label.show()
                         return
                 elif self.is_diff_mode_enabled():
@@ -5844,7 +5950,7 @@ def run_pyqt6_app() -> None:
                         self.img_label.hide()
                         self._set_html_browser_content(diff_html)
                         self.html_browser.show()
-                        self.meta_label.setPlainText(f"🔀 {p.name}  ({format_size(size_b)})")
+                        self.meta_label.setPlainText(f"{p.name}  ({format_size(size_b)})")
                         self.meta_label.show()
                         return
 
@@ -5866,7 +5972,7 @@ def run_pyqt6_app() -> None:
                     self.img_label.setPixmap(pix)
                 else:
                     self.img_label.setPixmap(QPixmap())
-                    self.img_label.setText("🖼️ 이미지를 불러올 수 없습니다.")
+                    self.img_label.setText("이미지를 불러올 수 없습니다.")
 
             elif self.mode == "preview" and not is_dir and ext == ".hwp":
                 self.img_label.hide()
@@ -5901,7 +6007,7 @@ def run_pyqt6_app() -> None:
                     else:
                         self.img_label.hide()
                         self.text_preview.show()
-                        self.text_preview.setPlainText("📊 표시할 엑셀 시트 데이터가 없습니다.")
+                        self.text_preview.setPlainText("표시할 엑셀 시트 데이터가 없습니다.")
                 else:
                     self.img_label.hide()
                     self.text_preview.show()
@@ -5941,25 +6047,25 @@ def run_pyqt6_app() -> None:
             if self.mode == "details":
                 self.img_label.hide()
                 lines = [
-                    f"📌 이름: {p.name}",
-                    f"📂 유형: {'폴더' if is_dir else (ext.upper()[1:] + ' 파일' if ext else '파일')}",
-                    f"📍 위치: {p.parent}",
+                    f"이름: {p.name}",
+                    f"유형: {'폴더' if is_dir else (ext.upper()[1:] + ' 파일' if ext else '파일')}",
+                    f"위치: {p.parent}",
                 ]
                 if not is_dir:
-                    lines.append(f"📦 크기: {format_size(size_b)} ({size_b:,} 바이트)")
+                    lines.append(f"크기: {format_size(size_b)} ({size_b:,} 바이트)")
                     diag = diagnose_file_health(norm_p)
-                    lines.append(f"🔎 헤더 진단: {diag.get('title', '정상')} ({diag.get('header_hex', '')})")
+                    lines.append(f"헤더 진단: {diag.get('title', '정상')} ({diag.get('header_hex', '')})")
                 if img_dims:
-                    lines.append(f"🖼️ 해상도: {img_dims}")
+                    lines.append(f"해상도: {img_dims}")
                 lines.extend([
-                    f"🕒 수정한 날짜: {mtime_str}",
-                    f"📅 만든 날짜: {ctime_str}",
-                    f"👁️ 액세스한 날짜: {atime_str}",
+                    f"수정한 날짜: {mtime_str}",
+                    f"만든 날짜: {ctime_str}",
+                    f"액세스한 날짜: {atime_str}",
                 ])
                 self.meta_label.setPlainText("\n".join(lines))
                 self.meta_label.show()
             else:
-                short_info = f"📄 {p.name}"
+                short_info = f"{p.name}"
                 if img_dims:
                     short_info += f"  ({img_dims}, {format_size(size_b)})"
                 elif not is_dir:
@@ -6058,12 +6164,15 @@ def run_pyqt6_app() -> None:
             self.style().unpolish(self)
             self.style().polish(self)
 
-        def add_new_tab(self, path_str: Optional[str] = None) -> DirectoryTab:
-            restorable = resolve_restorable_dir(path_str or "")
-            target = restorable if restorable else str(Path.home())
-            tab = DirectoryTab(target, self.main_window, self)
+        def add_new_tab(self, path_str: Optional[str] = None, *, preset_tab=None) -> DirectoryTab:
+            if preset_tab is None:
+                target = resolve_restorable_dir(path_str or "") or str(Path.home())
+            else:
+                target = preset_tab["path"]
+            tab = DirectoryTab(target, self.main_window, self, preset_tab=preset_tab)
             tab.pathChanged.connect(lambda new_p, t=tab: self._update_tab_title(t, new_p))
-            tab.statusUpdated.connect(self.main_window.show_status_message)
+            tab.statusUpdated.connect(lambda text: self.main_window.show_status_message(text)
+                                      if self.current_tab() is tab and self.main_window.active_pane_index == self.pane_index else None)
             tab.selectionChangedSignal.connect(self.main_window.on_active_selection_changed)
             tab.openInNewTabRequested.connect(self.add_new_tab)
             tab.paneActivated.connect(lambda: self.paneActivated.emit(self.pane_index))
@@ -6079,14 +6188,18 @@ def run_pyqt6_app() -> None:
             if self.tab_widget.count() <= 1:
                 return
             w = self.tab_widget.widget(index)
+            if isinstance(w, DirectoryTab) and len(self.get_all_tab_paths()) <= 1:
+                return
             controller = getattr(self.main_window, "_addons_controller", None)
             if controller is not None and w is not None:
                 if not controller.tab_locks.can_close_tab(w):
-                    controller._notify("🔒 잠긴 탭은 닫을 수 없습니다. (Ctrl+Shift+L로 잠금 해제)")
+                    controller._notify("잠긴 탭은 닫을 수 없습니다. (Ctrl+Shift+L로 잠금 해제)")
                     return
                 controller.tab_locks.unregister(w)
             self.tab_widget.removeTab(index)
             if w is not None:
+                if hasattr(self.main_window, "jobs"):
+                    self.main_window.jobs.cancel(w)
                 w.deleteLater()
             self.main_window.save_config()
 
@@ -6129,7 +6242,6 @@ def run_pyqt6_app() -> None:
 
         def _refresh_all_tab_titles(self) -> None:
             all_paths = self.get_all_tab_paths()
-            curr_idx = self.tab_widget.currentIndex()
             for i in range(self.tab_widget.count()):
                 w = self.tab_widget.widget(i)
                 if isinstance(w, DirectoryTab):
@@ -6138,8 +6250,7 @@ def run_pyqt6_app() -> None:
                     ui = getattr(self.main_window, "workspace_ui", None)
                     if ui:
                         short_lbl = ui.tab_text(self, w, short_lbl)
-                    prefix = "● " if i == curr_idx else ""
-                    self.tab_widget.setTabText(i, f"{prefix}{short_lbl}")
+                    self.tab_widget.setTabText(i, short_lbl)
                     self.tab_widget.setTabToolTip(i, ui.tab_tooltip(w, p_str) if ui else f"전체 경로: {p_str}")
 
         def _on_tab_changed(self, index: int) -> None:
@@ -6152,25 +6263,29 @@ def run_pyqt6_app() -> None:
             self.main_window.save_config()
 
         def _update_tab_title(self, tab: DirectoryTab, new_path: str) -> None:
+            if hasattr(self.main_window, "file_work"):
+                self.main_window.file_work.navigate(tab, new_path)
             self._refresh_all_tab_titles()
             if tab == self.current_tab():
                 self.path_title_label.setText(new_path)
                 self.path_title_label.setToolTip(f"전체 경로: {new_path}")
             self.main_window.save_config()
 
+        def resizeEvent(self, event) -> None:
+            super().resizeEvent(event)
+            if hasattr(self, "btn_new_tab"):
+                self._fit_tab_button(self.main_window.viewport_tier)
+
+        def _fit_tab_button(self, tier: str) -> None:
+            compact = tier == "mobile_portrait" or self.width() < 255
+            self.btn_new_tab.setText("탭" if tier == "mobile_landscape" else "새 탭")
+            self.btn_new_tab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly if compact
+                                                else Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+
         def apply_responsive_mode(self, viewport_tier: str) -> None:
-            if viewport_tier == "mobile_portrait":
-                self.setMinimumSize(120, 90)
-                self.btn_new_tab.setText("")
-                self.btn_new_tab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-            elif viewport_tier == "mobile_landscape":
-                self.setMinimumSize(140, 100)
-                self.btn_new_tab.setText("탭")
-                self.btn_new_tab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            else:
-                self.setMinimumSize(160, 120)
-                self.btn_new_tab.setText("새 탭")
-                self.btn_new_tab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            size = {"mobile_portrait": (120, 90), "mobile_landscape": (140, 100)}
+            self.setMinimumSize(*size.get(viewport_tier, (160, 120)))
+            self._fit_tab_button(viewport_tier)
 
             for i in range(self.tab_widget.count()):
                 w = self.tab_widget.widget(i)
@@ -6188,7 +6303,7 @@ def run_pyqt6_app() -> None:
                 ]
                 if same_leaf and p.parent and p.parent.name:
                     name = f"{p.parent.name}/{name}"
-            return elide_middle_smart(name, 20)
+            return name
 
     # -----------------------------------------------------------------------
     # 5. 설정 다이얼로그 (색상 규칙 & 즐겨찾기 관리)
@@ -6201,7 +6316,7 @@ def run_pyqt6_app() -> None:
             parent: Optional[QWidget] = None,
         ):
             super().__init__(parent)
-            self.setWindowTitle("🎨 Q-Dir 확장자별 색상 필터 설정")
+            self.setWindowTitle("PyQuadDir 확장자별 색상 필터 설정")
             self.resize(620, 420)
             self.dark_mode = dark_mode
             self.rules: Dict[str, Dict[str, object]] = json.loads(json.dumps(color_rules))
@@ -6300,7 +6415,7 @@ def run_pyqt6_app() -> None:
     class FavoritesDialog(QDialog):
         def __init__(self, favorites: List[Dict[str, str]], parent: Optional[QWidget] = None):
             super().__init__(parent)
-            self.setWindowTitle("⭐ 자주 쓰는 폴더 즐겨찾기 관리")
+            self.setWindowTitle("자주 쓰는 폴더 즐겨찾기 관리")
             self.resize(540, 380)
             self.favorites: List[Dict[str, str]] = [dict(item) for item in favorites]
             self._build_ui()
@@ -6313,9 +6428,9 @@ def run_pyqt6_app() -> None:
             layout.addWidget(self.list_widget, stretch=1)
 
             btn_row = QHBoxLayout()
-            btn_add = QPushButton("➕ 경로 직접 추가")
-            btn_rename = QPushButton("✏️ 이름 수정")
-            btn_del = QPushButton("🗑️ 선택 삭제")
+            btn_add = QPushButton("경로 직접 추가")
+            btn_rename = QPushButton("이름 수정")
+            btn_del = QPushButton("선택 삭제")
             btn_up = QPushButton("▲ 위로")
             btn_down = QPushButton("▼ 아래로")
 
@@ -6351,7 +6466,7 @@ def run_pyqt6_app() -> None:
             if not p.is_dir():
                 QMessageBox.warning(self, "경로 오류", "유효한 폴더 경로가 아닙니다.")
                 return
-            default_name = f"⭐ {p.name or norm_p}"
+            default_name = f"{p.name or norm_p}"
             name_str, ok2 = QInputDialog.getText(
                 self, "즐겨찾기 이름", "표시할 이름을 입력하세요:", text=default_name
             )
@@ -6386,7 +6501,7 @@ def run_pyqt6_app() -> None:
                 self.list_widget.setCurrentRow(new_idx)
 
     # -----------------------------------------------------------------------
-    # 6. 메인 Q-Dir 윈도우
+    # 6. 메인 PyQuadDir 윈도우
     # -----------------------------------------------------------------------
     class QDirMainWindow(QMainWindow):
         def __init__(self):
@@ -6395,7 +6510,7 @@ def run_pyqt6_app() -> None:
             self._syncing_splitters: bool = False
             self.panes: List[ExplorerPane] = []
 
-            self.setWindowTitle(APP_NAME)
+            self.setWindowTitle(f"{APP_NAME} v{APP_VERSION}")
             self.setMinimumSize(320, 420)
 
             self.config = load_app_config()
@@ -6429,10 +6544,16 @@ def run_pyqt6_app() -> None:
             saved_pref_layout = str(self.config.get("preferred_desktop_layout", self.config.get("layout_mode", "quad")))
             self.current_layout_mode: str = (
                 saved_pref_layout
-                if saved_pref_layout in ("quad", "2h", "2v", "3_left", "3_top", "single")
+                if saved_pref_layout in ("quad", "4h", "2h", "2v", "3_left", "3_top", "single")
                 else "quad"
             )
             self.preferred_desktop_layout: str = self.current_layout_mode
+            widths = self.config.get("four_column_widths")
+            self.four_column_widths = (
+                widths if isinstance(widths, list) and len(widths) == 4
+                and all(type(w) is int and 0 < w <= 100000 for w in widths) else [1000] * 4
+            )
+            self.desktop_splits = self.config.get("desktop_splits", {})
             self.preferred_desktop_geometry: List[object] = (
                 list(geom) if isinstance(geom, list) and len(geom) >= 4 and int(geom[2]) > 860
                 else [80, 60, 1520, 940, False]
@@ -6451,6 +6572,9 @@ def run_pyqt6_app() -> None:
             self.clipboard_mode: str = "copy"
 
             self._config_dirty: bool = False
+            if hasattr(self, "metaObject"):
+                from pyquaddir_jobs import Jobs
+                self.jobs = Jobs(self)
             self._build_ui()
             self._apply_theme()
             self._refresh_toolbar_icons()
@@ -6472,6 +6596,16 @@ def run_pyqt6_app() -> None:
             if hasattr(self, "metaObject"):
                 from pyquaddir_workspace_ui import install_workspace_ui
                 install_workspace_ui(self)
+                from pyquaddir_presets import Presets
+                self.presets = Presets(self, load_app_config, VIEW_MODE_LABELS)
+                from pyquaddir_controls import install
+                install(self, create_ui_icon)
+                from pyquaddir_work_ui import Work
+                profile = get_config_candidate_paths()[0].parent if is_isolated_profile_active() else Path.home() / ".pyquaddir"
+                try:
+                    self.file_work = Work(self, globals(), profile)
+                except (OSError, ValueError, TypeError) as exc:
+                    QMessageBox.warning(self, "파일 작업 설정 오류", f"기존 설정을 보존했습니다. 휴지통과 파일 작업을 사용할 수 없습니다.\n{exc}")
             self._apply_responsive_viewport(self.width(), force=True)
 
             self._config_dirty = False
@@ -6492,8 +6626,8 @@ def run_pyqt6_app() -> None:
             super().showEvent(event)
             if not getattr(self, "_initial_equalized", False):
                 self._initial_equalized = True
-                QTimer.singleShot(0, self.equalize_splitters)
-                QTimer.singleShot(60, self.equalize_splitters)
+                QTimer.singleShot(0, self._restore_splitter_sizes)
+                QTimer.singleShot(60, self._restore_splitter_sizes)
                 QTimer.singleShot(80, self._finish_initial_startup)
 
         def show_status_message(self, msg: str, timeout: int = 0) -> None:
@@ -6506,12 +6640,16 @@ def run_pyqt6_app() -> None:
             elided = metrics.elidedText(msg, Qt.TextElideMode.ElideMiddle, avail_w)
             sb.showMessage(elided, timeout)
 
-        def save_config(self) -> None:
+        def save_config(self, *, preset_records=None) -> None:
             if getattr(self, "_session_closed", False) or getattr(self, "_is_initializing", False) or len(self.panes) < 4:
                 return
             self._config_dirty = True
             pane_tabs = [pane.get_all_tab_paths() for pane in self.panes]
-            pane_active_tab_indices = [pane.tab_widget.currentIndex() for pane in self.panes]
+            pane_active_tab_indices = [
+                max(0, sum(isinstance(pane.tab_widget.widget(i), DirectoryTab)
+                           for i in range(pane.tab_widget.currentIndex() + 1)) - 1)
+                for pane in self.panes
+            ]
             pane_tab_view_modes = [pane.get_all_tab_view_modes() for pane in self.panes]
             geom_rect = self.normalGeometry() if self.isMaximized() else self.geometry()
             v_tier = getattr(self, "viewport_tier", "desktop")
@@ -6542,12 +6680,16 @@ def run_pyqt6_app() -> None:
                 "favorites": self.favorites,
                 "layout_mode": saved_layout,
                 "preferred_desktop_layout": self.preferred_desktop_layout,
+                "four_column_widths": self.four_column_widths,
+                "desktop_splits": self.desktop_splits,
+                **({"workspace_presets": preset_records} if preset_records is not None else {}),
                 "default_view_mode": self.default_view_mode,
                 "show_icons": self.show_icons,
                 "show_file_extensions": self.show_file_extensions,
                 "show_hidden_files": self.show_hidden_files,
                 "active_pane_index": self.active_pane_index,
                 **({"workspace_ui": self.workspace_ui.snapshot()} if getattr(self, "workspace_ui", None) else {}),
+                **{k: self.config[k] for k in ("search_options", "search_history", "columns", "folders_first", "favorites_visible") if k in self.config},
                 "pane_tabs": pane_tabs,
                 "pane_active_tab_indices": pane_active_tab_indices,
                 "pane_tab_view_modes": pane_tab_view_modes,
@@ -6562,11 +6704,16 @@ def run_pyqt6_app() -> None:
                 event.ignore()
                 return
             if not self._session_closed:
+                if hasattr(self, "file_work") and not self.file_work.close_session():
+                    event.ignore()
+                    return
                 self._is_initializing = False
                 self.save_config()
                 self._session_closed = True
                 self._config_dirty = False
                 atexit.unregister(self._save_config_on_exit)
+            if hasattr(self, "jobs"):
+                self.jobs.shutdown()
             addons_ctrl = getattr(self, "_addons_controller", None)
             if addons_ctrl is not None and hasattr(addons_ctrl, "cleanup"):
                 try:
@@ -6589,7 +6736,7 @@ def run_pyqt6_app() -> None:
             self.cmd_tb = cmd_tb
 
             self.btn_new = QToolButton()
-            self.btn_new.setText("새로 만들기 ▾")
+            self.btn_new.setText("새로 만들기 ▼")
             self.btn_new.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             self.btn_new.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             menu_new = QMenu(self.btn_new)
@@ -6600,31 +6747,31 @@ def run_pyqt6_app() -> None:
             cmd_tb.addSeparator()
 
             self.act_cut = QToolButton()
-            self.act_cut.setText("✂️ 잘라내기")
+            self.act_cut.setText("잘라내기")
             self.act_cut.setToolTip("선택 항목 잘라내기 (Ctrl+X)")
             self.act_cut.clicked.connect(self._shortcut_cut)
             cmd_tb.addWidget(self.act_cut)
 
             self.act_copy = QToolButton()
-            self.act_copy.setText("📋 복사")
+            self.act_copy.setText("복사")
             self.act_copy.setToolTip("선택 항목 복사 (Ctrl+C)")
             self.act_copy.clicked.connect(self._shortcut_copy)
             cmd_tb.addWidget(self.act_copy)
 
             self.act_paste = QToolButton()
-            self.act_paste.setText("📥 붙여넣기")
+            self.act_paste.setText("붙여넣기")
             self.act_paste.setToolTip("현재 활성 탭에 붙여넣기 (Ctrl+V)")
             self.act_paste.clicked.connect(self._shortcut_paste)
             cmd_tb.addWidget(self.act_paste)
 
             self.act_rename = QToolButton()
-            self.act_rename.setText("✏️ 이름 바꾸기")
+            self.act_rename.setText("이름 바꾸기")
             self.act_rename.setToolTip("선택 항목 이름 바꾸기 (F2)")
             self.act_rename.clicked.connect(self._shortcut_rename)
             cmd_tb.addWidget(self.act_rename)
 
             self.btn_send = QToolButton()
-            self.btn_send.setText("📤 다른 패널로 전송 ▾")
+            self.btn_send.setText("다른 패널로 전송 ▼")
             self.btn_send.setToolTip("선택한 항목을 다른 패널(1~4번 창)로 즉시 복사하거나 이동합니다")
             self.btn_send.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             self.send_menu = QMenu(self.btn_send)
@@ -6633,7 +6780,7 @@ def run_pyqt6_app() -> None:
             cmd_tb.addWidget(self.btn_send)
 
             self.btn_archive = QToolButton()
-            self.btn_archive.setText("압축/해제 ▾")
+            self.btn_archive.setText("압축/해제 ▼")
             self.btn_archive.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             self.btn_archive.setToolTip("선택한 파일/폴더 압축(Alt+F5) 또는 압축 파일 풀기(Alt+F6)")
             self.btn_archive.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -6643,9 +6790,9 @@ def run_pyqt6_app() -> None:
             cmd_tb.addWidget(self.btn_archive)
 
             self.btn_del = QToolButton()
-            self.btn_del.setText("영구 삭제…")
+            self.btn_del.setText("휴지통으로 이동…")
             self.btn_del.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            self.btn_del.setToolTip("휴지통을 거치지 않고 삭제 (Delete)")
+            self.btn_del.setToolTip("PyQuadDir 휴지통으로 이동 (Delete)")
             self.btn_del.clicked.connect(self._shortcut_delete)
             cmd_tb.addWidget(self.btn_del)
 
@@ -6663,7 +6810,7 @@ def run_pyqt6_app() -> None:
             cmd_tb.addSeparator()
 
             self.btn_sort = QToolButton()
-            self.btn_sort.setText("정렬 ▾")
+            self.btn_sort.setText("정렬 ▼")
             self.btn_sort.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             self.btn_sort.setToolTip("현재 활성 탭의 정렬 기준·방향 및 분류(그룹화) 방법을 설정합니다")
             self.btn_sort.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -6673,9 +6820,9 @@ def run_pyqt6_app() -> None:
             cmd_tb.addWidget(self.btn_sort)
 
             self.btn_view = QToolButton()
-            self.btn_view.setText("보기 ▾")
+            self.btn_view.setText("보기 ▼")
             self.btn_view.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            self.btn_view.setToolTip("아이콘/썸네일 크기 전환 (Ctrl + 마우스 휠 스크롤로도 전환 가능)")
+            self.btn_view.setToolTip("다크·라이트 모드, 아이콘 크기와 목록 표시 설정")
             self.btn_view.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             self.view_menu = QMenu(self.btn_view)
             self.view_menu.aboutToShow.connect(self._populate_view_menu)
@@ -6685,7 +6832,7 @@ def run_pyqt6_app() -> None:
             cmd_tb.addSeparator()
 
             self.btn_layout_menu = QToolButton()
-            self.btn_layout_menu.setText("레이아웃: 4분할 ▾")
+            self.btn_layout_menu.setText("레이아웃: 4분할 ▼")
             self.btn_layout_menu.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             self.btn_layout_menu.setToolTip("화면 분할 레이아웃 전환 및 창 비율 균등화")
             self.btn_layout_menu.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -6695,7 +6842,7 @@ def run_pyqt6_app() -> None:
             cmd_tb.addWidget(self.btn_layout_menu)
 
             self.btn_drive_menu = QToolButton()
-            self.btn_drive_menu.setText("💽 드라이브 ▾")
+            self.btn_drive_menu.setText("드라이브 ▼")
             self.btn_drive_menu.setToolTip("연결된 모든 드라이브(C:, D:, G: 등) 목록과 남은 용량을 보고 이동합니다")
             self.btn_drive_menu.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             self.drive_menu = QMenu(self.btn_drive_menu)
@@ -6722,7 +6869,7 @@ def run_pyqt6_app() -> None:
             cmd_tb.addWidget(self.btn_details_toggle)
 
             self.btn_theme = QToolButton()
-            self.btn_theme.setText("🌙 다크" if self.dark_mode else "☀️ 라이트")
+            self.btn_theme.setText("밝게" if self.dark_mode else "어둡게")
             self.btn_theme.setToolTip("다크 / 라이트 테마 전환")
             self.btn_theme.clicked.connect(self._toggle_theme)
             cmd_tb.addWidget(self.btn_theme)
@@ -6740,13 +6887,6 @@ def run_pyqt6_app() -> None:
             self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.fav_tb)
             self._rebuild_favorites_bar()
 
-            self.addToolBarBreak(Qt.ToolBarArea.TopToolBarArea)
-            self.mobile_switcher_tb = QToolBar("모바일 패널 스위처 바")
-            self.mobile_switcher_tb.setObjectName("MobileSwitcherBar")
-            self.mobile_switcher_tb.setMovable(False)
-            self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.mobile_switcher_tb)
-            self.mobile_switcher_tb.hide()
-
             central = QWidget()
             central_layout = QHBoxLayout(central)
             central_layout.setContentsMargins(6, 6, 6, 6)
@@ -6761,8 +6901,11 @@ def run_pyqt6_app() -> None:
                 sp.setHandleWidth(5)
 
             # 4분할(Quad) 모드에서 위쪽(1·2번)과 아래쪽(3·4번) 좌우 분할선을 항상 동일 너비로 동기화
+            self.main_splitter.splitterMoved.connect(self._remember_column_widths)
             self.top_splitter.splitterMoved.connect(self._on_top_splitter_moved)
             self.bottom_splitter.splitterMoved.connect(self._on_bottom_splitter_moved)
+            for splitter in (self.main_splitter, self.top_splitter, self.bottom_splitter):
+                splitter.splitterMoved.connect(self._remember_desktop_splits)
 
             central_layout.addWidget(self.main_splitter, stretch=1)
 
@@ -6828,7 +6971,7 @@ def run_pyqt6_app() -> None:
             dialog = QDialog(self)
             dialog.setWindowTitle("버전정보")
             layout = QVBoxLayout(dialog)
-            layout.addWidget(QLabel(f"{APP_NAME}\n현재 버전: {APP_VERSION}\n라이선스: MIT License", dialog))
+            layout.addWidget(QLabel(f"{APP_NAME}\n현재 버전: {APP_VERSION}\n앱 소스 라이선스: MIT License", dialog))
             update_button = QPushButton("업데이트 확인", dialog)
             update_button.setToolTip("공식 GitHub 릴리스 페이지 열기 (자동 다운로드·설치 없음)")
             update_button.clicked.connect(self.check_for_updates)
@@ -6840,12 +6983,20 @@ def run_pyqt6_app() -> None:
 
         def _refresh_toolbar_icons(self) -> None:
             dm = self.dark_mode
+            if hasattr(self, "btn_find"):
+                self.btn_find.setIcon(create_ui_icon("search", dm))
+            if hasattr(self, "metaObject"):
+                self.btn_theme.setIcon(create_ui_icon("light" if dm else "dark", dm))
+                for button, name in ((self.act_cut, "cut"), (self.act_copy, "copy"),
+                                     (self.act_paste, "paste"), (self.act_rename, "rename")):
+                    button.setIcon(create_ui_icon(name, dm))
             self.btn_new.setIcon(create_ui_icon("new", dm, 20))
             self.btn_archive.setIcon(create_ui_icon("archive", dm, 20))
             self.btn_del.setIcon(create_ui_icon("delete", dm, 20))
             self.btn_sort.setIcon(create_ui_icon("sort", dm, 20))
             self.btn_view.setIcon(create_ui_icon("view", dm, 20))
-            self.btn_layout_menu.setIcon(create_ui_icon("layout", dm, 20))
+            self.btn_layout_menu.setIcon(create_ui_icon("4h" if self.current_layout_mode == "4h" else "layout", dm))
+            self._populate_layout_menu()
             self.btn_preview_toggle.setIcon(create_ui_icon("preview", dm, 20))
             self.btn_details_toggle.setIcon(create_ui_icon("details", dm, 20))
 
@@ -6854,28 +7005,28 @@ def run_pyqt6_app() -> None:
             t = self.active_pane().current_tab()
             sel = t.selected_file_paths() if t else []
             if not sel or t is None:
-                act_empty = self.archive_menu.addAction("⚠️ 먼저 압축하거나 해제할 파일/폴더를 선택하세요")
+                act_empty = self.archive_menu.addAction("먼저 압축하거나 해제할 파일/폴더를 선택하세요")
                 act_empty.setEnabled(False)
                 return
 
             first_name = Path(sel[0]).stem or Path(sel[0]).name or "archive"
             quick_zip = f"{first_name}.zip" if len(sel) == 1 else f"{Path(t.current_path).name or '묶음압축'}.zip"
-            self.archive_menu.addSection(f"🗜️ 선택 항목 ({len(sel)}개) 압축하기")
-            act_qzip = self.archive_menu.addAction(f"⚡ '{quick_zip}'(으)로 즉시 압축")
+            self.archive_menu.addSection(f"선택 항목 ({len(sel)}개) 압축하기")
+            act_qzip = self.archive_menu.addAction(f"'{quick_zip}'(으)로 즉시 압축")
             act_qzip.triggered.connect(lambda: t.quick_compress_selected("zip"))
-            act_qtgz = self.archive_menu.addAction(f"⚡ '{Path(quick_zip).stem}.tar.gz'(으)로 즉시 압축")
+            act_qtgz = self.archive_menu.addAction(f"'{Path(quick_zip).stem}.tar.gz'(으)로 즉시 압축")
             act_qtgz.triggered.connect(lambda: t.quick_compress_selected("tar.gz"))
-            act_cdlg = self.archive_menu.addAction("🗜️ 압축 파일 이름/포맷 지정하여 압축... (Alt+F5)")
+            act_cdlg = self.archive_menu.addAction("압축 파일 이름/포맷 지정하여 압축... (Alt+F5)")
             act_cdlg.triggered.connect(t.compress_selected_interactive)
 
             archives = [p for p in sel if is_archive_file(p)]
             if archives:
                 self.archive_menu.addSeparator()
-                self.archive_menu.addSection(f"📂 압축 파일 ({len(archives)}개) 풀기")
+                self.archive_menu.addSection(f"압축 파일 ({len(archives)}개) 풀기")
                 stem_sub = strip_archive_stem(archives[0])
-                act_ex_sub = self.archive_menu.addAction(f"📂 '{stem_sub}/' 하위 폴더에 압축 풀기 (권장, Alt+F6)")
+                act_ex_sub = self.archive_menu.addAction(f"'{stem_sub}/' 하위 폴더에 압축 풀기 (권장, Alt+F6)")
                 act_ex_sub.triggered.connect(lambda: t.extract_selected_archive(create_subfolder=True))
-                act_ex_here = self.archive_menu.addAction("📥 현재 폴더에 바로 압축 풀기")
+                act_ex_here = self.archive_menu.addAction("현재 폴더에 바로 압축 풀기")
                 act_ex_here.triggered.connect(lambda: t.extract_selected_archive(create_subfolder=False))
 
                 destinations = t._panel_destinations()
@@ -6890,7 +7041,7 @@ def run_pyqt6_app() -> None:
             t = self.active_pane().current_tab()
             sel = list(t.selected_file_paths()) if t else []
             if not sel or t is None:
-                act_empty = self.send_menu.addAction("⚠️ 먼저 전송할 파일이나 폴더를 선택하세요")
+                act_empty = self.send_menu.addAction("먼저 전송할 파일이나 폴더를 선택하세요")
                 act_empty.setEnabled(False)
                 return
 
@@ -6944,6 +7095,9 @@ def run_pyqt6_app() -> None:
 
         def _populate_view_menu(self) -> None:
             self.view_menu.clear()
+            if hasattr(self, "metaObject"):
+                from pyquaddir_controls import theme_choices
+                theme_choices(self.view_menu, self, create_ui_icon)
             t = self.active_pane().current_tab()
             curr_mode = t.view_mode if t else self.default_view_mode
 
@@ -6952,41 +7106,45 @@ def run_pyqt6_app() -> None:
                 act = self.view_menu.addAction(f"{prefix}{v_label}")
                 act.triggered.connect(lambda checked=False, k=v_key: self._set_view_mode_From_menu(k))
 
-            act_apply_all = self.view_menu.addAction("    ↳ 현재 보기 모드를 4개 패널 전체에 적용")
+            act_apply_all = self.view_menu.addAction("    현재 보기를 모든 패널에 적용")
             act_apply_all.triggered.connect(lambda: self._apply_view_mode_all_panes(curr_mode))
 
             self.view_menu.addSeparator()
             is_det = self.inspector_pane.isVisible() and self.inspector_pane.mode == "details"
             is_prv = self.inspector_pane.isVisible() and self.inspector_pane.mode == "preview"
 
-            act_det_pane = self.view_menu.addAction(f"{'● ' if is_det else '    '}📋 세부 정보 창")
-            act_prv_pane = self.view_menu.addAction(f"{'● ' if is_prv else '    '}🖼️ 미리 보기 창")
+            act_det_pane = self.view_menu.addAction(f"{'● ' if is_det else '    '}세부 정보 창")
+            act_prv_pane = self.view_menu.addAction(f"{'● ' if is_prv else '    '}미리 보기 창")
             act_det_pane.triggered.connect(lambda: self.toggle_inspector_pane("details", not is_det))
             act_prv_pane.triggered.connect(lambda: self.toggle_inspector_pane("preview", not is_prv))
 
             self.view_menu.addSeparator()
             show_sub = self.view_menu.addMenu("    표시")
 
-            act_icons = show_sub.addAction(f"{'✓ ' if self.show_icons else '    '}아이콘 및 썸네일 표시")
+            act_icons = show_sub.addAction(f"{'● ' if self.show_icons else '    '}아이콘 및 썸네일 표시")
             act_icons.triggered.connect(self._toggle_show_icons)
 
-            act_exts = show_sub.addAction(f"{'✓ ' if self.show_file_extensions else '    '}파일 확장명 표시")
+            act_exts = show_sub.addAction(f"{'● ' if self.show_file_extensions else '    '}파일 확장명 표시")
             act_exts.triggered.connect(self._toggle_show_extensions)
 
-            act_hidden = show_sub.addAction(f"{'✓ ' if self.show_hidden_files else '    '}숨긴 항목 표시")
+            act_hidden = show_sub.addAction(f"{'● ' if self.show_hidden_files else '    '}숨긴 항목 표시")
             act_hidden.triggered.connect(self._toggle_hidden_files)
 
             show_sub.addSeparator()
-            act_color = show_sub.addAction(f"{'✓ ' if self.color_filter_enabled else '    '}🎨 확장자별 색상 필터 켜기")
+            act_color = show_sub.addAction(f"{'● ' if self.color_filter_enabled else '    '}확장자별 색상 필터 켜기")
             act_color.triggered.connect(self._toggle_color_filter)
 
-            act_color_cfg = show_sub.addAction("    ⚙️ 확장자 색상 규칙 편집...")
+            act_color_cfg = show_sub.addAction("    확장자 색상 규칙 편집...")
             act_color_cfg.triggered.connect(self._open_color_rules_dialog)
 
         def _populate_layout_menu(self) -> None:
             self.layout_menu.clear()
+            if hasattr(self, "presets"):
+                self.layout_menu.addMenu(self.presets.menu)
+                self.layout_menu.addSeparator()
             layouts_meta = [
                 ("quad", "4분할 (2×2 격자)", "Ctrl+1"),
+                ("4h", "4분할 (가로 한 줄)", ""),
                 ("2h", "2분할 (좌/우)", "Ctrl+2"),
                 ("2v", "2분할 (상/하)", "Ctrl+3"),
                 ("3_left", "3분할 (좌1·우2)", "Ctrl+4"),
@@ -6995,25 +7153,38 @@ def run_pyqt6_app() -> None:
             ]
             for mode_key, text_lbl, shortcut_str in layouts_meta:
                 prefix = "● " if getattr(self, "current_layout_mode", "quad") == mode_key else "    "
-                act = self.layout_menu.addAction(f"{prefix}{text_lbl}\t{shortcut_str}")
+                label = prefix + text_lbl
+                act = self.layout_menu.addAction(f"{label}\t{shortcut_str}" if shortcut_str else label)
+                if mode_key in ("quad", "4h") and hasattr(act, "setIcon"):
+                    act.setIcon(create_ui_icon("4h" if mode_key == "4h" else "layout", self.dark_mode))
+                if mode_key == "4h":
+                    act.setEnabled(self.viewport_tier == "desktop")
                 act.triggered.connect(lambda checked=False, m=mode_key: self.set_layout_mode(m, remember_desktop=True))
 
             self.layout_menu.addSeparator()
-            act_eq = self.layout_menu.addAction("⚖️ 분할 창 비율 균등 정렬")
+            act_eq = self.layout_menu.addAction("분할 창 비율 균등 정렬")
             act_eq.triggered.connect(self.equalize_splitters)
 
             self.layout_menu.addSeparator()
-            self.layout_menu.addSection("📱 원격/모바일 해상도 프리셋 전환")
-            act_p360 = self.layout_menu.addAction("📱 모바일 세로 (360×680px — 1분할 + #1~#4 스위처)")
+            self.layout_menu.addSection("창 크기")
+            act_p360 = self.layout_menu.addAction("작은 창 (360×680)")
             act_p360.triggered.connect(lambda: self.apply_viewport_preset("mobile_360"))
-            act_p780 = self.layout_menu.addAction("📲 모바일 가로 (780×520px — 좌/우 2분할 + 페어 토글)")
+            act_p780 = self.layout_menu.addAction("중간 창 (780×520)")
             act_p780.triggered.connect(lambda: self.apply_viewport_preset("mobile_780"))
-            act_p1520 = self.layout_menu.addAction("🖥️ 데스크톱 표준 (1520×940px — 4분할 전체 복원)")
+            act_p1520 = self.layout_menu.addAction("큰 창 (1520×940)")
             act_p1520.triggered.connect(lambda: self.apply_viewport_preset("desktop_1520"))
 
         def _populate_drive_menu(self) -> None:
             self.drive_menu.clear()
-            drives = get_mounted_drives()
+            if hasattr(self, "jobs"):
+                self.drive_menu.addAction("드라이브 읽는 중…").setEnabled(False)
+                self.jobs.start(self, "drives", lambda stop, emit: get_mounted_drives(), None,
+                                self._show_drives)
+                return
+            self._show_drives(get_mounted_drives())
+
+        def _show_drives(self, drives):
+            self.drive_menu.clear()
             if not drives:
                 act = self.drive_menu.addAction("감지된 드라이브 없음")
                 act.setEnabled(False)
@@ -7027,19 +7198,19 @@ def run_pyqt6_app() -> None:
 
                 if total_b > 0:
                     pct_used = int(((total_b - free_b) / total_b) * 100)
-                    text = f"💾 {root} ({label})  —  여유 {format_size(free_b)} / {format_size(total_b)} ({pct_used}%)"
+                    text = f"{root} ({label})  —  여유 {format_size(free_b)} / {format_size(total_b)} ({pct_used}%)"
                 else:
-                    text = f"💾 {root} ({label})"
+                    text = f"{root} ({label})"
 
                 act = self.drive_menu.addAction(text)
                 act.triggered.connect(lambda checked=False, r=root: self.active_pane().navigate_current_tab(r))
 
             self.drive_menu.addSeparator()
-            new_tab_sub = self.drive_menu.addMenu("➕ 새 탭에서 드라이브 열기")
+            new_tab_sub = self.drive_menu.addMenu("새 탭에서 드라이브 열기")
             for drv in drives:
                 root = str(drv["root"])
                 label = str(drv["label"])
-                act_nt = new_tab_sub.addAction(f"💾 {root} ({label})")
+                act_nt = new_tab_sub.addAction(f"{root} ({label})")
                 act_nt.triggered.connect(lambda checked=False, r=root: self.active_pane().add_new_tab(r))
 
         def _rebuild_favorites_bar(self) -> None:
@@ -7087,7 +7258,7 @@ def run_pyqt6_app() -> None:
 
             self.fav_tb.setStyleSheet(tb_style)
 
-            lbl_fav = QLabel("  ⭐ 즐겨찾기: ")
+            lbl_fav = QLabel("  즐겨찾기: ")
             lbl_fav.setObjectName("FavTitleLabel")
             lbl_fav.setStyleSheet(lbl_style)
             self.fav_tb.addWidget(lbl_fav)
@@ -7113,7 +7284,7 @@ def run_pyqt6_app() -> None:
             self.fav_tb.addSeparator()
             btn_add_curr = QToolButton()
             btn_add_curr.setObjectName("FavActionBtn")
-            btn_add_curr.setText("➕ 현재 폴더 추가")
+            btn_add_curr.setText("현재 폴더 추가")
             btn_add_curr.setCursor(Qt.CursorShape.PointingHandCursor)
             btn_add_curr.setStyleSheet(act_btn_style)
             btn_add_curr.setToolTip("현재 활성 패널의 폴더를 즐겨찾기 바에 즉시 추가합니다")
@@ -7122,7 +7293,7 @@ def run_pyqt6_app() -> None:
 
             btn_manage_fav = QToolButton()
             btn_manage_fav.setObjectName("FavActionBtn")
-            btn_manage_fav.setText("⚙️ 즐겨찾기 편집")
+            btn_manage_fav.setText("즐겨찾기 편집")
             btn_manage_fav.setCursor(Qt.CursorShape.PointingHandCursor)
             btn_manage_fav.setStyleSheet(act_btn_style)
             btn_manage_fav.setToolTip("즐겨찾기 폴더 목록을 추가·이름변경·순서조정·삭제합니다")
@@ -7131,10 +7302,10 @@ def run_pyqt6_app() -> None:
 
         def _show_fav_button_menu(self, global_pos: QPoint, fav_idx: int, path_str: str) -> None:
             menu = QMenu(self)
-            act_open = menu.addAction("📂 현재 활성 탭에서 열기")
-            act_new_tab = menu.addAction("➕ 활성 패널의 새 탭으로 열기")
+            act_open = menu.addAction("현재 활성 탭에서 열기")
+            act_new_tab = menu.addAction("활성 패널의 새 탭으로 열기")
             menu.addSeparator()
-            act_remove = menu.addAction("🗑️ 이 즐겨찾기 삭제")
+            act_remove = menu.addAction("이 즐겨찾기 삭제")
 
             chosen = menu.exec(global_pos)
             if chosen == act_open:
@@ -7148,18 +7319,23 @@ def run_pyqt6_app() -> None:
 
         def _fit_inspector_surface(self) -> None:
             # Preserve the explorer widgets, including selection and scroll.
-            narrow = self.width() < 760
-            shown = not self.inspector_pane.isHidden()
-            self.main_splitter.setVisible(not (shown and narrow))
-            margins = self.centralWidget().layout().contentsMargins()
+            layout = self.centralWidget().layout()
+            margins = layout.contentsMargins()
             available = self.centralWidget().contentsRect().width() - margins.left() - margins.right()
+            narrow = self.width() < 760
+            max_sidebar = available
+            if self.current_layout_mode == "4h":
+                min_row = sum(p.minimumWidth() for p in self.panes) + 3 * self.main_splitter.handleWidth()
+                max_sidebar = available - min_row - layout.spacing()
+                narrow = max_sidebar < 320
+            self.main_splitter.setVisible(self.inspector_pane.isHidden() or not narrow)
             button = getattr(self.inspector_pane, "wide_button", None)
             wide = button is not None and button.isChecked()
             if button is not None:
                 button.setVisible(not narrow)
                 button.setText("폭 줄이기" if wide else "넓게 보기")
             panel_width = min(760, max(360, available // 2)) if wide else 320
-            self.inspector_pane.setFixedWidth(max(1, available) if narrow else panel_width)
+            self.inspector_pane.setFixedWidth(max(1, available) if narrow else min(max_sidebar, panel_width))
 
         def toggle_inspector_pane(self, mode: str, show: bool) -> None:
             if show:
@@ -7168,6 +7344,10 @@ def run_pyqt6_app() -> None:
                     self.btn_preview_toggle.setChecked(self.inspector_pane.mode == "preview")
                     self.btn_details_toggle.setChecked(self.inspector_pane.mode == "details")
                     return
+                if hasattr(self.inspector_pane, "pin"):
+                    self.inspector_pane.pin.setVisible(mode == "preview")
+                    if mode != "preview":
+                        self.inspector_pane.pin.setChecked(False)
                 self.inspector_pane.set_mode(mode)
                 self.inspector_pane.show()
                 self._fit_inspector_surface()
@@ -7185,13 +7365,20 @@ def run_pyqt6_app() -> None:
                 self.btn_preview_toggle.setChecked(self.inspector_pane.mode == "preview")
                 self.btn_details_toggle.setChecked(self.inspector_pane.mode == "details")
                 return
+            if hasattr(self.inspector_pane, "clear_document"):
+                self.inspector_pane.clear_document()
+                if hasattr(self, "jobs"):
+                    self.jobs.cancel(self.inspector_pane, "preview")
             self.inspector_pane.hide()
+            if hasattr(self.inspector_pane, "pin"):
+                self.inspector_pane.pin.setChecked(False)
             self._fit_inspector_surface()
             self.btn_preview_toggle.setChecked(False)
             self.btn_details_toggle.setChecked(False)
 
         def on_active_selection_changed(self, first_selected_path: str) -> None:
-            if self.inspector_pane.isVisible():
+            pin = getattr(self.inspector_pane, "pin", None)
+            if self.inspector_pane.isVisible() and not (pin and pin.isChecked()):
                 target = first_selected_path or self.active_pane().current_path()
                 self.inspector_pane.inspect_path(target)
 
@@ -7248,7 +7435,64 @@ def run_pyqt6_app() -> None:
             if t:
                 t.create_new_text_file(default_name)
 
+        def _document_focused(self):
+            pane = self.inspector_pane
+            focus = QApplication.focusWidget()
+            return (pane.isVisible() and focus and pane.isAncestorOf(focus)
+                    and (not pane.replace_button.isHidden() or
+                         Path(pane.current_target_path or "").suffix.lower() == ".pdf"))
+
+        def open_replace(self, paths=None):
+            from pyquaddir_replace_ui import ReplaceDialog
+            if not paths:
+                if self._document_focused():
+                    self.inspector_pane.find_document()
+                    return
+                tab = self.active_pane().tab_widget.currentWidget()
+                paths = tab.selected_file_paths() or [tab.current_path]
+            dialog = ReplaceDialog(self, self, paths)
+            dialog.exec()
+            if dialog.changed:
+                self.refresh_all_panes()
+            dialog.deleteLater()
+
+        def open_search(self):
+            if self._document_focused():
+                self.inspector_pane.find_document(False)
+                return
+            from pyquaddir_search import prompt
+            prompt(self, globals())
+
+        def step_search(self, amount):
+            page = self.active_pane().tab_widget.currentWidget()
+            if hasattr(page, "step"):
+                page.step(amount)
+
+        def cancel_current(self):
+            if self.jobs.is_active(self, "preset"):
+                self.jobs.cancel(self, "preset")
+                self.show_status_message("프리셋 전환을 취소했습니다.", 4000)
+                return
+            page = self.active_pane().tab_widget.currentWidget()
+            if hasattr(page, "filter_edit") and page.filter_edit.hasFocus() and page.filter_edit.text():
+                page._on_filter_escaped()
+                return
+            if hasattr(page, "cancel_search"):
+                page.cancel_search()
+            else:
+                self.jobs.cancel(page)
+                self.jobs.cancel(self.inspector_pane)
+                page._loading = False
+                page._after_load = []
+                self.show_status_message("작업 취소 · 지금까지 읽은 항목만 표시합니다.")
+
         def _register_shortcuts(self) -> None:
+            if hasattr(self, "jobs"):
+                QShortcut(QKeySequence("Esc"), self, activated=self.cancel_current)
+                QShortcut(QKeySequence("Ctrl+F"), self, activated=self.open_search)
+                QShortcut(QKeySequence("Ctrl+H"), self, activated=self.open_replace)
+                QShortcut(QKeySequence("F3"), self, activated=lambda: self.step_search(1))
+                QShortcut(QKeySequence("Shift+F3"), self, activated=lambda: self.step_search(-1))
             QShortcut(QKeySequence("Ctrl+1"), self, activated=lambda: self.set_layout_mode("quad"))
             QShortcut(QKeySequence("Ctrl+2"), self, activated=lambda: self.set_layout_mode("2h"))
             QShortcut(QKeySequence("Ctrl+3"), self, activated=lambda: self.set_layout_mode("2v"))
@@ -7261,6 +7505,7 @@ def run_pyqt6_app() -> None:
             QShortcut(QKeySequence("F5"), self, activated=self.refresh_all_panes)
             QShortcut(QKeySequence("F2"), self, activated=self._shortcut_rename)
             QShortcut(QKeySequence("Delete"), self, activated=self._shortcut_delete)
+            QShortcut(QKeySequence("Shift+Delete"), self, activated=lambda: self._shortcut_delete(True))
             QShortcut(QKeySequence("Ctrl+Shift+N"), self, activated=self._shortcut_new_folder)
             QShortcut(QKeySequence("Ctrl+C"), self, activated=self._shortcut_copy)
             QShortcut(QKeySequence("Ctrl+X"), self, activated=self._shortcut_cut)
@@ -7284,7 +7529,7 @@ def run_pyqt6_app() -> None:
                 t = self.panes[index].current_tab()
                 if t and self.inspector_pane.isVisible():
                     sel = t.selected_file_paths()
-                    self.inspector_pane.inspect_path(sel[0] if sel else t.current_path)
+                    self.on_active_selection_changed(sel[0] if sel else t.current_path)
                 if changed:
                     self.save_config()
 
@@ -7351,8 +7596,6 @@ def run_pyqt6_app() -> None:
                     self.fav_tb.hide()
                     self._set_toolbar_compact_mode("mobile_portrait")
                     self.set_layout_mode("single", remember_desktop=False)
-                    self._rebuild_mobile_switcher_bar()
-                    self.mobile_switcher_tb.show()
                 elif new_tier == "mobile_landscape":
                     if self.inspector_pane.isVisible() and width_px < 760:
                         self.close_inspector_pane()
@@ -7360,11 +7603,11 @@ def run_pyqt6_app() -> None:
                     self._set_toolbar_compact_mode("mobile_landscape")
                     self.landscape_pair_index = 1 if self.active_pane_index >= 2 else 0
                     self.set_layout_mode("2h", remember_desktop=False)
-                    self._rebuild_mobile_switcher_bar()
-                    self.mobile_switcher_tb.show()
                 else:
-                    self.mobile_switcher_tb.hide()
-                    self.fav_tb.show()
+                    if hasattr(self, "jobs"):
+                        self.fav_tb.setVisible(bool(self.config.get("favorites_visible")))
+                    else:
+                        self.fav_tb.show()
                     self._set_toolbar_compact_mode("desktop")
                     restore_mode = self.preferred_desktop_layout or "quad"
                     self.set_layout_mode(restore_mode, remember_desktop=False)
@@ -7375,183 +7618,109 @@ def run_pyqt6_app() -> None:
                 pane.apply_responsive_mode(new_tier)
 
         def _set_toolbar_compact_mode(self, tier: str) -> None:
+            style = (Qt.ToolButtonStyle.ToolButtonTextBesideIcon if tier == "desktop"
+                     else Qt.ToolButtonStyle.ToolButtonIconOnly)
+            if hasattr(self, "metaObject"):
+                for button in (self.act_cut, self.act_copy, self.act_paste, self.act_rename):
+                    button.setToolButtonStyle(style)
             if tier == "mobile_portrait":
                 self.cmd_tb.setIconSize(QSize(16, 16))
                 self.btn_new.setText("+")
                 self.btn_new.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-                self.act_cut.setText("✂️")
-                self.act_copy.setText("📋")
-                self.act_paste.setText("📥")
-                self.act_rename.setText("✏️")
-                self.btn_send.setText("📤")
+                self.act_cut.setText("잘라내기")
+                self.act_copy.setText("복사")
+                self.act_paste.setText("붙여넣기")
+                self.act_rename.setText("이름")
+                self.btn_send.setText("전송")
                 self.btn_archive.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
                 self.btn_del.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
                 self.btn_sort.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
                 self.btn_view.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-                self.btn_layout_menu.setText("📐")
+                self.btn_layout_menu.setText("분할")
                 self.btn_layout_menu.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-                self.btn_drive_menu.setText("💽")
+                self.btn_drive_menu.setText("드라이브")
                 self.btn_preview_toggle.hide()
                 self.btn_details_toggle.hide()
-                self.btn_theme.setText("🌙" if self.dark_mode else "☀️")
+                self.btn_theme.setText("어둡게" if self.dark_mode else "밝게")
             elif tier == "mobile_landscape":
                 self.cmd_tb.setIconSize(QSize(18, 18))
-                self.btn_new.setText("생성▾")
+                self.btn_new.setText("생성▼")
                 self.btn_new.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.act_cut.setText("✂️이동")
-                self.act_copy.setText("📋복사")
-                self.act_paste.setText("📥붙임")
-                self.act_rename.setText("✏️이름")
-                self.btn_send.setText("📤전송▾")
-                self.btn_archive.setText("압축▾")
+                self.act_cut.setText("잘라내기")
+                self.act_copy.setText("복사")
+                self.act_paste.setText("붙임")
+                self.act_rename.setText("이름")
+                self.btn_send.setText("전송▼")
+                self.btn_archive.setText("압축▼")
                 self.btn_archive.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.btn_del.setText("영구 삭제…")
+                self.btn_del.setText("휴지통으로 이동…")
                 self.btn_del.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-                self.btn_sort.setText("정렬▾")
+                self.btn_sort.setText("정렬▼")
                 self.btn_sort.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.btn_view.setText("보기▾")
+                self.btn_view.setText("보기▼")
                 self.btn_view.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.btn_layout_menu.setText("화면▾")
+                self.btn_layout_menu.setText("화면▼")
                 self.btn_layout_menu.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.btn_drive_menu.setText("💽▾")
+                self.btn_drive_menu.setText("▼")
                 self.btn_preview_toggle.show()
                 self.btn_details_toggle.show()
                 self.btn_preview_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
                 self.btn_details_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-                self.btn_theme.setText("🌙" if self.dark_mode else "☀️")
+                self.btn_theme.setText("어둡게" if self.dark_mode else "밝게")
             else:
                 self.cmd_tb.setIconSize(QSize(20, 20))
-                self.btn_new.setText("새로 만들기 ▾")
+                self.btn_new.setText("새로 만들기 ▼")
                 self.btn_new.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.act_cut.setText("✂️ 잘라내기")
-                self.act_copy.setText("📋 복사")
-                self.act_paste.setText("📥 붙여넣기")
-                self.act_rename.setText("✏️ 이름 바꾸기")
-                self.btn_send.setText("📤 다른 패널로 전송 ▾")
-                self.btn_archive.setText("압축/해제 ▾")
+                self.act_cut.setText("잘라내기")
+                self.act_copy.setText("복사")
+                self.act_paste.setText("붙여넣기")
+                self.act_rename.setText("이름 바꾸기")
+                self.btn_send.setText("다른 패널로 전송 ▼")
+                self.btn_archive.setText("압축/해제 ▼")
                 self.btn_archive.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.btn_del.setText("영구 삭제…")
+                self.btn_del.setText("휴지통으로 이동…")
                 self.btn_del.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.btn_sort.setText("정렬 ▾")
+                self.btn_sort.setText("정렬 ▼")
                 self.btn_sort.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.btn_view.setText("보기 ▾")
+                self.btn_view.setText("보기 ▼")
                 self.btn_view.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
                 self.btn_layout_menu.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.btn_drive_menu.setText("💽 드라이브 ▾")
+                self.btn_drive_menu.setText("드라이브 ▼")
                 self.btn_preview_toggle.show()
                 self.btn_details_toggle.show()
                 self.btn_preview_toggle.setText("미리 보기")
                 self.btn_preview_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
                 self.btn_details_toggle.setText("세부 정보")
                 self.btn_details_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                self.btn_theme.setText("🌙 다크" if self.dark_mode else "☀️ 라이트")
-
-        def _rebuild_mobile_switcher_bar(self) -> None:
-            self.mobile_switcher_tb.clear()
-            if self.dark_mode:
-                sw_btn_style = (
-                    "QToolButton { background-color: #0F172A; color: #F8FAFC; border: 1px solid #334155; "
-                    "border-radius: 5px; padding: 3px 8px; font-weight: 600; font-size: 11px; } "
-                    "QToolButton:checked { background-color: #2563EB; color: #FFFFFF; border: 1px solid #60A5FA; }"
-                )
-                lbl_style = "color: #FBBF24; font-weight: bold; font-size: 11px; padding: 0 4px;"
-            else:
-                sw_btn_style = (
-                    "QToolButton { background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; "
-                    "border-radius: 5px; padding: 3px 8px; font-weight: 600; font-size: 11px; } "
-                    "QToolButton:checked { background-color: #2563EB; color: #FFFFFF; border: 1px solid #1D4ED8; }"
-                )
-                lbl_style = "color: #0F172A; font-weight: bold; font-size: 11px; padding: 0 4px;"
-
-            if self.viewport_tier == "mobile_portrait":
-                lbl = QLabel(" 📱창:")
-                lbl.setStyleSheet(lbl_style)
-                self.mobile_switcher_tb.addWidget(lbl)
-                for idx in range(4):
-                    folder_name = Path(self.panes[idx].current_path()).name or self.panes[idx].current_path()
-                    short_f = folder_name if len(folder_name) <= 5 else folder_name[:4] + "…"
-                    btn = QToolButton()
-                    ui = getattr(self, "workspace_ui", None)
-                    alias = ui.pane_alias(idx) if ui else ""
-                    display = btn.fontMetrics().elidedText(alias, Qt.TextElideMode.ElideRight, 48) if alias else ""
-                    btn.setText(display.replace("&", "&&") or f"#{idx + 1} {short_f}")
-                    btn.setToolTip(f"{alias or str(idx + 1) + '번 창'}: {self.panes[idx].current_path()}")
-                    btn.setCheckable(True)
-                    btn.setChecked(self.active_pane_index == idx)
-                    btn.setStyleSheet(sw_btn_style)
-                    btn.clicked.connect(lambda checked=False, i=idx: self._switch_mobile_single_pane(i))
-                    self.mobile_switcher_tb.addWidget(btn)
-            elif self.viewport_tier == "mobile_landscape":
-                lbl = QLabel(" 📲2분할:")
-                lbl.setStyleSheet(lbl_style)
-                self.mobile_switcher_tb.addWidget(lbl)
-
-                btn_pair_0 = QToolButton()
-                btn_pair_0.setText("[1·2번 창 보기]")
-                btn_pair_0.setCheckable(True)
-                btn_pair_0.setChecked(self.landscape_pair_index == 0 and self.current_layout_mode == "2h")
-                btn_pair_0.setStyleSheet(sw_btn_style)
-                btn_pair_0.clicked.connect(lambda: self._switch_landscape_pane_pair(0))
-                self.mobile_switcher_tb.addWidget(btn_pair_0)
-
-                btn_pair_1 = QToolButton()
-                btn_pair_1.setText("[3·4번 창 보기]")
-                btn_pair_1.setCheckable(True)
-                btn_pair_1.setChecked(self.landscape_pair_index == 1 and self.current_layout_mode == "2h")
-                btn_pair_1.setStyleSheet(sw_btn_style)
-                btn_pair_1.clicked.connect(lambda: self._switch_landscape_pane_pair(1))
-                self.mobile_switcher_tb.addWidget(btn_pair_1)
-
-                self.mobile_switcher_tb.addSeparator()
-                for idx in range(4):
-                    btn_p = QToolButton()
-                    ui = getattr(self, "workspace_ui", None)
-                    alias = ui.pane_alias(idx) if ui else ""
-                    display = btn_p.fontMetrics().elidedText(alias, Qt.TextElideMode.ElideRight, 54) if alias else ""
-                    btn_p.setText((display.replace("&", "&&") or f"#{idx + 1}") + " 최대화")
-                    if alias:
-                        btn_p.setToolTip(f"{alias} · {self.panes[idx].current_path()}")
-                    btn_p.setCheckable(True)
-                    btn_p.setChecked(self.current_layout_mode == "single" and self.active_pane_index == idx)
-                    btn_p.setStyleSheet(sw_btn_style)
-                    btn_p.clicked.connect(lambda checked=False, i=idx: self._switch_mobile_single_pane(i))
-                    self.mobile_switcher_tb.addWidget(btn_p)
+                self.btn_theme.setText("밝게" if self.dark_mode else "어둡게")
 
         def _switch_mobile_single_pane(self, pane_idx: int) -> None:
             self._set_active_pane(pane_idx)
             self.set_layout_mode("single", remember_desktop=False)
-            self._rebuild_mobile_switcher_bar()
 
         def _switch_landscape_pane_pair(self, pair_idx: int) -> None:
             self.landscape_pair_index = pair_idx
             self._set_active_pane(pair_idx * 2)
             self.set_layout_mode("2h", remember_desktop=False)
-            self._rebuild_mobile_switcher_bar()
 
         def apply_viewport_preset(self, preset_key: str) -> None:
             if self.isMaximized():
                 self.showNormal()
-            if preset_key == "mobile_360":
-                self.resize(360, 680)
-                self._apply_responsive_viewport(360, force=True)
-                self.show_status_message("📱 모바일 세로(360×680px) 프리셋 적용 — 1분할 및 #1~#4 빠른 패널 스위처 활성화", 4000)
-            elif preset_key == "mobile_780":
-                self.resize(780, 520)
-                self._apply_responsive_viewport(780, force=True)
-                self.show_status_message("📲 모바일 가로(780×520px) 프리셋 적용 — 좌/우 2분할 및 [1·2번]↔[3·4번] 스위처 활성화", 4000)
-            else:
-                self.resize(1520, 940)
-                self._apply_responsive_viewport(1520, force=True)
-                self.show_status_message("🖥️ 데스크톱(1520×940px) 프리셋 적용 — 4분할(Quad) 및 전체 컬럼 복원", 4000)
+            width, height = {"mobile_360": (360, 680), "mobile_780": (780, 520)}.get(preset_key, (1520, 940))
+            self.resize(width, height)
+            self._apply_responsive_viewport(self.width(), force=True)
 
         def set_layout_mode(self, mode: str, remember_desktop: bool = True) -> None:
             if getattr(self, "workspace_ui", None):
                 self.workspace_ui.restore_focus()
             self.current_layout_mode = mode
             if remember_desktop and getattr(self, "viewport_tier", "desktop") == "desktop":
+                if mode != self.preferred_desktop_layout:
+                    self.desktop_splits = {}
                 self.preferred_desktop_layout = mode
             short_names = {
                 "quad": "4분할(2×2)",
+                "4h": "가로 한 줄",
                 "2h": "2분할(좌/우)",
                 "2v": "2분할(상/하)",
                 "3_left": "3분할(좌1·우2)",
@@ -7560,11 +7729,12 @@ def run_pyqt6_app() -> None:
             }
             v_tier = getattr(self, "viewport_tier", "desktop")
             if v_tier == "mobile_portrait":
-                self.btn_layout_menu.setText("📐")
+                self.btn_layout_menu.setText("분할")
             elif v_tier == "mobile_landscape":
-                self.btn_layout_menu.setText("화면▾")
+                self.btn_layout_menu.setText("화면▼")
             else:
-                self.btn_layout_menu.setText(f"레이아웃: {short_names.get(mode, '4분할')} ▾")
+                self.btn_layout_menu.setText(f"레이아웃: {short_names.get(mode, '4분할')} ▼")
+            self.btn_layout_menu.setIcon(create_ui_icon("4h" if mode == "4h" else "layout", self.dark_mode))
             self._populate_layout_menu()
 
             for p in self.panes:
@@ -7589,6 +7759,12 @@ def run_pyqt6_app() -> None:
                 self.bottom_splitter.show()
                 for p in self.panes:
                     p.show()
+
+            elif mode == "4h":
+                self.main_splitter.setOrientation(Qt.Orientation.Horizontal)
+                for pane in self.panes:
+                    self.main_splitter.addWidget(pane)
+                    pane.show()
 
             elif mode == "2h":
                 self.main_splitter.setOrientation(Qt.Orientation.Horizontal)
@@ -7634,12 +7810,55 @@ def run_pyqt6_app() -> None:
                 self.main_splitter.addWidget(target_pane)
                 target_pane.show()
 
-            self.equalize_splitters()
-            QTimer.singleShot(0, self.equalize_splitters)
+            if self.inspector_pane.isVisible():
+                self._fit_inspector_surface()
+            self._restore_splitter_sizes()
+            QTimer.singleShot(0, self._restore_splitter_sizes)
             self.save_config()
 
+        def _remember_column_widths(self, pos: int, index: int) -> None:
+            if self.current_layout_mode == "4h":
+                widths = self.main_splitter.sizes()
+                if len(widths) == 4 and min(widths) > 0:
+                    # Store in memory during a drag. The normal session save writes it on exit.
+                    self.four_column_widths = widths
+
+        def _remember_desktop_splits(self, *_):
+            if self.viewport_tier == "desktop" and self.current_layout_mode != "4h":
+                self.desktop_splits = {
+                    name: sp.sizes() for name, sp in self._splitters()
+                    if sp.count() == 2 and min(sp.sizes()) > 0
+                }
+
+        def _splitters(self):
+            return (("main", self.main_splitter), ("top", self.top_splitter),
+                    ("bottom", self.bottom_splitter))
+
+        def _restore_splitter_sizes(self) -> None:
+            if self.current_layout_mode == "4h":
+                for i in range(4):
+                    self.main_splitter.setStretchFactor(i, 1)
+                self.main_splitter.setSizes(self.four_column_widths)
+                return
+            self._set_equal_sizes()
+            if self.viewport_tier == "desktop" and isinstance(self.desktop_splits, dict):
+                for name, sp in self._splitters():
+                    sizes = self.desktop_splits.get(name)
+                    if (sp.count() == 2 and isinstance(sizes, list) and len(sizes) == 2
+                            and all(type(n) is int and 0 < n <= 100000 for n in sizes)):
+                        sp.setSizes(sizes)
+
         def equalize_splitters(self) -> None:
-            """위·아래·좌·우 모든 분할 창의 너비와 높이를 정확히 1:1(50%:50%)로 균등 정렬합니다."""
+            if getattr(self, "workspace_ui", None):
+                self.workspace_ui.restore_focus()
+            if self.current_layout_mode == "4h":
+                self.four_column_widths = [1000] * 4
+            elif self.viewport_tier == "desktop":
+                self.desktop_splits = {}
+            self._restore_splitter_sizes()
+            self.save_config()
+
+        def _set_equal_sizes(self) -> None:
             self._syncing_splitters = True
             try:
                 total_w = max(1000, self.main_splitter.width())
@@ -7675,7 +7894,7 @@ def run_pyqt6_app() -> None:
                 if fav.get("path") == norm:
                     QMessageBox.information(self, "즐겨찾기", "이미 즐겨찾기에 등록된 폴더입니다.")
                     return
-            default_name = f"⭐ {Path(norm).name or norm}"
+            default_name = f"{Path(norm).name or norm}"
             name, ok = QInputDialog.getText(
                 self, "즐겨찾기 추가", "상단 즐겨찾기 바에 표시할 이름:", text=default_name
             )
@@ -7719,7 +7938,7 @@ def run_pyqt6_app() -> None:
             self.clipboard_mode = mode
             action_kr = "잘라내기(이동 대기)" if mode == "move" else "복사 대기"
             self.show_status_message(
-                f"📋 {len(cleaned)}개 항목 {action_kr} 설정됨 (Ctrl+V로 붙여넣기)", 4000
+                f"{len(cleaned)}개 항목 {action_kr} 설정됨 (Ctrl+V로 붙여넣기)", 4000
             )
 
         def refresh_all_panes(self) -> None:
@@ -7729,11 +7948,21 @@ def run_pyqt6_app() -> None:
 
         def _toggle_theme(self) -> None:
             self.dark_mode = not self.dark_mode
-            self.btn_theme.setText("🌙 다크" if self.dark_mode else "☀️ 라이트")
+            self.btn_theme.setText("밝게" if self.dark_mode else "어둡게")
             self._apply_theme()
             self._refresh_toolbar_icons()
             self.refresh_all_panes()
             self.save_config()
+
+        def copy_paths(self, paths):
+            if not paths or not all(paths):
+                return
+            # Plain text replaces any pending file transfer, including a cut
+            # started in a different tab. A subsequent paste must not move it.
+            self.clipboard_paths.clear()
+            self.clipboard_mode = "copy"
+            QApplication.clipboard().setText("\n".join(paths))
+            self.show_status_message(f"경로 {len(paths)}개를 복사했습니다.", 2500)
 
         def _shortcut_new_tab(self) -> None:
             p = self.active_pane()
@@ -7768,12 +7997,12 @@ def run_pyqt6_app() -> None:
                     return
                 t.rename_selected_item()
 
-        def _shortcut_delete(self) -> None:
+        def _shortcut_delete(self, permanent=False) -> None:
             if self._is_text_input_focused():
                 return
             t = self.active_pane().current_tab()
             if t:
-                t.delete_selected_items()
+                t.delete_selected_items(permanent)
 
         def _shortcut_new_folder(self) -> None:
             t = self.active_pane().current_tab()
@@ -7855,12 +8084,12 @@ def run_pyqt6_app() -> None:
                 QMenuBar { background-color: #1E293B; color: #F8FAFC; }
                 QMenuBar::item:selected { background-color: #2563EB; color: #FFFFFF; }
                 QLabel, QCheckBox, QRadioButton { color: #F8FAFC; background: transparent; }
-                QToolBar { background-color: #1E293B; border-bottom: 1px solid #334155; spacing: 5px; padding: 4px 6px; }
+                QToolBar { background-color: #1E293B; border-bottom: 1px solid #334155; spacing: 4px; padding: 2px 5px; }
                 QToolBar#FavToolbar QLabel#FavTitleLabel { color: #FBBF24; font-weight: 700; font-size: 12px; }
                 QToolBar#FavToolbar QToolButton#FavItemButton { background-color: #0F172A; color: #F8FAFC; border: 1px solid #334155; border-radius: 6px; padding: 4px 10px; font-weight: 600; font-size: 12px; }
                 QToolBar#FavToolbar QToolButton#FavItemButton:hover { background-color: #2563EB; color: #FFFFFF; border: 1px solid #3B82F6; }
                 QToolBar#FavToolbar QToolButton#FavActionBtn { background-color: #1E3A8A; color: #F8FAFC; border: 1px solid #3B82F6; border-radius: 6px; padding: 4px 10px; font-weight: 700; font-size: 12px; }
-                QToolButton { background-color: transparent; color: #F8FAFC; border: 1px solid transparent; border-radius: 6px; padding: 5px 9px; font-size: 12px; font-weight: 600; }
+                QToolButton { background-color: transparent; color: #F8FAFC; border: 1px solid transparent; border-radius: 6px; padding: 3px 7px; font-size: 12px; font-weight: 600; }
                 QToolButton:hover { background-color: #334155; border: 1px solid #475569; color: #FFFFFF; }
                 QToolButton:checked { background-color: #2563EB; color: #FFFFFF; font-weight: bold; }
                 QToolButton::menu-indicator { image: none; width: 0px; }
@@ -7871,19 +8100,20 @@ def run_pyqt6_app() -> None:
                 QFrame#InspectorPane QLabel#InspectorMetaLabel { color: #F8FAFC; background-color: #0F172A; border: 1px solid #334155; border-radius: 6px; padding: 8px; font-size: 12px; }
                 QLabel#PaneBadge { background-color: #2563EB; color: #FFFFFF; font-weight: bold; border-radius: 4px; padding: 1px 6px; }
                 QLabel#PaneTitlePath, QLabel#PaneSummaryLabel { color: #E2E8F0; font-size: 11px; padding: 2px 4px; background: transparent; }
-                QLineEdit, QPlainTextEdit, QTextBrowser { background-color: #0F172A; color: #F8FAFC; border: 1px solid #475569; border-radius: 6px; padding: 4px 8px; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; }
+                QLineEdit, QPlainTextEdit, QTextBrowser { placeholder-text-color: #A8B8CE; background-color: #0F172A; color: #F8FAFC; border: 1px solid #475569; border-radius: 6px; padding: 4px 8px; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; }
                 QLineEdit:focus { border: 1px solid #38BDF8; background-color: #0B1120; color: #FFFFFF; }
                 QTabWidget, QTabWidget::tab-bar, QTabBar { background-color: #0F172A; border: none; }
                 QTabWidget::pane { border: 1px solid #334155; background-color: #0F172A; border-radius: 4px; }
-                QTabBar::tab { background-color: #0F172A; color: #CBD5E1; border: 1px solid #334155; border-bottom: none; border-top-left-radius: 6px; border-top-right-radius: 6px; padding: 5px 10px; margin-right: 2px; font-size: 12px; font-weight: 600; }
+                QTabBar::tab { background-color: #0F172A; color: #CBD5E1; border: 1px solid #334155; border-bottom: none; border-top-left-radius: 6px; border-top-right-radius: 6px; padding: 2px 8px; margin-right: 2px; font-size: 12px; font-weight: 600; }
                 QTabBar::tab:hover { background-color: #1E293B; color: #FFFFFF; }
                 QTabBar::tab:selected { background-color: #1E3A8A; color: #FFFFFF; border: 1px solid #38BDF8; border-top: 3px solid #38BDF8; border-bottom: 2px solid #38BDF8; font-weight: 700; }
-                QTabBar QToolButton { background-color: #1E293B; color: #F8FAFC; border: 1px solid #475569; border-radius: 3px; }
-                QTableWidget, QListWidget { background-color: #0F172A; alternate-background-color: #131C31; color: #F8FAFC; border: none; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; outline: none; }
+                QTabBar::scroller { width: 44px; }
+                QTabBar QToolButton { padding: 0; margin: 0; background-color: #1E293B; color: #F8FAFC; border: 1px solid #475569; border-radius: 3px; }
+                QTableView, QListWidget { background-color: #0F172A; alternate-background-color: #131C31; color: #F8FAFC; border: none; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; outline: none; }
                 QTableWidget::item { padding: 4px 6px; }
                 QTableWidget::item:hover, QListWidget::item:hover { background-color: #1E293B; border-radius: 5px; }
                 QTableWidget::item:selected, QListWidget::item:selected { background-color: #2563EB; color: #FFFFFF; border-radius: 5px; }
-                QHeaderView::section { background-color: #1E293B; color: #E2E8F0; border: none; border-right: 1px solid #334155; border-bottom: 1px solid #334155; padding: 6px 8px; font-weight: bold; font-size: 12px; }
+                QHeaderView::section { background-color: #1E293B; color: #E2E8F0; border: none; border-right: 1px solid #334155; border-bottom: 1px solid #334155; padding: 2px 6px; font-weight: bold; font-size: 12px; }
                 QSplitter::handle { background-color: #334155; }
                 QSplitter::handle:hover { background-color: #38BDF8; }
                 QScrollBar:vertical { background: #0F172A; width: 8px; margin: 2px 1px; }
@@ -7905,12 +8135,12 @@ def run_pyqt6_app() -> None:
                 QMenuBar { background-color: #FFFFFF; color: #0F172A; }
                 QMenuBar::item:selected { background-color: #2563EB; color: #FFFFFF; }
                 QLabel, QCheckBox, QRadioButton { color: #0F172A; background: transparent; }
-                QToolBar { background-color: #FFFFFF; border-bottom: 1px solid #CBD5E1; spacing: 5px; padding: 4px 6px; }
+                QToolBar { background-color: #FFFFFF; border-bottom: 1px solid #CBD5E1; spacing: 4px; padding: 2px 5px; }
                 QToolBar#FavToolbar QLabel#FavTitleLabel { color: #0F172A; font-weight: 700; font-size: 12px; }
                 QToolBar#FavToolbar QToolButton#FavItemButton { background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 6px; padding: 4px 10px; font-weight: 600; font-size: 12px; }
                 QToolBar#FavToolbar QToolButton#FavItemButton:hover { background-color: #2563EB; color: #FFFFFF; border: 1px solid #1D4ED8; }
                 QToolBar#FavToolbar QToolButton#FavActionBtn { background-color: #EFF6FF; color: #1E3A8A; border: 1px solid #93C5FD; border-radius: 6px; padding: 4px 10px; font-weight: 700; font-size: 12px; }
-                QToolButton { background-color: transparent; color: #0F172A; border: 1px solid transparent; border-radius: 6px; padding: 5px 9px; font-size: 12px; font-weight: 600; }
+                QToolButton { background-color: transparent; color: #0F172A; border: 1px solid transparent; border-radius: 6px; padding: 3px 7px; font-size: 12px; font-weight: 600; }
                 QToolButton:hover { background-color: #E2E8F0; border: 1px solid #CBD5E1; }
                 QToolButton:checked { background-color: #2563EB; color: #FFFFFF; font-weight: bold; }
                 QToolButton::menu-indicator { image: none; width: 0px; }
@@ -7921,19 +8151,20 @@ def run_pyqt6_app() -> None:
                 QFrame#InspectorPane QLabel#InspectorMetaLabel { color: #0F172A; background-color: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px; font-size: 12px; }
                 QLabel#PaneBadge { background-color: #2563EB; color: #FFFFFF; font-weight: bold; border-radius: 4px; padding: 1px 6px; }
                 QLabel#PaneTitlePath, QLabel#PaneSummaryLabel { color: #1E293B; font-size: 11px; padding: 2px 4px; background: transparent; }
-                QLineEdit, QPlainTextEdit, QTextBrowser { background-color: #FFFFFF; color: #0F172A; border: 1px solid #94A3B8; border-radius: 6px; padding: 4px 8px; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; }
+                QLineEdit, QPlainTextEdit, QTextBrowser { placeholder-text-color: #52637A; background-color: #FFFFFF; color: #0F172A; border: 1px solid #94A3B8; border-radius: 6px; padding: 4px 8px; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; }
                 QLineEdit:focus { border: 1px solid #2563EB; background-color: #FFFFFF; color: #0F172A; }
                 QTabWidget, QTabWidget::tab-bar, QTabBar { background-color: #E2E8F0; border: none; }
                 QTabWidget::pane { border: 1px solid #CBD5E1; background-color: #FFFFFF; border-radius: 4px; }
-                QTabBar::tab { background-color: #E2E8F0; color: #334155; border: 1px solid #CBD5E1; border-bottom: none; border-top-left-radius: 6px; border-top-right-radius: 6px; padding: 5px 10px; margin-right: 2px; font-size: 12px; font-weight: 600; }
+                QTabBar::tab { background-color: #E2E8F0; color: #334155; border: 1px solid #CBD5E1; border-bottom: none; border-top-left-radius: 6px; border-top-right-radius: 6px; padding: 2px 8px; margin-right: 2px; font-size: 12px; font-weight: 600; }
                 QTabBar::tab:hover { background-color: #F1F5F9; color: #0F172A; }
                 QTabBar::tab:selected { background-color: #FFFFFF; color: #1E3A8A; border: 1px solid #2563EB; border-top: 3px solid #2563EB; border-bottom: 2px solid #2563EB; font-weight: 700; }
-                QTabBar QToolButton { background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 3px; }
-                QTableWidget, QListWidget { background-color: #FFFFFF; alternate-background-color: #F8FAFC; color: #0F172A; border: none; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; outline: none; }
+                QTabBar::scroller { width: 44px; }
+                QTabBar QToolButton { padding: 0; margin: 0; background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 3px; }
+                QTableView, QListWidget { background-color: #FFFFFF; alternate-background-color: #F8FAFC; color: #0F172A; border: none; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; outline: none; }
                 QTableWidget::item { padding: 4px 6px; }
                 QTableWidget::item:hover, QListWidget::item:hover { background-color: #EFF6FF; border-radius: 5px; }
                 QTableWidget::item:selected, QListWidget::item:selected { background-color: #2563EB; color: #FFFFFF; border-radius: 5px; }
-                QHeaderView::section { background-color: #F1F5F9; color: #1E293B; border: none; border-right: 1px solid #CBD5E1; border-bottom: 1px solid #CBD5E1; padding: 6px 8px; font-weight: bold; font-size: 12px; }
+                QHeaderView::section { background-color: #F1F5F9; color: #1E293B; border: none; border-right: 1px solid #CBD5E1; border-bottom: 1px solid #CBD5E1; padding: 2px 6px; font-weight: bold; font-size: 12px; }
                 QSplitter::handle { background-color: #CBD5E1; }
                 QSplitter::handle:hover { background-color: #2563EB; }
                 QScrollBar:vertical { background: #F1F5F9; width: 8px; margin: 2px 1px; }
@@ -7949,12 +8180,10 @@ def run_pyqt6_app() -> None:
                 QMenu::item { padding: 5px 22px 5px 12px; border-radius: 4px; }
                 QMenu::item:selected { background-color: #2563EB; color: #FFFFFF; }
                 """
-            self.setStyleSheet(qss)
+            self.setStyleSheet(qss + "QToolBar QToolButton { min-height: 18px; }")
             if hasattr(self, "inspector_pane"):
                 self.inspector_pane.apply_theme(self.dark_mode)
             self._rebuild_favorites_bar()
-            if hasattr(self, "mobile_switcher_tb"):
-                self._rebuild_mobile_switcher_bar()
 
     app = QApplication(sys.argv)
     app.setApplicationName("PyQuadDir Desktop Explorer")
@@ -7974,7 +8203,7 @@ def run_pyqt6_app() -> None:
         QTimer.singleShot(0, lambda: win.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False))
     if getattr(sys, "_qdir_self_test_gui", False):
         def _finish_self_test() -> None:
-            win.equalize_splitters()
+            win._restore_splitter_sizes()
             win._is_initializing = False
             status = 0
             if is_isolated_profile_active():
@@ -7997,6 +8226,35 @@ def run_pyqt6_app() -> None:
                                 (profile / "menu-selftest.json").write_text(
                                     json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
                                 )
+                            viewer_sample = getattr(sys, "_qdir_viewer_sample", None)
+                            if viewer_sample:
+                                from pyquaddir_menu_selftest import wait_for_jobs
+                                from PyQt6.QtCore import QEventLoop
+                                from PyQt6.QtGui import QFontDatabase
+                                profile = get_active_profile_dir()
+                                for font in ("malgun", "malgunbd", "segoeui", "seguisym"):
+                                    file = Path(os.environ.get("WINDIR", ".")) / "Fonts" / (font + ".ttf")
+                                    if file.is_file():
+                                        QFontDatabase.addApplicationFont(str(file))
+                                dialog = BuiltinFileViewerDialog(viewer_sample, win.active_pane().current_tab())
+                                dialog.show()
+                                try:
+                                    wait_for_jobs(win, 150)
+                                    surface = dialog.viewer.rich
+                                    if surface is None:
+                                        raise RuntimeError(dialog.viewer.img_label.text())
+                                    loop = QEventLoop()
+                                    QTimer.singleShot(350, loop.quit)
+                                    loop.exec()
+                                    if not dialog.grab().save(str(profile / "viewer.png")):
+                                        raise RuntimeError("뷰어 화면을 기록할 수 없습니다.")
+                                    pages = surface.doc.pageCount() if surface.doc else 0
+                                    info = dict(kind=surface.kind, pages=pages, message=surface.note.text())
+                                    (profile / "viewer.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf8")
+                                    if surface.ext in (".pptx", ".docx", ".pdf", ".html", ".css") and not pages:
+                                        raise RuntimeError(surface.note.text())
+                                finally:
+                                    dialog.reject()
                             note = left / "문서.txt"
                             note.write_text("원문", encoding="utf-8")
                             (right / note.name).write_text("대조", encoding="utf-8")
@@ -8008,6 +8266,44 @@ def run_pyqt6_app() -> None:
                             editor.save_button.click()
                             if note.read_text(encoding="utf-8") != "수정":
                                 raise RuntimeError("문서 저장 확인 실패")
+                            from pyquaddir_replace_ui import ReplaceDialog
+                            from pyquaddir_menu_selftest import wait_for_jobs
+                            batch = ReplaceDialog(win, win, [note])
+                            batch.find.setText("수정")
+                            batch.to.setText("변경")
+                            batch.run()
+                            wait_for_jobs(win)
+                            batch.apply(False)
+                            wait_for_jobs(win)
+                            checked_copy = left / "문서_수정.txt"
+                            if checked_copy.read_text(encoding="utf8") != "변경" or note.read_text(encoding="utf8") != "수정":
+                                raise RuntimeError("문서 바꾸기 사본 확인 실패")
+                            checked_copy.unlink()
+                            batch.deleteLater()
+                            from pyquaddir_review import Collections, Comparison
+                            work = win.file_work
+                            work.add([note, right / note.name])
+                            basket = Collections(work, 0)
+                            basket.show()
+                            if basket.tree.topLevelItemCount() < 2:
+                                raise RuntimeError("작업 바구니 확인 실패")
+                            basket.reject()
+                            diff = Comparison(win, win, [note, right / note.name])
+                            diff.show()
+                            wait_for_jobs(win)
+                            if [side.toPlainText().splitlines()[-1] for side in diff.sides] != ["수정", "대조"]:
+                                raise RuntimeError("문서 본문 비교 확인 실패")
+                            diff.reject()
+                            stage = root / "copies"
+                            stage.mkdir()
+                            work.queue.enqueue([note], stage, "copy")
+                            wait_for_jobs(win)
+                            work.queue.hide()
+                            record = work.store.trash(stage / note.name)
+                            work.recover(record)
+                            wait_for_jobs(win)
+                            if not record.get("done") or (stage / note.name).read_bytes() != note.read_bytes():
+                                raise RuntimeError("전송 및 휴지통 복구 확인 실패")
                             result = compare_directories(str(left), str(right), CompareOptions(verify_sha256=True))
                             dialog = open_pair_diff(win, result, result.entries[0], dark_mode=win.dark_mode)
                             patch = dialog.diff_bundle.get("unified_diff_text", "")
@@ -8020,6 +8316,8 @@ def run_pyqt6_app() -> None:
                                 source, old, new = sample
                                 copy_path = save_legacy_replacement_copy(source, root / "수정 사본.hwp", old, new)
                                 inspector.inspect_path(str(copy_path))
+                                from pyquaddir_menu_selftest import wait_for_jobs
+                                wait_for_jobs(win)
                                 if new not in inspector.text_preview.toPlainText():
                                     raise RuntimeError("HWP 사본 미리 보기 확인 실패")
                             if len(win.workspace_ui.snapshot()["panes"]) != len(win.panes):
@@ -8032,7 +8330,14 @@ def run_pyqt6_app() -> None:
             win.close()
             app.exit(status)
         QTimer.singleShot(180, _finish_self_test)
-    sys.exit(app.exec())
+    status = app.exec()
+    # Tear down the widget tree while the QApplication and its platform
+    # integration still exist, before SystemExit releases the Python frames.
+    if hasattr(win, "metaObject"):
+        from PyQt6 import sip
+        if not sip.isdeleted(win):
+            sip.delete(win)
+    sys.exit(status)
 
 
 # ===========================================================================
@@ -8058,10 +8363,10 @@ def run_tkinter_app() -> None:
             nav = ttk.Frame(self)
             nav.pack(fill=tk.X, padx=3, pady=3)
 
-            ttk.Button(nav, text="⬅️", width=3, command=self.go_back).pack(side=tk.LEFT, padx=1)
-            ttk.Button(nav, text="➡️", width=3, command=self.go_forward).pack(side=tk.LEFT, padx=1)
-            ttk.Button(nav, text="⬆️", width=3, command=self.go_up).pack(side=tk.LEFT, padx=1)
-            ttk.Button(nav, text="🔄", width=3, command=self.refresh).pack(side=tk.LEFT, padx=1)
+            ttk.Button(nav, text="←", width=3, command=self.go_back).pack(side=tk.LEFT, padx=1)
+            ttk.Button(nav, text="→", width=3, command=self.go_forward).pack(side=tk.LEFT, padx=1)
+            ttk.Button(nav, text="↑", width=3, command=self.go_up).pack(side=tk.LEFT, padx=1)
+            ttk.Button(nav, text="새로", width=4, command=self.refresh).pack(side=tk.LEFT, padx=1)
 
             self.addr_var = tk.StringVar(value=self.current_path)
             self.addr_entry = ttk.Entry(nav, textvariable=self.addr_var)
@@ -8071,7 +8376,7 @@ def run_tkinter_app() -> None:
             self.addr_entry.bind("<KP_Enter>", self._on_address_return)
             self.addr_entry.bind("<Escape>", self._on_address_escape)
 
-            ttk.Button(nav, text="⭐", width=3, command=lambda: self.app.add_favorite(self.current_path)).pack(side=tk.LEFT, padx=1)
+            ttk.Button(nav, text="추가", width=3, command=lambda: self.app.add_favorite(self.current_path)).pack(side=tk.LEFT, padx=1)
 
             self.filter_var = tk.StringVar()
             self.filter_var.trace_add("write", lambda *_: self.refresh())
@@ -8216,7 +8521,7 @@ def run_tkinter_app() -> None:
                     allow_missing_file_parent=False,
                 ):
                     self.summary_var.set(
-                        f"ℹ️ '{missing_name}' 파일이 아직 없어 상위 폴더('{parent_norm}')로 이동했습니다."
+                        f"'{missing_name}' 파일이 아직 없어 상위 폴더('{parent_norm}')로 이동했습니다."
                     )
                     return True
                 return False
@@ -8269,7 +8574,7 @@ def run_tkinter_app() -> None:
             kw = self.filter_var.get().strip().lower()
 
             if safe_norm_path(str(p.parent)) != self.current_path:
-                self.tree.insert("", tk.END, iid="..parent..", values=("📁 .. (상위 폴더)", "", "상위 폴더", ""), tags=("parent",))
+                self.tree.insert("", tk.END, iid="..parent..", values=(".. (상위 폴더)", "", "상위 폴더", ""), tags=("parent",))
 
             entries: List[os.DirEntry] = []
             try:
@@ -8279,7 +8584,7 @@ def run_tkinter_app() -> None:
                             continue
                         entries.append(e)
             except Exception as exc:
-                self.summary_var.set(f"⚠️ 접근 불가: {exc}")
+                self.summary_var.set(f"접근 불가: {exc}")
                 return
 
             entries.sort(key=lambda x: (not x.is_dir(follow_symlinks=False), x.name.lower()))
@@ -8297,12 +8602,12 @@ def run_tkinter_app() -> None:
 
                 if is_dir:
                     dir_cnt += 1
-                    disp_name = f"📁 {e.name}"
+                    disp_name = f"{e.name}"
                     sz_str, tp_str = "<DIR>", "폴더"
                 else:
                     file_cnt += 1
                     total_b += sz
-                    disp_name = f"📄 {e.name}"
+                    disp_name = f"{e.name}"
                     sz_str = format_size(sz)
                     tp_str = f"{ext[1:].upper()} 파일" if ext else "파일"
 
@@ -8505,53 +8810,51 @@ def run_tkinter_app() -> None:
             if len(paths) == 1 and os.path.isdir(paths[0]):
                 target_folder = paths[0]
                 menu.add_command(
-                    label="➕ 새 탭에서 폴더 열기",
+                    label="새 탭에서 폴더 열기",
                     command=lambda p=target_folder: self.app.add_tab(self.pane_idx, p),
                 )
-            if paths:
-                menu.add_command(
-                    label="🗜️ 선택 항목 ZIP 압축하기",
-                    command=lambda s=list(paths): self._compress_paths_tk(s),
-                )
-                if len(paths) == 1 and is_archive_file(paths[0]):
-                    arc_file = paths[0]
-                    menu.add_command(
-                        label="📂 하위 폴더에 압축 풀기",
-                        command=lambda p=arc_file: self._extract_path_tk(p, True),
-                    )
-                    menu.add_command(
-                        label="📥 여기에 바로 압축 풀기",
-                        command=lambda p=arc_file: self._extract_path_tk(p, False),
-                    )
-                menu.add_separator()
-                for i in range(4):
-                    dest = self.app.get_pane_current_path(i)
-                    menu.add_command(
-                        label=f"📑 [{i+1}번 창]으로 복사 ({Path(dest).name or dest})",
-                        command=lambda s=list(paths), d=dest: self.app.transfer_files_tk(s, d, "copy"),
-                    )
-                    menu.add_command(
-                        label=f"📦 [{i+1}번 창]으로 이동 ({Path(dest).name or dest})",
-                        command=lambda s=list(paths), d=dest: self.app.transfer_files_tk(s, d, "move"),
-                    )
-                menu.add_separator()
-                menu.add_command(
-                    label="🗑️ 선택 항목 삭제",
-                    command=lambda s=list(paths): self._delete_paths(s),
-                )
-            menu.add_separator()
-            copy_label = (
-                f"🔗 선택 경로 {len(paths)}개 복사 (줄바꿈)"
-                if len(paths) > 1
-                else "🔗 현재/선택 경로 복사"
-            )
+            copy_label = "경로 복사" if paths else "현재 폴더 경로 복사"
+            if len(paths) > 1:
+                copy_label += f" ({len(paths)}개)"
             menu.add_command(
                 label=copy_label,
                 command=lambda s=list(paths), curr=self.current_path: self._copy_paths_clipboard_tk(
                     s if s else [curr]
                 ),
             )
-            menu.add_command(label="📁 새 폴더 만들기", command=self._new_folder)
+            if paths:
+                menu.add_command(
+                    label="선택 항목 ZIP 압축하기",
+                    command=lambda s=list(paths): self._compress_paths_tk(s),
+                )
+                if len(paths) == 1 and is_archive_file(paths[0]):
+                    arc_file = paths[0]
+                    menu.add_command(
+                        label="하위 폴더에 압축 풀기",
+                        command=lambda p=arc_file: self._extract_path_tk(p, True),
+                    )
+                    menu.add_command(
+                        label="여기에 바로 압축 풀기",
+                        command=lambda p=arc_file: self._extract_path_tk(p, False),
+                    )
+                menu.add_separator()
+                for i in range(4):
+                    dest = self.app.get_pane_current_path(i)
+                    menu.add_command(
+                        label=f"[{i+1}번 창]으로 복사 ({Path(dest).name or dest})",
+                        command=lambda s=list(paths), d=dest: self.app.transfer_files_tk(s, d, "copy"),
+                    )
+                    menu.add_command(
+                        label=f"[{i+1}번 창]으로 이동 ({Path(dest).name or dest})",
+                        command=lambda s=list(paths), d=dest: self.app.transfer_files_tk(s, d, "move"),
+                    )
+                menu.add_separator()
+                menu.add_command(
+                    label="선택 항목 영구 삭제…",
+                    command=lambda s=list(paths): self._delete_paths(s),
+                )
+            menu.add_separator()
+            menu.add_command(label="새 폴더 만들기", command=self._new_folder)
             menu.tk_popup(event.x_root, event.y_root)
             return "break"
 
@@ -8582,7 +8885,7 @@ def run_tkinter_app() -> None:
                     messagebox.showwarning("오류", str(exc))
 
         def _delete_paths(self, paths: List[str]) -> None:
-            if not messagebox.askyesno("삭제 확인", f"{len(paths)}개 항목을 삭제하시겠습니까?"):
+            if not messagebox.askyesno("영구 삭제 확인", f"{len(paths)}개 항목을 휴지통을 거치지 않고 영구 삭제하시겠습니까?", default="no"):
                 return
             errors: List[str] = []
             for p_str in paths:
@@ -8597,7 +8900,7 @@ def run_tkinter_app() -> None:
         def __init__(self) -> None:
             self._is_initializing = True
             self.root = tk.Tk()
-            self.root.title("PyQuadDir Desktop Explorer v3.3.0 (Tkinter Engine)")
+            self.root.title(f"{APP_NAME} v{APP_VERSION} (Tkinter Engine)")
             self.root.geometry("1440x880")
             self.root.minsize(320, 420)
 
@@ -8684,7 +8987,7 @@ def run_tkinter_app() -> None:
             top_bar = ttk.Frame(self.root)
             top_bar.pack(fill=tk.X, padx=4, pady=3)
 
-            mb_layout = ttk.Menubutton(top_bar, text="📐 레이아웃 ▾")
+            mb_layout = ttk.Menubutton(top_bar, text="레이아웃 ▼")
             m_layout = tk.Menu(mb_layout, tearoff=0)
             for key, label in [
                 ("quad", "4분할 (2×2)"),
@@ -8696,27 +8999,27 @@ def run_tkinter_app() -> None:
             mb_layout["menu"] = m_layout
             mb_layout.pack(side=tk.LEFT, padx=3)
 
-            mb_drive = ttk.Menubutton(top_bar, text="💽 드라이브 ▾")
+            mb_drive = ttk.Menubutton(top_bar, text="드라이브 ▼")
             m_drive = tk.Menu(mb_drive, tearoff=0)
             for d in get_mounted_drives():
                 r = str(d["root"])
                 lbl = str(d["label"])
                 free_b = int(d["free"])  # type: ignore[arg-type]
                 m_drive.add_command(
-                    label=f"💾 {r} ({lbl}) — 여유 {format_size(free_b)}",
+                    label=f"{r} ({lbl}) — 여유 {format_size(free_b)}",
                     command=lambda p=r: self.navigate_active(p),
                 )
             mb_drive["menu"] = m_drive
             mb_drive.pack(side=tk.LEFT, padx=3)
 
-            ttk.Button(top_bar, text="🎨 색상 필터 토글", command=self._toggle_color).pack(side=tk.LEFT, padx=6)
+            ttk.Button(top_bar, text="색상 필터 토글", command=self._toggle_color).pack(side=tk.LEFT, padx=6)
 
-            mb_tools = ttk.Menubutton(top_bar, text="🧰 도구 ▾")
+            mb_tools = ttk.Menubutton(top_bar, text="도구 ▼")
             m_tools = tk.Menu(mb_tools, tearoff=0)
             self.m_tools = m_tools
-            m_tools.add_command(label="📊 현재 창 폴더 실제 용량 계산", command=self._tk_calc_folder_sizes)
-            m_tools.add_command(label="🔐 선택 파일 SHA-256 해시 확인", command=self._tk_show_hashes)
-            m_tools.add_command(label="📤 현재 파일 목록 CSV 내보내기", command=self._tk_export_csv)
+            m_tools.add_command(label="현재 창 폴더 실제 용량 계산", command=self._tk_calc_folder_sizes)
+            m_tools.add_command(label="선택 파일 SHA-256 해시 확인", command=self._tk_show_hashes)
+            m_tools.add_command(label="현재 파일 목록 CSV 내보내기", command=self._tk_export_csv)
             try:
                 from pyquaddir_addons import install_tk_addons
                 install_tk_addons(self, m_tools, messagebox_mod=messagebox)
@@ -8747,7 +9050,7 @@ def run_tkinter_app() -> None:
                 lf.grid_propagate(False)
                 hdr = ttk.Frame(lf)
                 hdr.pack(fill=tk.X, padx=2, pady=1)
-                ttk.Button(hdr, text="➕ 새 탭", command=lambda idx=i: self.add_tab(idx, self.get_pane_current_path(idx))).pack(side=tk.RIGHT)
+                ttk.Button(hdr, text="새 탭", command=lambda idx=i: self.add_tab(idx, self.get_pane_current_path(idx))).pack(side=tk.RIGHT)
 
                 nb = ttk.Notebook(lf)
                 nb.pack(fill=tk.BOTH, expand=True)
@@ -8781,7 +9084,7 @@ def run_tkinter_app() -> None:
         def _rebuild_fav_bar(self) -> None:
             for w in self.fav_bar.winfo_children():
                 w.destroy()
-            ttk.Label(self.fav_bar, text="⭐ 즐겨찾기:").pack(side=tk.LEFT, padx=4)
+            ttk.Label(self.fav_bar, text="즐겨찾기:").pack(side=tk.LEFT, padx=4)
             for f in self.favorites:
                 ttk.Button(
                     self.fav_bar,
@@ -8840,7 +9143,7 @@ def run_tkinter_app() -> None:
                     w.navigate_to(path_str)
 
         def add_favorite(self, path_str: str) -> None:
-            name = simpledialog.askstring("즐겨찾기 추가", "즐겨찾기 표시 이름:", initialvalue=f"⭐ {Path(path_str).name or path_str}")
+            name = simpledialog.askstring("즐겨찾기 추가", "즐겨찾기 표시 이름:", initialvalue=f"{Path(path_str).name or path_str}")
             if name:
                 self.favorites.append({"name": name, "path": path_str})
                 self._rebuild_fav_bar()
@@ -8869,7 +9172,7 @@ def run_tkinter_app() -> None:
                             vals[1] = f"{summary.formatted_size} ({summary.file_count}파일)"
                             tab.tree.item(folder_path, values=vals)
                 total_b = sum(s.total_bytes for s in sizes.values())
-                tab.summary_var.set(f"📊 폴더 {len(sizes)}개 실용량 합계: {format_bytes(total_b)}")
+                tab.summary_var.set(f"폴더 {len(sizes)}개 실용량 합계: {format_bytes(total_b)}")
             except Exception as exc:
                 messagebox.showwarning("폴더 용량 계산 오류", str(exc))
 
@@ -8911,9 +9214,9 @@ def run_tkinter_app() -> None:
                 from pyquaddir_addons import save_tk_directory_snapshot
                 meta_msg = save_tk_directory_snapshot(tab.current_path, owner=self)
                 if hasattr(tab, "summary_var"):
-                    tab.summary_var.set(f"📸 기준선(Snapshot) 저장 완료: {tab.current_path}")
+                    tab.summary_var.set(f"기준선 저장 완료: {tab.current_path}")
                 if hasattr(messagebox, "showinfo"):
-                    messagebox.showinfo("현재 폴더 기준선(Snapshot) 저장", meta_msg)
+                    messagebox.showinfo("현재 폴더 기준선 저장", meta_msg)
             except Exception as exc:
                 messagebox.showwarning("기준선 스냅샷 오류", str(exc))
 
@@ -9014,7 +9317,7 @@ def run_tkinter_app() -> None:
 def parse_cli_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="q_dir.py",
-        description="PyQuadDir Desktop Explorer v3.3.0 (Quad-View File Manager for Windows)",
+        description="PyQuadDir Desktop Explorer (Quad-View File Manager for Windows)",
         add_help=True,
     )
     parser.add_argument(
@@ -9055,7 +9358,12 @@ def parse_cli_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         "--self-test-menu", action="store_true",
         help="격리된 Qt GUI에서 상단과 우클릭의 새로 만들기 명령을 검사합니다.",
     )
+    parser.add_argument("--self-test-viewer", metavar="FILE",
+                        help="격리된 Qt 프로필에 내장 뷰어의 첫 화면과 쪽 수를 기록합니다.")
     args, remaining = parser.parse_known_args(argv)
+    if args.self_test_viewer and not (args.self_test_gui and args.profile_dir and args.engine == "qt"):
+        parser.error("--self-test-viewer에는 --self-test-gui --engine qt --profile-dir 옵션이 필요합니다.")
+    sys._qdir_viewer_sample = args.self_test_viewer
     if args.self_test_menu and not (args.self_test_gui and args.profile_dir and args.engine == "qt"):
         parser.error("--self-test-menu에는 --self-test-gui --engine qt --profile-dir 옵션이 필요합니다.")
     sys._qdir_self_test_menu = args.self_test_menu
@@ -9117,6 +9425,10 @@ def run_headless_self_test(preferred_engine: str = "qt") -> None:
 
 def main(argv: Optional[List[str]] = None) -> None:
     args = parse_cli_args(argv)
+    if getattr(sys, "frozen", False) and os.name == "nt" and args.engine != "tk":
+        from msvc_runtime_policy import check_runtime
+        if not check_runtime():
+            raise SystemExit(2)
     if getattr(args, "self_test_profile", False):
         run_headless_self_test(preferred_engine=args.engine)
         return

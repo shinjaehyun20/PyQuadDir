@@ -4,8 +4,16 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.3.0` (`2026-12-01`)
+- **Source Version**: `v3.4.0` (정식 버전)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
+
+## v3.4.0 정식 버전
+
+[파일 작업](README.md#문서-비교와-작업-바구니)에는 작업 바구니, 판본 지정, 문서 본문 비교, 저장한 검색, 전송 대기열과 이력 복구가 있습니다. [복구 범위](docs/WORKSPACE.md)를 참고하세요.
+
+Qt에서 [업무 프리셋](README.md#업무별로-패널과-폴더-저장하기)으로 가로 한 줄을 포함한 7가지 배치와 각 패널의 폴더 탭을 저장할 수 있습니다. 하위 폴더 검색, 백그라운드 폴더 읽기, 한 줄 툴바와 열 설정도 지원합니다.
+[이전 버전과 같은 조건에서 측정한 결과](docs/BASELINE.md)를 참고하세요.
+[v3.4.0 다운로드](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.4.0)와 [버전별 안내](docs/releases/v3.4.0.md)를 확인하세요. 아래 항목은 각 버전 발행 당시의 기록입니다.
 
 ## v3.3.0 changes
 
@@ -17,7 +25,7 @@
 - Preserve all selected files when dragging in table, tile and icon views; keep multi-selection on right click.
 - Consume address-bar Enter events so navigation stays in the requested directory; select pasted file paths without launching them.
 - Add Qt tools for batch rename/undo, folder comparison and selective copy, folder size, checksums, duplicate search, list export, flat view, tab duplication/locking and quick navigation.
-- Keep the existing archive core and profile isolation. The new tools run synchronously; large or remote trees can delay the window's response.
+- Keep the existing archive core and profile isolation. In v3.2.0 these tools ran synchronously.
 - See [README](README.md) for usage and limitations and [CHANGELOG](CHANGELOG.md) for changes. GitHub's latest downloadable executable may have a different version from the source.
 
 ## Summary of Capabilities (v3.1.0)

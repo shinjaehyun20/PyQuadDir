@@ -833,6 +833,8 @@ class TestExportFlatViewAndIntegration(unittest.TestCase):
         ast.parse(patched_src)
 
         patched_path = self.root / "pyquaddir_merged_check.py"
+        for name in ("pyquaddir_version.py", "pyproject.toml"):
+            (self.root / name).write_bytes((orig_file.parent / name).read_bytes())
         patched_path.write_text(patched_src, encoding="utf-8", newline="\n")
         profile_dir = self.root / "isolated_profile"
         profile_dir.mkdir()

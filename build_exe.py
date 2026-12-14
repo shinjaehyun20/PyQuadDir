@@ -32,13 +32,15 @@ from typing import List
 
 
 APP_NAME = "PyQuadDir"
-APP_VERSION = (3, 3, 0, 0)
+from pyquaddir_version import APP_VERSION as VERSION
+APP_VERSION = (*map(int, VERSION.split(".")), 0)
 SOURCE_SCRIPT = "pyquaddir.py"
 BUNDLED_LOCAL_MODULES = (
     "archive_safe_core",
     "pyquaddir_addons",
     "pyquaddir_xray_diff",
     "pyquaddir_workspace_ui",
+    "pyquaddir_presets",
     "pyquaddir_document_edit",
     "pyquaddir_hwp_preview",
     "pyquaddir_folder_compare",
@@ -278,6 +280,7 @@ def build_pyinstaller_command(
         "--noconfirm",
         "--windowed",  # 콘솔 창 숨김 (GUI 전용)
         f"--name={APP_NAME}",
+        f"--add-data={script_path.with_name('pyproject.toml')}{os.pathsep}.",
         f"--icon={icon_path}",
         # Qt 바인딩 및 Tkinter 폴백 모듈 명시적 포함
         f"--hidden-import={qt_pkg}.QtCore",
@@ -425,12 +428,12 @@ def main() -> int:
     # 실행 중인 PyQuadDir.exe가 있어 삭제가 거부될 경우 .old로 이름 변경 우회 (Windows MoveFile 허용 활용)
     existing_exe = base_dir / "dist" / f"{APP_NAME}.exe"
     old_exe = base_dir / "dist" / f"{APP_NAME}.exe.old"
-    if old_exe.exists():
+    if not args.onedir and old_exe.exists():
         try:
             old_exe.unlink()
         except OSError:
             pass
-    if existing_exe.exists():
+    if not args.onedir and existing_exe.exists():
         try:
             existing_exe.unlink()
         except PermissionError:
@@ -459,7 +462,7 @@ def main() -> int:
         output_bin = base_dir / "dist" / f"{APP_NAME}{ext}"
 
     print("\n" + "=" * 68)
-    print(" ✅ PyQuadDir 단일 실행 파일(.exe) 패키징 완료!")
+    print(" ✅ PyQuadDir 패키징 완료!")
     if output_bin.exists():
         size_mb = output_bin.stat().st_size / (1024 * 1024)
         print(f" 📂 생성된 실행 파일: {output_bin} ({size_mb:.1f} MB)")

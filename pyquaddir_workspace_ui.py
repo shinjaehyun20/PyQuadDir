@@ -39,6 +39,8 @@ class WorkspaceUI:
                     self.compact.add(i)
                 self._restore_tabs(pane, row.get("tabs"))
             self._install_header(pane)
+            # Scroll on overflow instead of eliding the already measured label again.
+            pane.tab_widget.setElideMode(Qt.TextElideMode.ElideNone)
             self._apply_density(pane)
             pane._refresh_all_tab_titles()
             # QTabWidget updates its stacked page order before emitting tabMoved.
@@ -65,7 +67,7 @@ class WorkspaceUI:
             panes.append({
                 "name": self.pane_alias(pane.pane_index),
                 "compact": pane.pane_index in self.compact,
-                "tabs": [{"path": tab.current_path, "name": self._tab_alias(tab)} for tab in tabs],
+                "tabs": [{"path": tab.current_path, "name": self._tab_alias(tab)} for tab in tabs if not hasattr(tab, "cancel_search")],
             })
         return {"panes": panes}
 
@@ -79,10 +81,10 @@ class WorkspaceUI:
     def tab_text(self, pane, tab, fallback):
         name = self._tab_alias(tab)
         text = name or fallback
-        if pane.pane_index in self.compact:
-            metrics = pane.tab_widget.tabBar().fontMetrics()
-            text = metrics.elidedText(text, Qt.TextElideMode.ElideRight, metrics.horizontalAdvance("가나다라마"))
-        return _menu_text(text) if name or pane.pane_index in self.compact else text
+        metrics = pane.tab_widget.tabBar().fontMetrics()
+        compact = pane.pane_index in self.compact
+        limit = metrics.horizontalAdvance("가" * (12 if compact else 16))
+        return _menu_text(metrics.elidedText(text, Qt.TextElideMode.ElideMiddle, limit))
 
     def tab_tooltip(self, tab, path):
         alias = self._tab_alias(tab)
@@ -115,6 +117,17 @@ class WorkspaceUI:
         restore.hide()
         self.restore_buttons[pane.pane_index] = restore
         self._update_header(pane)
+        header.removeWidget(button)
+        pane.path_title_label.hide()
+        pane.layout().takeAt(0)
+        header.setParent(None)
+        from PyQt6.QtWidgets import QWidget
+        corner = QWidget(pane.tab_widget)
+        header.setContentsMargins(0, 0, 1, 0)
+        corner.setLayout(header)
+        pane.tab_widget.setCornerWidget(button, Qt.Corner.TopLeftCorner)
+        pane.tab_widget.setCornerWidget(corner, Qt.Corner.TopRightCorner)
+        pane.layout().setContentsMargins(1, 1, 1, 1)
 
     def _update_header(self, pane):
         i = pane.pane_index
@@ -123,12 +136,22 @@ class WorkspaceUI:
         button = self.header_buttons[i]
         title = alias or f"#{i + 1}"
         display = button.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight, 110)
-        button.setText(_menu_text(display) + " ▾")
+        button.setText(_menu_text(display) + " ▼")
         button.setAccessibleName(f"{pane.pane_title} 메뉴")
         button.setToolTip(f"{pane.pane_title} (#{i + 1})\n패널·탭 이름, 탭 목록, 집중 보기")
 
     def _fill_header_menu(self, menu, pane):
         menu.clear()
+        if self.window.viewport_tier != "desktop":
+            if self.window.viewport_tier == "mobile_landscape":
+                for i, label in enumerate(("#1 · #2 함께 보기", "#3 · #4 함께 보기")):
+                    action = menu.addAction(label)
+                    action.triggered.connect(lambda checked=False, pair=i: self.window._switch_landscape_pane_pair(pair))
+            for i in range(4):
+                title = self.pane_alias(i) or "패널"
+                action = menu.addAction(f"#{i + 1} {_menu_text(title)}만 보기")
+                action.triggered.connect(lambda checked=False, index=i: self.window._switch_mobile_single_pane(index))
+            menu.addSeparator()
         menu.addAction("패널 이름 바꾸기…", lambda: self._rename(pane))
         tab = pane.current_tab()
         if tab is not None:
@@ -168,6 +191,9 @@ class WorkspaceUI:
         """Append commands for the right-clicked tab, even if it is inactive."""
         menu.addSeparator()
         menu.addAction("이 탭 이름 바꾸기…", lambda: self._rename(pane, tab))
+        if hasattr(self.window, "file_work") and hasattr(tab, "stack"):
+            work = self.window.file_work
+            work.command(menu, "새 창으로 분리", lambda: work.detach(pane, tab))
         self._add_density_action(menu, pane)
 
     def _select_tab(self, pane, tab):
@@ -188,8 +214,6 @@ class WorkspaceUI:
         if tab is None:
             self.names[pane.pane_index] = name
             self._update_header(pane)
-            if self.window.viewport_tier != "desktop":
-                self.window._rebuild_mobile_switcher_bar()
             if pane.current_tab() is not None:
                 pane.current_tab().update_status_summary()
         else:

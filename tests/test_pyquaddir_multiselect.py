@@ -2035,6 +2035,9 @@ class _TkMessageBox:
 # 3. `pyquaddir.py` 실제 코드 추출 로더 (AST 정밀 추출 — 코드 복제 제로)
 # ===========================================================================
 def load_pyquaddir_symbols(target_file: Path) -> Dict[str, Any]:
+    if target_file.name == "q_dir.py":
+        import q_dir
+        target_file = Path(q_dir.__file__)
     spec = importlib.util.spec_from_file_location("pyquaddir_under_test", str(target_file))
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
@@ -2474,7 +2477,7 @@ class TestPyQuadDirMultiSelectTransfer(unittest.TestCase):
 
         # 1) 줄바꿈 전체 경로 복사 검증
         def _trigger_copy_path(menu: _QMenu) -> Optional[_QAction]:
-            for act in menu.actions_list + menu.submenus["더 보기"].actions_list:
+            for act in menu.actions_list:
                 if "경로 복사" in act.text():
                     act.trigger()
                     return act

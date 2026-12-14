@@ -1,7 +1,8 @@
 ﻿[CmdletBinding()]
 param(
     [switch]$VerifyOnly,
-    [switch]$Remove
+    [switch]$Remove,
+    [string]$ShortcutRoot
 )
 
 Set-StrictMode -Version Latest
@@ -70,7 +71,7 @@ $links = foreach ($definition in $definitions) {
     $target = Get-ProjectPath ([string]$definition.target)
     $directory = Get-ProjectPath ([string]$definition.workingDirectory)
     $icon = Get-ProjectPath ([string]$definition.icon) -AllowEmpty
-    if ([IO.Path]::GetFileName($target) -notin @('run.bat', 'start.bat')) {
+    if ([IO.Path]::GetFileName($target) -notin @('run.bat', 'start.bat', 'PyQuadDir.exe')) {
         throw "실행기 파일을 확인하세요. $target"
     }
     if (-not $Remove -and (-not (Test-Path -LiteralPath $target -PathType Leaf) -or
@@ -91,7 +92,7 @@ if (@($links | Group-Object Name | Where-Object Count -gt 1).Count) {
 }
 
 $folders = foreach ($kind in @('DesktopDirectory', 'Programs')) {
-    $base = [Environment]::GetFolderPath($kind)
+    $base = if ($ShortcutRoot) { Join-Path $ShortcutRoot $kind } else { [Environment]::GetFolderPath($kind) }
     if (-not $base) {
         throw "Windows 폴더를 찾을 수 없습니다. $kind"
     }
