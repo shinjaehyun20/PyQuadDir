@@ -2593,8 +2593,21 @@ def run_pyqt6_app() -> None:
         focused = pyqtSignal()
         escapePressed = pyqtSignal()
 
+        def set_location(self, path):
+            from pyquaddir_shared import display_path
+            self.real_path = path
+            self.caption = display_path(path)
+            self.setText(path if self.hasFocus() else self.caption)
+
+        def focusOutEvent(self, event) -> None:
+            super().focusOutEvent(event)
+            if self.text() == getattr(self, "real_path", None):
+                self.setText(self.caption)
+
         def focusInEvent(self, event) -> None:
             super().focusInEvent(event)
+            if self.text() == getattr(self, "caption", None) and self.caption != self.real_path:
+                self.setText(self.real_path)
             self.focused.emit()
 
         def keyPressEvent(self, event) -> None:
@@ -4172,6 +4185,13 @@ def run_pyqt6_app() -> None:
             activate_file: bool = False,
             allow_missing_file_parent: bool = True,
         ) -> bool:
+            if self.current_path and hasattr(self.main_window, "open_shared"):
+                from pyquaddir_shared import shared_parts
+                parts = shared_parts(path_str)
+                if len(parts) == 2 or (len(parts) == 3 and Path(self.current_path).parent == Path(path_str)):
+                    self.address_edit.set_location(self.current_path)
+                    self.main_window.open_shared()
+                    return False
             resolved = resolve_address_bar_target(
                 path_str,
                 allow_missing_file_parent=allow_missing_file_parent,
@@ -4229,9 +4249,12 @@ def run_pyqt6_app() -> None:
 
         def _enter_directory(self, norm_path: str, record_history: bool) -> bool:
             self.current_path = norm_path
-            self.address_edit.setText(norm_path)
+            if hasattr(self.address_edit, "metaObject"):
+                self.address_edit.set_location(norm_path)
+            else:
+                self.address_edit.setText(norm_path)
             self.address_edit.setToolTip(f"전체 경로: {norm_path}\n(클릭하여 직접 경로 편집 후 Enter)")
-            self.address_edit.setCursorPosition(len(norm_path))
+            self.address_edit.setCursorPosition(len(self.address_edit.text()))
 
             if record_history:
                 if self.history_index < len(self.history) - 1:
@@ -4252,6 +4275,10 @@ def run_pyqt6_app() -> None:
             try:
                 self.paneActivated.emit()
                 raw_text = self.address_edit.text()
+                if hasattr(self.main_window, "open_shared") and raw_text.strip() == "공유 문서함":
+                    self.address_edit.set_location(self.current_path)
+                    self.main_window.open_shared()
+                    return
                 if not _clean_raw_path_text(raw_text):
                     self.address_edit.setText(self.current_path)
                     return
@@ -7262,6 +7289,13 @@ def run_pyqt6_app() -> None:
             lbl_fav.setObjectName("FavTitleLabel")
             lbl_fav.setStyleSheet(lbl_style)
             self.fav_tb.addWidget(lbl_fav)
+            if hasattr(self, "jobs"):
+                shared = QToolButton()
+                shared.setText("공유 문서함")
+                shared.setToolTip("Google Drive 공유 문서함")
+                shared.setStyleSheet(act_btn_style)
+                shared.clicked.connect(lambda: self.open_shared())
+                self.fav_tb.addWidget(shared)
 
             for idx, fav in enumerate(self.favorites):
                 name = fav.get("name", "폴더")

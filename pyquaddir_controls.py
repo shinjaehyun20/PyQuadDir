@@ -144,6 +144,8 @@ def help_dialog(win):
 
 
 def install(win, icon):
+    from pyquaddir_shared import show_shared
+    win.open_shared = lambda: show_shared(win)
     win.command_icon = icon
     bar = win.cmd_tb
     win.menuBar().hide()
@@ -179,6 +181,7 @@ def install(win, icon):
         if not win.btn_layout_menu.isVisible():
             win.layout_menu.setTitle("레이아웃")
             menu.addMenu(win.layout_menu)
+        menu.addAction("Google Drive 공유 문서함", win.open_shared)
         fav = menu.addAction("즐겨찾기 표시")
         fav.setCheckable(True)
         fav.setChecked(win.fav_tb.isVisible())

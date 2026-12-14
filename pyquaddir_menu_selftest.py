@@ -90,6 +90,51 @@ def wait_for_jobs(win, timeout=6):
     QApplication.processEvents()
 
 
+def _verify_shared(win, root, snapshot):
+    """Use local fixtures only, even when testing a packaged executable."""
+    from PyQt6 import sip
+    from PyQt6.QtGui import QFontDatabase
+    from pyquaddir_shared import SharedFolders
+    import pyquaddir_shared as shared
+
+    if snapshot and sys.platform == "win32" and QApplication.platformName() == "offscreen":
+        import os
+        for font in ("malgun.ttf", "malgunbd.ttf", "segoeui.ttf"):
+            QFontDatabase.addApplicationFont(str(Path(os.environ["WINDIR"]) / "Fonts" / font))
+    index = root / shared.INDEX
+    for n, name in enumerate(("공통 자료", "기획 문서", "공통 자료", "디자인", "주간 보고", "개발 자료")):
+        (index / f"target-{n}" / name).mkdir(parents=True)
+    wanted = index / "target-1" / "기획 문서"
+    old = shared.mount_indexes
+    shared.mount_indexes = lambda: [index]
+    pane = win.active_pane()
+    original = pane.current_tab()
+    dialog = None
+    try:
+        menu = win.overflow.menu()
+        menu.aboutToShow.emit()
+        next(a for a in menu.actions() if a.text() == "Google Drive 공유 문서함").trigger()
+        wait_for_jobs(win)
+        dialog = next(d for d in win.findChildren(SharedFolders) if d.isVisible())
+        listing = dialog.listing
+        labels = [listing.item(i).text() for i in range(listing.count())]
+        _check(len(set(labels)) == 6 and not any("target-" in label for label in labels),
+               "Expected named and distinct shared folders")
+        if snapshot:
+            _check(dialog.grab().save(str(snapshot.with_name("shared-folders.png"))), "Shared view capture")
+        dialog.query.setText("기획")
+        _check(listing.currentItem().text() == wanted.name, "Shared folder filter")
+        dialog.new_tab.click()
+        wait_for_jobs(win)
+        _check(pane.current_tab() is not original and Path(pane.current_path()) == wanted, "Open shared folder")
+        pane.close_tab(pane.tab_widget.currentIndex())
+        _check(pane.current_tab() is original, "Original tab was not preserved")
+    finally:
+        shared.mount_indexes = old
+        if dialog is not None and not sip.isdeleted(dialog) and not dialog.isHidden():
+            dialog.reject()
+
+
 def verify_menu_actions(win, root, snapshot=None):
     """Return the checks exercised through the toolbar and the panel's real popup."""
     root = Path(root)
@@ -142,8 +187,9 @@ def verify_menu_actions(win, root, snapshot=None):
         _trigger(action, duplicate.name)
         _check(duplicate.is_file() and original.read_text(encoding="utf-8") == "preserve",
                "Collision handling changed existing content")
+        _verify_shared(win, root, snapshot)
         _check(not failures, "\n".join(failures))
-        return {"created": created, "default_name_selection": True, "new_items_selected": True,
+        return {"created": created, "shared_folders": True, "default_name_selection": True, "new_items_selected": True,
                 "inactive_panel": True, "selected_subfolder_preserved": True,
                 "cancel_preserved": True, "collision_preserved": True}
     finally:
