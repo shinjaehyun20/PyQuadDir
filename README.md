@@ -1,6 +1,7 @@
 # PyQuadDir
 
-[![Windows x64 · v3.5.0](https://img.shields.io/badge/Windows_x64-v3.5.0-2563eb)](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.5.0)
+![Windows x64](https://img.shields.io/badge/Windows-x64-0969da)
+[![소스 버전](https://img.shields.io/badge/Source-v3.5.0-2563eb)](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.5.0)
 [![Windows 테스트](https://github.com/shinjaehyun20/PyQuadDir/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shinjaehyun20/PyQuadDir/actions/workflows/ci.yml?query=branch%3Amain)
 
 **원본, 작업본, 검토본, 제출본을 한 창에.** 네 개의 패널에서 문서를 찾고, 동료가 고친 부분을 확인하고, 달라진 파일만 골라 제출 폴더로 복사하세요.
