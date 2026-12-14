@@ -26,7 +26,7 @@ def probe(module_name, folder):
         win = next(w for w in app.topLevelWidgets() if hasattr(w, 'panes'))
         try:
             assert win.windowTitle() == f'PyQuadDir Desktop Explorer v{mod.APP_VERSION}'
-            assert mod.APP_VERSION == '3.4.0'
+            assert mod.APP_VERSION == '3.5.0'
             import build_exe
             assert mod.APP_VERSION == '.'.join(map(str, build_exe.APP_VERSION[:3]))
             from PyQt6.QtGui import QShortcut, QKeySequence
@@ -34,7 +34,7 @@ def probe(module_name, folder):
             keys = ("Ctrl+1 Ctrl+2 Ctrl+3 Ctrl+4 Ctrl+5 Ctrl+6 Ctrl+T Ctrl+W F2 F5 Ctrl+Shift+N "
                     "Ctrl+Shift+H Ctrl+Shift+E Ctrl+Shift+K Ctrl+Shift+L Alt+F5 Alt+F6 Alt+Left "
                     "Alt+Right Alt+Up Backspace Ctrl+P Ctrl+B Shift+F2 Alt+Shift+Enter Ctrl+M "
-                    "Ctrl+Shift+Z Ctrl+F Ctrl+L F1 F3 Shift+F3 Esc").split()
+                    "Ctrl+Shift+Z Ctrl+F Ctrl+Shift+F Ctrl+L F1 F3 Shift+F3 Esc").split()
             for key in keys:
                 assert registered.count(QKeySequence(key).toString()) == 1, (key, registered)
             assert win.btn_version.text() == '버전정보'
@@ -44,7 +44,7 @@ def probe(module_name, folder):
                 assert dialog.windowTitle() == '버전정보'
                 text = '\n'.join(label.text() for label in dialog.findChildren(QLabel))
                 assert 'PyQuadDir Desktop Explorer' in text
-                assert '현재 버전: 3.4.0' in text and 'MIT License' in text
+                assert '현재 버전: 3.5.0' in text and 'MIT License' in text
                 assert str(folder) not in text and 'C:/' not in text and 'D:/' not in text
                 assert not opener.called, 'opening About must not check updates'
                 button = next(b for b in dialog.findChildren(QPushButton) if b.text() == '업데이트 확인')
