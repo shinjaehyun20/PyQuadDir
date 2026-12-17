@@ -1,0 +1,31 @@
+# PyQuadDir (v3.5.0)
+
+> Quad-pane, multi-tab Windows file explorer built in Python (`PyQt6` + `Tkinter` fallback) for managing source, working, review, and delivery folders side-by-side — featuring local filename & Office/HWPX document content Quick Search, Google Drive shared folder access, side-by-side document diff, and safe delivery comparison.
+> 한국어 요약: 네 개의 패널에서 문서를 빠르게 찾고(`Ctrl+Shift+F`), 동료가 수정한 문구 차이를 비교하고(`Shift+F2`), 변경된 파일만 골라 안전하게 납품 폴더로 복사하는 Windows 64-bit 4분할 파일 탐색기입니다.
+
+## Downloads & Official Links (v3.5.0)
+
+- [GitHub Repository](https://github.com/shinjaehyun20/PyQuadDir)
+- [v3.5.0 Release Page](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.5.0)
+- [Windows x64 Portable ZIP (PyQuadDir-v3.5.0-Windows-x64.zip)](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir-v3.5.0-Windows-x64.zip)
+- [Standalone Executable (PyQuadDir.exe)](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir.exe)
+- [Source Archive (PyQuadDir-v3.5.0-sources.zip)](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir-v3.5.0-sources.zip)
+- [SHA256 Checksums (SHA256SUMS.txt)](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/SHA256SUMS.txt)
+- [v3.5.0 Release Notes (Korean)](https://github.com/shinjaehyun20/PyQuadDir/blob/main/docs/releases/v3.5.0.md)
+- [Changelog](https://github.com/shinjaehyun20/PyQuadDir/blob/main/CHANGELOG.md)
+- [Architecture & Documentation](https://github.com/shinjaehyun20/PyQuadDir/blob/main/docs/ARCHITECTURE.md)
+
+## Key Capabilities (v3.5.0)
+
+- **4-Pane Grid & Detached Multi-Tab Restoration**: Compare and organize files across 4 panes in one window with custom column width saving, detached tabs with restore-to-pane, and task presets.
+- **Quick Search (`Ctrl+Shift+F`)**: Register opted-in project folders into a local SQLite index (`.pyquaddir-index.sqlite3`) for instant filename search (default) and optional full-text content search across `PPTX` slides, visible `XLSX` sheets, `HWPX`, `DOCX`, text `PDF`, `TXT`, `MD`, and `CSV` (up to 64 MiB per file, first 1M chars).
+- **Advanced File Finder (`Ctrl+F`)**: Filter by partial name, comma-separated extensions, size units (`B`/`KB`/`MB`/`GB`), modified date, and text content with sortable columns.
+- **Document & Folder Comparison (`Shift+F2` & Work Basket)**: Compare matching relative paths recursively with SHA-256 verification, pair arbitrary files in a Work Basket, compare text lines, PPTX slides, DOCX/HWPX paragraphs, readable HWP 5 text, and Excel sheet cells/formulas, and detect version precedence (`v0.10` vs `v0.09`).
+- **Delivery Comparison & Safe Copy**: Pin a delivery pane and compare modified PowerPoint, Excel, Word, Hangul, and PDF deliverables; appends `[변경본 001]` when versions match with different SHA-256 hashes instead of overwriting prior deliveries.
+- **Google Drive Shared Folders & Virtual Drive Safety**: Open connected Google Drive shared folders by name directly inside PyQuadDir with Windows path protection.
+- **Built-In Viewers & Power Tools**: Preview `.xlsx`, `.html`, `.md`, `.txt`, and images; batch multi-rename (`Ctrl+M`), duplicate finder (`Ctrl+Shift+H`), folder size (`Alt+Shift+Enter`), and directory exports.
+
+## System Requirements
+
+- **Windows Binary**: Windows x64 + Microsoft Visual C++ v14 x64 Runtime (`14.44.35211.0` or newer). Verify downloaded binaries against `SHA256SUMS.txt` using `Get-FileHash`.
+- **Source Execution**: Python 3.11+ with `PyQt6` (default) or standard-library `Tkinter` (`--engine tk`). Licensed under MIT.
