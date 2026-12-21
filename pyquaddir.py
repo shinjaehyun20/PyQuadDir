@@ -2504,9 +2504,11 @@ def run_pyqt6_app() -> None:
         QImageReader,
         QKeySequence,
         QPainter,
+        QPalette,
         QPen,
         QPixmap,
         QShortcut,
+        QTextLayout,
         QTextOption,
     )
     from PyQt6.QtWidgets import (
@@ -2538,6 +2540,8 @@ def run_pyqt6_app() -> None:
 
         QStackedWidget,
         QStatusBar,
+        QStyle,
+        QStyledItemDelegate,
         QTableWidget,
         QTableWidgetItem,
         QTabWidget,
@@ -2547,6 +2551,59 @@ def run_pyqt6_app() -> None:
         QVBoxLayout,
         QWidget,
     )
+
+    def build_app_palette(dark_mode: bool) -> QPalette:
+        pal = QPalette()
+        if dark_mode:
+            bg = QColor("#0B1120")
+            base = QColor("#0F172A")
+            alt = QColor("#131C31")
+            surface = QColor("#1E293B")
+            fg = QColor("#F8FAFC")
+            dim = QColor("#94A3B8")
+            accent = QColor("#2563EB")
+            link = QColor("#38BDF8")
+        else:
+            bg = QColor("#E2E8F0")
+            base = QColor("#FFFFFF")
+            alt = QColor("#F8FAFC")
+            surface = QColor("#F1F5F9")
+            fg = QColor("#0F172A")
+            dim = QColor("#64748B")
+            accent = QColor("#2563EB")
+            link = QColor("#1D4ED8")
+        pal.setColor(QPalette.ColorRole.Window, bg)
+        pal.setColor(QPalette.ColorRole.WindowText, fg)
+        pal.setColor(QPalette.ColorRole.Base, base)
+        pal.setColor(QPalette.ColorRole.AlternateBase, alt)
+        pal.setColor(QPalette.ColorRole.ToolTipBase, surface)
+        pal.setColor(QPalette.ColorRole.ToolTipText, fg)
+        pal.setColor(QPalette.ColorRole.Text, fg)
+        pal.setColor(QPalette.ColorRole.Button, surface)
+        pal.setColor(QPalette.ColorRole.ButtonText, fg)
+        pal.setColor(QPalette.ColorRole.BrightText, QColor("#FFFFFF"))
+        pal.setColor(QPalette.ColorRole.Highlight, accent)
+        pal.setColor(QPalette.ColorRole.HighlightedText, QColor("#FFFFFF"))
+        pal.setColor(QPalette.ColorRole.Link, link)
+        pal.setColor(QPalette.ColorRole.PlaceholderText, dim)
+        pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, dim)
+        pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, dim)
+        pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, dim)
+        return pal
+
+    def apply_native_dark_titlebar(widget: QWidget, dark_mode: bool) -> None:
+        if sys.platform != "win32" or widget is None:
+            return
+        try:
+            import ctypes
+            hwnd = int(widget.winId())
+            val = ctypes.c_int(1 if dark_mode else 0)
+            dwmapi = ctypes.windll.dwmapi
+            for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (Win11/Win10)
+                if dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(val), ctypes.sizeof(val)) == 0:
+                    break
+        except Exception:
+            pass
 
     class ElidedLabel(QLabel):
         """
@@ -2811,13 +2868,21 @@ def run_pyqt6_app() -> None:
             super().__init__(parent)
             self.file_path = safe_norm_path(file_path)
             self.setWindowTitle("PyQuadDir  ·  " + Path(file_path).name)
-            self.resize(1160, 800)
+            self.setWindowFlags(
+                Qt.WindowType.Window
+                | Qt.WindowType.WindowMinMaxButtonsHint
+                | Qt.WindowType.WindowCloseButtonHint
+            )
+            self._host_main_window = parent.main_window
+            self._restore_viewer_geometry()
             layout = QVBoxLayout(self)
             layout.setContentsMargins(0, 0, 0, 0)
             pane = self.viewer = InspectorPane(parent.main_window, self)
             pane.standalone = True
             pane.setMinimumWidth(0)
             pane.setMaximumWidth(16777215)
+            if hasattr(pane, "split_view"):
+                pane.split_view.setHandleWidth(8)
             pane.btn_diff_mode.setChecked(False)
             pane._diff_mode_checked = False
             pane.btn_diff_mode.hide()
@@ -2828,33 +2893,130 @@ def run_pyqt6_app() -> None:
             pane.btn_close.setText("닫기")
             pane.title_lbl.setTextFormat(Qt.TextFormat.PlainText)
             pane.title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-            pane.title_lbl.setText(Path(file_path).name)
+            ext_badge = Path(file_path).suffix.lstrip(".").upper() or "FILE"
+            pane.title_lbl.setText(f"[{ext_badge}]  {Path(file_path).name}")
             pane.title_lbl.setToolTip(self.file_path)
             pane.name_heading.hide()
             header = pane.layout().itemAt(0).layout()
-            for button in (pane.btn_copy_path, pane.replace_button, pane.doc_editor.edit_button,
-                           pane.btn_hwp_copy, pane.btn_native_edit):
+            self._ratio_buttons = {}
+            self._split_ratio_mode = "even"
+            ratio_specs = (
+                ("even", "5:5"),
+                ("wide_edit", "편집 넓게"),
+                ("full_edit", "편집 전체"),
+            )
+            for mode_key, label_text in ratio_specs:
+                btn = QToolButton(pane)
+                btn.setText(label_text)
+                btn.setCheckable(True)
+                btn.setObjectName(f"ViewerRatio_{mode_key}")
+                btn.setToolTip(f"미리보기·편집 비율 전환: {label_text}")
+                btn.clicked.connect(lambda _checked=False, mk=mode_key: self.apply_split_ratio(mk))
+                header.insertWidget(header.indexOf(pane.btn_close), btn)
+                self._ratio_buttons[mode_key] = btn
+            self._ratio_buttons["even"].setChecked(True)
+            for button in (pane.replace_button, pane.doc_editor.edit_button,
+                           pane.btn_hwp_copy, pane.btn_native_edit, pane.btn_copy_path):
                 header.insertWidget(header.indexOf(pane.btn_close), button)
             pane.btn_native_edit.setText("연결 앱에서 열기")
             pane.setObjectName("DocumentWindow")
-            pane.setStyleSheet(pane.styleSheet() + """
-                QFrame#DocumentWindow { border: none; }
-                QToolButton { padding: 4px 8px; border: 1px solid #899bb0; border-radius: 5px; }
-                QToolButton:hover, QToolButton:checked { color: white; background: #2563eb; }
-                QToolButton#EditSource { color: white; background: #2563eb; border-color: #2563eb; }
-                QToolButton#EditSource:hover { background: #1d4ed8; }
-                QComboBox, QSpinBox, QLineEdit { min-height: 22px; }
-                QSplitter::handle { background-color: #94a3b8; }
+            dm = bool(getattr(parent.main_window, "dark_mode", False))
+            btn_bg, btn_fg, btn_bd = (("#1E293B", "#F8FAFC", "#475569") if dm else ("#FFFFFF", "#0F172A", "#899BB0"))
+            handle_bg = "#334155" if dm else "#94A3B8"
+            pane.setStyleSheet(pane.styleSheet() + f"""
+                QFrame#DocumentWindow {{ border: none; }}
+                QToolButton {{ padding: 4px 8px; color: {btn_fg}; background: {btn_bg}; border: 1px solid {btn_bd}; border-radius: 5px; }}
+                QToolButton:hover, QToolButton:checked {{ color: white; background: #2563eb; border-color: #2563eb; }}
+                QToolButton#EditSource {{ color: white; background: #2563eb; border-color: #2563eb; }}
+                QToolButton#EditSource:hover {{ background: #1d4ed8; }}
+                QComboBox, QSpinBox, QLineEdit {{ min-height: 22px; }}
+                QSplitter::handle {{ background-color: {handle_bg}; }}
             """)
+            if hasattr(parent.main_window, "_apply_native_titlebar"):
+                parent.main_window._apply_native_titlebar(self)
             pane.doc_editor.edit_button.setObjectName("EditSource")
             layout.addWidget(pane)
             pane.inspect_path(self.file_path)
             QShortcut(QKeySequence("Ctrl+F"), self, activated=lambda: pane.find_document(False))
             QShortcut(QKeySequence("Ctrl+H"), self, activated=pane.find_document)
 
+        def _restore_viewer_geometry(self) -> None:
+            screen = QApplication.primaryScreen()
+            avail = screen.availableGeometry() if screen is not None else None
+            default_w, default_h = 1360, 880
+            if avail is not None:
+                default_w = min(default_w, int(avail.width() * 0.92))
+                default_h = min(default_h, int(avail.height() * 0.92))
+            cfg = getattr(self._host_main_window, "config", None)
+            saved = cfg.get("viewer_dialog_geometry") if isinstance(cfg, dict) else None
+            if isinstance(saved, list) and len(saved) >= 2:
+                try:
+                    w = max(840, int(saved[0]))
+                    h = max(560, int(saved[1]))
+                    if avail is not None:
+                        w = min(w, int(avail.width() * 0.98))
+                        h = min(h, int(avail.height() * 0.98))
+                    self.resize(w, h)
+                    if len(saved) >= 3 and bool(saved[2]):
+                        self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
+                    return
+                except (TypeError, ValueError):
+                    pass
+            self.resize(default_w, default_h)
+
+        def _save_viewer_geometry(self) -> None:
+            cfg = getattr(self._host_main_window, "config", None)
+            if not isinstance(cfg, dict):
+                return
+            rect = self.normalGeometry() if self.isMaximized() else self.geometry()
+            cfg["viewer_dialog_geometry"] = [
+                max(840, int(rect.width())),
+                max(560, int(rect.height())),
+                bool(self.isMaximized()),
+            ]
+            save_fn = getattr(self._host_main_window, "save_config", None)
+            if callable(save_fn):
+                try:
+                    save_fn()
+                except Exception:
+                    pass
+
+        def apply_split_ratio(self, mode: str) -> None:
+            if mode not in self._ratio_buttons:
+                return
+            self._split_ratio_mode = mode
+            for key, btn in self._ratio_buttons.items():
+                btn.setChecked(key == mode)
+            pane = self.viewer
+            if not hasattr(pane, "split_view"):
+                return
+            sv = pane.split_view
+            left_widget = sv.widget(0) if sv.count() >= 2 else None
+            if left_widget is pane.doc_editor:
+                left_widget = None
+            total = max(600, sv.width() if sv.width() > 0 else self.width())
+            if mode == "full_edit":
+                if left_widget is not None:
+                    left_widget.hide()
+                pane.doc_editor.show()
+                if sv.count() >= 2:
+                    sv.setSizes([0, total])
+            elif mode == "wide_edit":
+                if left_widget is not None:
+                    left_widget.show()
+                pane.doc_editor.show()
+                if sv.count() >= 2:
+                    sv.setSizes([int(total * 0.30), int(total * 0.70)])
+            else:
+                if left_widget is not None:
+                    left_widget.show()
+                if sv.count() >= 2:
+                    sv.setSizes([int(total * 0.50), int(total * 0.50)])
+
         def done(self, result):
             if not self.viewer.doc_editor.request_leave():
                 return
+            self._save_viewer_geometry()
             self.viewer.clear_document()
             self.viewer.main_window.jobs.cancel(self.viewer)
             super().done(result)
@@ -3470,6 +3632,119 @@ def run_pyqt6_app() -> None:
     # -----------------------------------------------------------------------
     # 1-B. 썸네일/아이콘/목록/타일 보기용 리스트 뷰 (RubberBand 드래그 다중 선택 탑재)
     # -----------------------------------------------------------------------
+    class IconGridItemDelegate(QStyledItemDelegate):
+        """Render IconMode cards with uniform icons and 2-3 line WrapAnywhere labels."""
+
+        def _elide_tail_preserving_ext(self, text: str, fm: QFontMetrics, max_w: int) -> str:
+            if fm.horizontalAdvance(text) <= max_w:
+                return text
+            dot = text.rfind(".")
+            ext = text[dot:] if 0 < dot and len(text) - dot <= 10 else ""
+            if ext and fm.horizontalAdvance("…" + ext) < max_w:
+                stem = text[:dot]
+                avail = max(8, max_w - fm.horizontalAdvance("…" + ext))
+                head = fm.elidedText(stem, Qt.TextElideMode.ElideRight, avail).rstrip("…")
+                return f"{head}…{ext}" if head else fm.elidedText(text, Qt.TextElideMode.ElideMiddle, max_w)
+            return fm.elidedText(text, Qt.TextElideMode.ElideMiddle, max_w)
+
+        def paint(self, painter: QPainter, option, index) -> None:
+            view = self.parent()
+            if not isinstance(view, QListWidget) or view.viewMode() != QListView.ViewMode.IconMode:
+                super().paint(painter, option, index)
+                return
+
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            rect = option.rect.adjusted(2, 2, -2, -2)
+            selected = bool(option.state & QStyle.StateFlag.State_Selected)
+            hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+            dark = bool(getattr(getattr(view, "dir_tab", None), "main_window", None)
+                        and view.dir_tab.main_window.dark_mode)
+
+            if selected:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor("#2563EB"))
+                painter.drawRoundedRect(rect, 6, 6)
+            elif hovered:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor("#1E293B" if dark else "#EFF6FF"))
+                painter.drawRoundedRect(rect, 6, 6)
+
+            icon_sz = view.iconSize()
+            icon_w = max(24, icon_sz.width())
+            icon_h = max(24, icon_sz.height())
+            icon_rect = QRect(
+                rect.left() + (rect.width() - icon_w) // 2,
+                rect.top() + 5,
+                icon_w,
+                icon_h,
+            )
+            icon = index.data(Qt.ItemDataRole.DecorationRole)
+            if isinstance(icon, QIcon) and not icon.isNull():
+                mode = QIcon.Mode.Selected if selected else QIcon.Mode.Normal
+                pix = icon.pixmap(icon_w, icon_h, mode)
+                if not pix.isNull():
+                    scaled = pix.scaled(
+                        icon_w, icon_h,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                    dx = icon_rect.left() + (icon_w - scaled.width()) // 2
+                    dy = icon_rect.top() + (icon_h - scaled.height()) // 2
+                    painter.drawPixmap(dx, dy, scaled)
+
+            text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+            font = index.data(Qt.ItemDataRole.FontRole)
+            if not isinstance(font, QFont):
+                font = option.font
+            painter.setFont(font)
+            fm = QFontMetrics(font)
+            fg = index.data(Qt.ItemDataRole.ForegroundRole)
+            if selected:
+                text_color = QColor("#FFFFFF")
+            elif isinstance(fg, QColor) and fg.isValid():
+                text_color = fg
+            elif hasattr(fg, "color"):
+                text_color = fg.color()
+            else:
+                text_color = QColor("#F8FAFC" if dark else "#0F172A")
+            painter.setPen(text_color)
+
+            text_x = rect.left() + 4
+            text_y = icon_rect.bottom() + 5
+            text_w = max(16, rect.width() - 8)
+            avail_h = max(fm.lineSpacing(), rect.bottom() - text_y - 2)
+            max_lines = 3 if (selected and avail_h >= fm.lineSpacing() * 3) else 2
+            max_lines = max(1, min(max_lines, int(avail_h // max(1, fm.lineSpacing()))))
+
+            opt = QTextOption(Qt.AlignmentFlag.AlignHCenter)
+            opt.setWrapMode(QTextOption.WrapMode.WrapAnywhere)
+            layout = QTextLayout(text, font)
+            layout.setTextOption(opt)
+            layout.beginLayout()
+            lines = []
+            y = 0
+            while len(lines) < max_lines:
+                line = layout.createLine()
+                if not line.isValid():
+                    break
+                line.setLineWidth(text_w)
+                line.setPosition(QPointF(0, y))
+                lines.append(line)
+                y += fm.lineSpacing()
+            layout.endLayout()
+
+            for i, line in enumerate(lines):
+                start = line.textStart()
+                end = start + line.textLength()
+                seg = text[start:end]
+                if i == max_lines - 1 and end < len(text):
+                    seg = self._elide_tail_preserving_ext(text[start:], fm, text_w)
+                draw_rect = QRect(text_x, int(text_y + i * fm.lineSpacing()), text_w, fm.lineSpacing())
+                painter.drawText(draw_rect, int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop), seg)
+
+            painter.restore()
+
     class FileIconListView(QListWidget):
         filesDropped = pyqtSignal(list, str, Qt.KeyboardModifier)
         middleClickedFolder = pyqtSignal(str)
@@ -3486,6 +3761,8 @@ def run_pyqt6_app() -> None:
             self.setWordWrap(True)
             self.setTextElideMode(Qt.TextElideMode.ElideMiddle)
             self.setUniformItemSizes(True)
+            if hasattr(self, "setItemDelegate"):
+                self.setItemDelegate(IconGridItemDelegate(self))
 
             self.setDragEnabled(False)
             self.setAcceptDrops(True)
@@ -4655,9 +4932,9 @@ def run_pyqt6_app() -> None:
                         20,
                     ),
                     "large_icons": (
-                        88,
-                        QSize(144, 160),
-                        QSize(136, 152),
+                        64,
+                        QSize(114, 128),
+                        QSize(108, 120),
                         QListView.ViewMode.IconMode,
                         QListView.Flow.LeftToRight,
                         8,
@@ -4665,9 +4942,9 @@ def run_pyqt6_app() -> None:
                         16,
                     ),
                     "medium_icons": (
-                        56,
-                        QSize(118, 130),
-                        QSize(110, 122),
+                        48,
+                        QSize(102, 114),
+                        QSize(96, 108),
                         QListView.ViewMode.IconMode,
                         QListView.Flow.LeftToRight,
                         6,
@@ -4744,12 +5021,15 @@ def run_pyqt6_app() -> None:
                     size_str = str(rec["size_str"])
                     type_str = str(rec["type_str"])
 
-                    safe_name = elide_middle_smart(disp_name, max_vcols)
-                    if self.view_mode == "tiles":
+                    if lv_mode == QListView.ViewMode.IconMode:
+                        # Pass full name so IconGridItemDelegate wraps across 2-3 lines.
+                        label_text = disp_name
+                    elif self.view_mode == "tiles":
+                        safe_name = elide_middle_smart(disp_name, max_vcols)
                         meta_line = elide_middle_smart(f"{type_str} · {size_str}", max_vcols + 4)
                         label_text = f"{safe_name}\n{meta_line}"
                     else:
-                        label_text = safe_name
+                        label_text = elide_middle_smart(disp_name, max_vcols)
 
                     item = QListWidgetItem(label_text)
                     item.setData(Qt.ItemDataRole.UserRole, full_path)
@@ -5628,6 +5908,11 @@ def run_pyqt6_app() -> None:
                 view_tools.addWidget(self.btn_native_edit)
             layout.addLayout(tools_row)
             layout.addLayout(view_tools)
+            self.find_panel = None
+            if hasattr(self, "metaObject"):
+                from pyquaddir_viewer_find import ViewerFindPanel
+                self.find_panel = ViewerFindPanel(self)
+                layout.addWidget(self.find_panel)
 
             self.html_browser = QTextBrowser()
             self.html_browser.setObjectName("InspectorHtmlBrowser")
@@ -5697,6 +5982,8 @@ def run_pyqt6_app() -> None:
                     "QToolButton#InspectorCloseBtn { color: #0F172A; background-color: #E2E8F0; border: 1px solid #CBD5E1; border-radius: 5px; padding: 2px 7px; font-weight: bold; } "
                     "QToolButton#InspectorCloseBtn:hover { background-color: #EF4444; color: #FFFFFF; border-color: #DC2626; }"
                 )
+            if getattr(self, "find_panel", None) is not None:
+                self.find_panel.apply_theme(dark_mode)
             if self.isVisible() and self.mode == "preview" and self.current_target_path:
                 self.inspect_path(self.current_target_path)
 
@@ -5832,26 +6119,12 @@ def run_pyqt6_app() -> None:
                 except Exception:
                     pass
 
-        def find_document(self, replace=True):
+        def open_replace_dialog(self, replace=True, initial=""):
             from pyquaddir_replace_ui import ReplaceDialog
             edit = self.doc_editor
             path = edit.document.path if edit.document else self.current_target_path
             if not path:
                 return
-            if Path(path).suffix.lower() == ".pdf":
-                if self.rich and hasattr(self.rich, "query"):
-                    self.rich.query.setFocus()
-                    self.rich.query.selectAll()
-                if replace:
-                    QMessageBox.information(self, "PDF", "PDF에서는 본문 찾기만 지원합니다.")
-                return
-            if self.replace_button.isHidden():
-                return
-            initial = ""
-            for field in (edit.editor, self.text_preview, getattr(self.rich, "text", None)):
-                if field and field.isVisible() and field.textCursor().hasSelection():
-                    initial = field.textCursor().selectedText()
-                    break
             dialog = ReplaceDialog(self, self.main_window, [path], editor=edit, replace=replace,
                                    initial=initial if "\u2029" not in initial else "", from_view=True)
             dialog.exec()
@@ -5859,6 +6132,28 @@ def run_pyqt6_app() -> None:
                 self.main_window.refresh_all_panes()
                 self.inspect_path(str(path))
             dialog.deleteLater()
+
+        def find_document(self, replace=True):
+            edit = self.doc_editor
+            path = edit.document.path if edit.document else self.current_target_path
+            if not path:
+                return
+            if Path(path).suffix.lower() == ".pdf" and replace:
+                if getattr(self, "find_panel", None) is not None:
+                    self.find_panel.open_panel(replace=False)
+                QMessageBox.information(self, "PDF", "PDF에서는 본문 찾기만 지원합니다.")
+                return
+            if self.replace_button.isHidden() and getattr(self, "find_panel", None) is None:
+                return
+            initial = ""
+            for field in (edit.editor, self.text_preview, getattr(self.rich, "text", None)):
+                if field and field.isVisible() and field.textCursor().hasSelection():
+                    initial = field.textCursor().selectedText()
+                    break
+            if getattr(self, "find_panel", None) is not None:
+                self.find_panel.open_panel(replace=replace, initial=initial)
+                return
+            self.open_replace_dialog(replace=replace, initial=initial)
 
         def _edit_hwp_copy(self):
             from pyquaddir_hwp_preview import show_legacy_editor
@@ -5894,6 +6189,11 @@ def run_pyqt6_app() -> None:
                 self.rich.hide()
                 self.rich.deleteLater()
                 self.rich = None
+            hwp_split = getattr(self, "_hwp_split", None)
+            if hwp_split is not None:
+                hwp_split.hide()
+                hwp_split.deleteLater()
+                self._hwp_split = None
             if hasattr(self, "split_view"):
                 self.split_view.hide()
 
@@ -6569,6 +6869,8 @@ def run_pyqt6_app() -> None:
             self.setGeometry(*geom[:4])
 
             self.dark_mode: bool = bool(self.config.get("dark_mode", True))
+            self.favorites_visible: bool = bool(self.config.get("favorites_visible", True))
+            self.config["favorites_visible"] = self.favorites_visible
             self.color_filter_enabled: bool = bool(self.config.get("color_filter_enabled", True))
             self.color_rules: Dict[str, Dict[str, object]] = self.config.get(  # type: ignore[assignment]
                 "color_rules", json.loads(json.dumps(DEFAULT_COLOR_RULES))
@@ -6727,7 +7029,8 @@ def run_pyqt6_app() -> None:
                 "show_hidden_files": self.show_hidden_files,
                 "active_pane_index": self.active_pane_index,
                 **({"workspace_ui": self.workspace_ui.snapshot()} if getattr(self, "workspace_ui", None) else {}),
-                **{k: self.config[k] for k in ("search_options", "search_history", "columns", "folders_first", "favorites_visible") if k in self.config},
+                **{k: self.config[k] for k in ("search_options", "search_history", "columns", "folders_first") if k in self.config},
+                "favorites_visible": bool(self.favorites_visible),
                 "pane_tabs": pane_tabs,
                 "pane_active_tab_indices": pane_active_tab_indices,
                 "pane_tab_view_modes": pane_tab_view_modes,
@@ -6812,7 +7115,7 @@ def run_pyqt6_app() -> None:
             self.btn_send.setText("다른 패널로 전송 ▼")
             self.btn_send.setToolTip("선택한 항목을 다른 패널(1~4번 창)로 즉시 복사하거나 이동합니다")
             self.btn_send.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-            self.send_menu = QMenu(self.btn_send)
+            self.send_menu = QMenu(self)
             self.send_menu.aboutToShow.connect(self._populate_send_menu)
             self.btn_send.setMenu(self.send_menu)
             cmd_tb.addWidget(self.btn_send)
@@ -6822,7 +7125,7 @@ def run_pyqt6_app() -> None:
             self.btn_archive.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             self.btn_archive.setToolTip("선택한 파일/폴더 압축(Alt+F5) 또는 압축 파일 풀기(Alt+F6)")
             self.btn_archive.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-            self.archive_menu = QMenu(self.btn_archive)
+            self.archive_menu = QMenu(self)
             self.archive_menu.aboutToShow.connect(self._populate_archive_menu)
             self.btn_archive.setMenu(self.archive_menu)
             cmd_tb.addWidget(self.btn_archive)
@@ -6852,7 +7155,7 @@ def run_pyqt6_app() -> None:
             self.btn_sort.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             self.btn_sort.setToolTip("현재 활성 탭의 정렬 기준·방향 및 분류(그룹화) 방법을 설정합니다")
             self.btn_sort.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-            self.sort_menu = QMenu(self.btn_sort)
+            self.sort_menu = QMenu(self)
             self.sort_menu.aboutToShow.connect(self._populate_sort_menu)
             self.btn_sort.setMenu(self.sort_menu)
             cmd_tb.addWidget(self.btn_sort)
@@ -6862,7 +7165,7 @@ def run_pyqt6_app() -> None:
             self.btn_view.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             self.btn_view.setToolTip("다크·라이트 모드, 아이콘 크기와 목록 표시 설정")
             self.btn_view.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-            self.view_menu = QMenu(self.btn_view)
+            self.view_menu = QMenu(self)
             self.view_menu.aboutToShow.connect(self._populate_view_menu)
             self.btn_view.setMenu(self.view_menu)
             cmd_tb.addWidget(self.btn_view)
@@ -6874,7 +7177,7 @@ def run_pyqt6_app() -> None:
             self.btn_layout_menu.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             self.btn_layout_menu.setToolTip("화면 분할 레이아웃 전환 및 창 비율 균등화")
             self.btn_layout_menu.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-            self.layout_menu = QMenu(self.btn_layout_menu)
+            self.layout_menu = QMenu(self)
             self._populate_layout_menu()
             self.btn_layout_menu.setMenu(self.layout_menu)
             cmd_tb.addWidget(self.btn_layout_menu)
@@ -6883,7 +7186,7 @@ def run_pyqt6_app() -> None:
             self.btn_drive_menu.setText("드라이브 ▼")
             self.btn_drive_menu.setToolTip("연결된 모든 드라이브(C:, D:, G: 등) 목록과 남은 용량을 보고 이동합니다")
             self.btn_drive_menu.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-            self.drive_menu = QMenu(self.btn_drive_menu)
+            self.drive_menu = QMenu(self)
             self.drive_menu.aboutToShow.connect(self._populate_drive_menu)
             self.btn_drive_menu.setMenu(self.drive_menu)
             cmd_tb.addWidget(self.btn_drive_menu)
@@ -7023,6 +7326,8 @@ def run_pyqt6_app() -> None:
             dm = self.dark_mode
             if hasattr(self, "btn_find"):
                 self.btn_find.setIcon(create_ui_icon("search", dm))
+            if hasattr(self, "btn_stash"):
+                self.btn_stash.setIcon(create_ui_icon("copy", dm))
             if hasattr(self, "metaObject"):
                 self.btn_theme.setIcon(create_ui_icon("light" if dm else "dark", dm))
                 for button, name in ((self.act_cut, "cut"), (self.act_copy, "copy"),
@@ -7155,6 +7460,14 @@ def run_pyqt6_app() -> None:
             act_prv_pane = self.view_menu.addAction(f"{'● ' if is_prv else '    '}미리 보기 창")
             act_det_pane.triggered.connect(lambda: self.toggle_inspector_pane("details", not is_det))
             act_prv_pane.triggered.connect(lambda: self.toggle_inspector_pane("preview", not is_prv))
+
+            act_fav_bar = self.view_menu.addAction("즐겨찾기 바 표시\tCtrl+Shift+B")
+            act_fav_bar.setCheckable(True)
+            act_fav_bar.setChecked(bool(self.favorites_visible))
+            act_fav_bar.triggered.connect(
+                lambda checked: self.toggle_favorites_bar(checked)
+                if hasattr(self, "toggle_favorites_bar") else self._set_favorites_visible(checked)
+            )
 
             self.view_menu.addSeparator()
             show_sub = self.view_menu.addMenu("    표시")
@@ -7308,6 +7621,13 @@ def run_pyqt6_app() -> None:
                 shared.clicked.connect(lambda: self.open_shared())
                 self.fav_tb.addWidget(shared)
 
+            if not self.favorites:
+                lbl_empty = QLabel("★ 자주 쓰는 폴더를 추가하거나 고정하세요")
+                lbl_empty.setStyleSheet(
+                    f"color: {'#94A3B8' if self.dark_mode else '#64748B'}; background: transparent; "
+                    "font-size: 11.5px; padding: 2px 8px;"
+                )
+                self.fav_tb.addWidget(lbl_empty)
             for idx, fav in enumerate(self.favorites):
                 name = fav.get("name", "폴더")
                 path = fav.get("path", "")
@@ -7649,10 +7969,7 @@ def run_pyqt6_app() -> None:
                     self.landscape_pair_index = 1 if self.active_pane_index >= 2 else 0
                     self.set_layout_mode("2h", remember_desktop=False)
                 else:
-                    if hasattr(self, "jobs"):
-                        self.fav_tb.setVisible(bool(self.config.get("favorites_visible")))
-                    else:
-                        self.fav_tb.show()
+                    self.fav_tb.setVisible(bool(self.favorites_visible))
                     self._set_toolbar_compact_mode("desktop")
                     restore_mode = self.preferred_desktop_layout or "quad"
                     self.set_layout_mode(restore_mode, remember_desktop=False)
@@ -7991,6 +8308,61 @@ def run_pyqt6_app() -> None:
             for pane in self.panes:
                 pane.refresh_all_tabs()
 
+        def _set_favorites_visible(self, visible: bool) -> None:
+            self.favorites_visible = bool(visible)
+            self.config["favorites_visible"] = self.favorites_visible
+            self.fav_tb.setVisible(self.favorites_visible)
+            self.save_config()
+
+        @staticmethod
+        def _build_app_palette(dark_mode: bool) -> QPalette:
+            pal = QPalette()
+            if dark_mode:
+                bg, base, alt, surface = QColor("#0B1120"), QColor("#0F172A"), QColor("#131C31"), QColor("#1E293B")
+                fg, dim, accent, link = QColor("#F8FAFC"), QColor("#94A3B8"), QColor("#2563EB"), QColor("#38BDF8")
+            else:
+                bg, base, alt, surface = QColor("#E2E8F0"), QColor("#FFFFFF"), QColor("#F8FAFC"), QColor("#F1F5F9")
+                fg, dim, accent, link = QColor("#0F172A"), QColor("#64748B"), QColor("#2563EB"), QColor("#1D4ED8")
+            pal.setColor(QPalette.ColorRole.Window, bg)
+            pal.setColor(QPalette.ColorRole.WindowText, fg)
+            pal.setColor(QPalette.ColorRole.Base, base)
+            pal.setColor(QPalette.ColorRole.AlternateBase, alt)
+            pal.setColor(QPalette.ColorRole.ToolTipBase, surface)
+            pal.setColor(QPalette.ColorRole.ToolTipText, fg)
+            pal.setColor(QPalette.ColorRole.Text, fg)
+            pal.setColor(QPalette.ColorRole.Button, surface)
+            pal.setColor(QPalette.ColorRole.ButtonText, fg)
+            pal.setColor(QPalette.ColorRole.BrightText, QColor("#FFFFFF"))
+            pal.setColor(QPalette.ColorRole.Highlight, accent)
+            pal.setColor(QPalette.ColorRole.HighlightedText, QColor("#FFFFFF"))
+            pal.setColor(QPalette.ColorRole.Link, link)
+            pal.setColor(QPalette.ColorRole.PlaceholderText, dim)
+            pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, dim)
+            pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, dim)
+            pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, dim)
+            return pal
+
+        def _apply_native_titlebar(self, widget: QWidget) -> None:
+            if sys.platform != "win32" or widget is None or not hasattr(widget, "winId"):
+                return
+            try:
+                import ctypes
+                hwnd = int(widget.winId())
+                val = ctypes.c_int(1 if self.dark_mode else 0)
+                dwmapi = ctypes.windll.dwmapi
+                for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (Win11/Win10)
+                    if dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(val), ctypes.sizeof(val)) == 0:
+                        break
+            except Exception:
+                pass
+
+        def apply_theme(self, mode: str) -> None:
+            target = (mode == "dark")
+            if target != self.dark_mode:
+                self._toggle_theme()
+            else:
+                self._apply_theme()
+
         def _toggle_theme(self) -> None:
             self.dark_mode = not self.dark_mode
             self.btn_theme.setText("밝게" if self.dark_mode else "어둡게")
@@ -8137,6 +8509,7 @@ def run_pyqt6_app() -> None:
                 QToolButton { background-color: transparent; color: #F8FAFC; border: 1px solid transparent; border-radius: 6px; padding: 3px 7px; font-size: 12px; font-weight: 600; }
                 QToolButton:hover { background-color: #334155; border: 1px solid #475569; color: #FFFFFF; }
                 QToolButton:checked { background-color: #2563EB; color: #FFFFFF; font-weight: bold; }
+                QToolButton#StashToolbarBtn[hasItems="true"] { background-color: #1E3A8A; color: #FFFFFF; border: 1px solid #38BDF8; font-weight: 700; }
                 QToolButton::menu-indicator { image: none; width: 0px; }
                 QFrame#ExplorerPane, QFrame#InspectorPane { background-color: #1E293B; color: #F8FAFC; border: 1px solid #334155; border-radius: 8px; }
                 QFrame#ExplorerPane[activePane="true"] { border: 2px solid #38BDF8; background-color: #1E293B; }
@@ -8149,9 +8522,10 @@ def run_pyqt6_app() -> None:
                 QLineEdit:focus { border: 1px solid #38BDF8; background-color: #0B1120; color: #FFFFFF; }
                 QTabWidget, QTabWidget::tab-bar, QTabBar { background-color: #0F172A; border: none; }
                 QTabWidget::pane { border: 1px solid #334155; background-color: #0F172A; border-radius: 4px; }
-                QTabBar::tab { background-color: #0F172A; color: #CBD5E1; border: 1px solid #334155; border-bottom: none; border-top-left-radius: 6px; border-top-right-radius: 6px; padding: 2px 8px; margin-right: 2px; font-size: 12px; font-weight: 600; }
+                QTabBar::tab { background-color: #0F172A; color: #CBD5E1; border: 1px solid #334155; border-bottom: none; border-top-left-radius: 6px; border-top-right-radius: 6px; min-height: 28px; padding: 4px 10px 4px 12px; margin-right: 2px; font-size: 12.5px; font-weight: 600; }
                 QTabBar::tab:hover { background-color: #1E293B; color: #FFFFFF; }
                 QTabBar::tab:selected { background-color: #1E3A8A; color: #FFFFFF; border: 1px solid #38BDF8; border-top: 3px solid #38BDF8; border-bottom: 2px solid #38BDF8; font-weight: 700; }
+                QTabBar::close-button { subcontrol-position: right; margin: 2px 4px 2px 2px; width: 16px; height: 16px; }
                 QTabBar::scroller { width: 44px; }
                 QTabBar QToolButton { padding: 0; margin: 0; background-color: #1E293B; color: #F8FAFC; border: 1px solid #475569; border-radius: 3px; }
                 QTableView, QListWidget { background-color: #0F172A; alternate-background-color: #131C31; color: #F8FAFC; border: none; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; outline: none; }
@@ -8188,6 +8562,7 @@ def run_pyqt6_app() -> None:
                 QToolButton { background-color: transparent; color: #0F172A; border: 1px solid transparent; border-radius: 6px; padding: 3px 7px; font-size: 12px; font-weight: 600; }
                 QToolButton:hover { background-color: #E2E8F0; border: 1px solid #CBD5E1; }
                 QToolButton:checked { background-color: #2563EB; color: #FFFFFF; font-weight: bold; }
+                QToolButton#StashToolbarBtn[hasItems="true"] { background-color: #1E3A8A; color: #FFFFFF; border: 1px solid #38BDF8; font-weight: 700; }
                 QToolButton::menu-indicator { image: none; width: 0px; }
                 QFrame#ExplorerPane, QFrame#InspectorPane { background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 8px; }
                 QFrame#ExplorerPane[activePane="true"] { border: 2px solid #2563EB; background-color: #FFFFFF; }
@@ -8200,9 +8575,10 @@ def run_pyqt6_app() -> None:
                 QLineEdit:focus { border: 1px solid #2563EB; background-color: #FFFFFF; color: #0F172A; }
                 QTabWidget, QTabWidget::tab-bar, QTabBar { background-color: #E2E8F0; border: none; }
                 QTabWidget::pane { border: 1px solid #CBD5E1; background-color: #FFFFFF; border-radius: 4px; }
-                QTabBar::tab { background-color: #E2E8F0; color: #334155; border: 1px solid #CBD5E1; border-bottom: none; border-top-left-radius: 6px; border-top-right-radius: 6px; padding: 2px 8px; margin-right: 2px; font-size: 12px; font-weight: 600; }
+                QTabBar::tab { background-color: #E2E8F0; color: #334155; border: 1px solid #CBD5E1; border-bottom: none; border-top-left-radius: 6px; border-top-right-radius: 6px; min-height: 28px; padding: 4px 10px 4px 12px; margin-right: 2px; font-size: 12.5px; font-weight: 600; }
                 QTabBar::tab:hover { background-color: #F1F5F9; color: #0F172A; }
                 QTabBar::tab:selected { background-color: #FFFFFF; color: #1E3A8A; border: 1px solid #2563EB; border-top: 3px solid #2563EB; border-bottom: 2px solid #2563EB; font-weight: 700; }
+                QTabBar::close-button { subcontrol-position: right; margin: 2px 4px 2px 2px; width: 16px; height: 16px; }
                 QTabBar::scroller { width: 44px; }
                 QTabBar QToolButton { padding: 0; margin: 0; background-color: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 3px; }
                 QTableView, QListWidget { background-color: #FFFFFF; alternate-background-color: #F8FAFC; color: #0F172A; border: none; selection-background-color: #2563EB; selection-color: #FFFFFF; font-size: 12px; outline: none; }
@@ -8225,12 +8601,17 @@ def run_pyqt6_app() -> None:
                 QMenu::item { padding: 5px 22px 5px 12px; border-radius: 4px; }
                 QMenu::item:selected { background-color: #2563EB; color: #FFFFFF; }
                 """
-            self.setStyleSheet(qss + "QToolBar QToolButton { min-height: 18px; }")
+            inst = QApplication.instance() if hasattr(QApplication, "instance") else None
+            if inst is not None and hasattr(inst, "setPalette"):
+                inst.setPalette(self._build_app_palette(self.dark_mode))
+            self.setStyleSheet(qss + "QToolBar QToolButton { min-height: 22px; }")
+            self._apply_native_titlebar(self)
             if hasattr(self, "inspector_pane"):
                 self.inspector_pane.apply_theme(self.dark_mode)
             self._rebuild_favorites_bar()
 
     app = QApplication(sys.argv)
+    app.setStyle("Fusion")
     app.setApplicationName("PyQuadDir Desktop Explorer")
     font = QFont("Malgun Gothic", 9) if platform.system() == "Windows" else QFont("Sans Serif", 10)
     app.setFont(font)

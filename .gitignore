@@ -10,6 +10,7 @@ dist/
 *.ico
 
 # Local workspace / scratch files
+99.old/
 _work/
 .venv/
 venv/

@@ -154,10 +154,42 @@ def install(win, icon):
     bar = win.cmd_tb
     win.menuBar().hide()
     keep = [win.btn_new, win.act_cut, win.act_copy, win.act_paste, win.act_rename,
-            win.btn_view, win.btn_layout_menu]
+            win.btn_view, win.btn_layout_menu, win.btn_theme]
     for action in bar.actions():
         if bar.widgetForAction(action) not in keep:
             action.setVisible(False)
+    win.btn_theme.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+
+    class StashToolbarButton(QToolButton):
+        def __init__(self, host_win):
+            super().__init__(host_win)
+            self.host_win = host_win
+            self.setText("임시 보관함")
+            self.setObjectName("StashToolbarBtn")
+            self.setAcceptDrops(True)
+            self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            self.setToolTip("임시 보관함 열기 · 파일을 여기로 끌어 놓으면 기존 파일 위치는 유지한 채 담아둡니다")
+            self.clicked.connect(lambda: host_win.file_work.open(0) if hasattr(host_win, "file_work") else None)
+
+        def dragEnterEvent(self, event):
+            if event.mimeData().hasUrls():
+                event.acceptProposedAction()
+            else:
+                event.ignore()
+
+        def dropEvent(self, event):
+            urls = event.mimeData().urls()
+            paths = [u.toLocalFile() for u in urls if u.isLocalFile()]
+            if paths and hasattr(self.host_win, "file_work"):
+                self.host_win.file_work.add(paths)
+                event.acceptProposedAction()
+            else:
+                event.ignore()
+
+    win.btn_stash = StashToolbarButton(win)
+    win.btn_stash.setIcon(icon("copy", win.dark_mode))
+    bar.addWidget(win.btn_stash)
+
     win.btn_find = QToolButton()
     win.btn_find.setText("파일 찾기")
     win.btn_find.setToolTip("하위 폴더까지 이름과 내용으로 검색 (Ctrl+F)")
@@ -172,32 +204,52 @@ def install(win, icon):
     win.overflow.setMenu(menu)
     bar.insertWidget(bar.actions()[1], win.overflow)
 
-    def toggle(checked):
-        win.config["favorites_visible"] = checked
-        win.fav_tb.setVisible(checked)
+    def toggle_fav(checked=None):
+        target = (not bool(getattr(win, "favorites_visible", True))) if checked is None else bool(checked)
+        win.favorites_visible = target
+        win.config["favorites_visible"] = target
+        win.fav_tb.setVisible(target)
         win.save_config()
+
+    win.toggle_favorites_bar = toggle_fav
 
     def fill():
         menu.clear()
         if not win.btn_view.isVisible():
             win.view_menu.setTitle("보기")
+            win.view_menu.setEnabled(True)
             menu.addMenu(win.view_menu)
         if not win.btn_layout_menu.isVisible():
             win.layout_menu.setTitle("레이아웃")
+            win.layout_menu.setEnabled(True)
             menu.addMenu(win.layout_menu)
         menu.addAction("빠른 검색…\tCtrl+Shift+F", win.open_quick)
         menu.addAction("Google Drive 공유 문서함", win.open_shared)
-        fav = menu.addAction("즐겨찾기 표시")
+        fav = menu.addAction("즐겨찾기 바 표시\tCtrl+Shift+B")
         fav.setCheckable(True)
-        fav.setChecked(win.fav_tb.isVisible())
-        fav.triggered.connect(toggle)
+        fav.setChecked(bool(getattr(win, "favorites_visible", True)))
+        fav.triggered.connect(toggle_fav)
         for title, button in [("다른 패널로 전송", win.btn_send), ("압축 및 해제", win.btn_archive),
                               ("정렬", win.btn_sort), ("드라이브", win.btn_drive_menu)]:
-            button.menu().setTitle(title)
-            menu.addMenu(button.menu())
-        for title, button in [("미리보기", win.btn_preview_toggle), ("세부 정보", win.btn_details_toggle),
-                              ("라이트 모드로 전환" if win.dark_mode else "다크 모드로 전환", win.btn_theme), ("휴지통으로 이동…", win.btn_del)]:
-            menu.addAction(button.icon(), title, button.click)
+            sub_menu = button.menu()
+            sub_menu.setTitle(title)
+            sub_menu.setEnabled(True)
+            menu.addMenu(sub_menu)
+        # Hidden toolbar widgets are disabled by Qt; always invoke slots directly.
+        is_preview = win.inspector_pane.isVisible() and win.inspector_pane.mode == "preview"
+        is_details = win.inspector_pane.isVisible() and win.inspector_pane.mode == "details"
+        act_preview = menu.addAction(win.btn_preview_toggle.icon(), "미리보기",
+                                     lambda: win.toggle_inspector_pane("preview", not is_preview))
+        act_preview.setCheckable(True)
+        act_preview.setChecked(is_preview)
+        act_details = menu.addAction(win.btn_details_toggle.icon(), "세부 정보",
+                                     lambda: win.toggle_inspector_pane("details", not is_details))
+        act_details.setCheckable(True)
+        act_details.setChecked(is_details)
+        menu.addAction(win.btn_theme.icon(),
+                       "라이트 모드로 전환" if win.dark_mode else "다크 모드로 전환",
+                       win._toggle_theme)
+        menu.addAction(win.btn_del.icon(), "휴지통으로 이동…", win._shortcut_delete)
         if hasattr(win, "file_work"):
             win.file_work.menu(menu)
         if hasattr(win, "tools_access_menu"):
@@ -216,6 +268,7 @@ def install(win, icon):
         tab.address_edit.selectAll()
 
     QShortcut(QKeySequence("Ctrl+L"), win, activated=address)
+    QShortcut(QKeySequence("Ctrl+Shift+B"), win, activated=lambda: toggle_fav(None))
     QShortcut(QKeySequence("F1"), win, activated=lambda: help_dialog(win))
 
 

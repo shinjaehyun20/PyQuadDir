@@ -105,7 +105,42 @@ class _ShellFileInfo(ctypes.Structure):
                 ("type_name", ctypes.c_wchar * 80)]
 
 
-def _shell_image(ext):
+class _GUID(ctypes.Structure):
+    _fields_ = [("Data1", ctypes.c_uint32), ("Data2", ctypes.c_uint16),
+                ("Data3", ctypes.c_uint16), ("Data4", ctypes.c_ubyte * 8)]
+
+
+_IID_IIMAGE_LIST = _GUID(
+    0x46EB5926, 0x582E, 0x4017,
+    (ctypes.c_ubyte * 8)(0x9F, 0xDF, 0xE8, 0x99, 0x8D, 0xAA, 0x09, 0x50),
+)
+
+
+def _imagelist_icon(sys_index, target_px):
+    """Fetch a high-res icon from SHGetImageList (SHIL_EXTRALARGE/JUMBO)."""
+    # SHIL_EXTRALARGE = 2 (48x48), SHIL_JUMBO = 4 (256x256)
+    list_id = 4 if target_px > 48 else 2
+    img_list = ctypes.c_void_p()
+    hr = ctypes.windll.shell32.SHGetImageList(list_id, ctypes.byref(_IID_IIMAGE_LIST), ctypes.byref(img_list))
+    if hr != 0 or not img_list.value:
+        return None
+    vtable = ctypes.cast(img_list, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+    get_icon_fn = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_int, ctypes.c_uint,
+                                   ctypes.POINTER(ctypes.c_void_p))(vtable[10])
+    release_fn = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtable[2])
+    hicon = ctypes.c_void_p()
+    try:
+        if get_icon_fn(img_list, int(sys_index), 1, ctypes.byref(hicon)) != 0 or not hicon.value:
+            return None
+        image = QImage.fromHICON(hicon.value)
+        return image if not image.isNull() else None
+    finally:
+        if hicon.value:
+            ctypes.windll.user32.DestroyIcon(ctypes.c_void_p(hicon.value))
+        release_fn(img_list)
+
+
+def _shell_image(ext, target_px=48):
     # SHGFI_USEFILEATTRIBUTES asks for the association, never the actual file.
     # Use WinDLL for both ends of the COM apartment lifetime. Shell cleanup
     # on a new Windows profile can take seconds and must release the GIL.
@@ -115,6 +150,18 @@ def _shell_image(ext):
     if hr < 0 and hr != -2147417850:  # RPC_E_CHANGED_MODE: already initialized
         raise OSError(f"COM initialization failed ({hr})")
     try:
+        # Try high-res SHGetImageList first via SHGFI_SYSICONINDEX (0x4000) | SHGFI_USEFILEATTRIBUTES (0x10)
+        idx_info = _ShellFileInfo()
+        if ctypes.windll.shell32.SHGetFileInfoW("file" + ext, 0x80, ctypes.byref(idx_info),
+                                                ctypes.sizeof(idx_info), 0x4000 | 0x10):
+            if idx_info.index > 0:
+                hi = _imagelist_icon(idx_info.index, target_px)
+                if hi is not None and not hi.isNull():
+                    if target_px > 0 and max(hi.width(), hi.height()) > target_px * 2:
+                        hi = hi.scaled(target_px * 2, target_px * 2,
+                                       Qt.AspectRatioMode.KeepAspectRatio,
+                                       Qt.TransformationMode.SmoothTransformation)
+                    return hi
         flags = 0x100 | 0x10  # SHGFI_ICON | SHGFI_USEFILEATTRIBUTES
         ok = ctypes.windll.shell32.SHGetFileInfoW("file" + ext, 0x80, ctypes.byref(info),
                                                  ctypes.sizeof(info), flags)
@@ -132,18 +179,34 @@ def _shell_image(ext):
 # Several panes may request the same uncached association during startup.
 # Serialize cache misses off the GUI thread. Do not cache failed shell calls.
 _icon_lock = Lock()
+_resolved_icons = {}
 _cached_shell_image = lru_cache(maxsize=256)(_shell_image)
+_cached_shell_image_sized = lru_cache(maxsize=256)(lambda ext, bucket_px: _shell_image(ext, bucket_px))
 
 
-def file_type_image(ext, stop=None):
+def file_type_image(ext, stop=None, target_px=48, wait_timeout=0.025):
     if sys.platform == "win32" and len(ext) <= 32 and ext[1:].isalnum():
+        if stop is not None and stop.is_set():
+            return None
+        bucket_px = (256 if target_px > 96 else 128) if target_px > 48 else 48
+        # Fast lock-free cache lookup avoids turning cached shell icons into fallback badges.
+        cached = _resolved_icons.get((ext, bucket_px))
+        if cached is not None:
+            return cached
         # A slow shell handler must not tie up the other three scan workers.
-        # Use the extension badge if another pane is still fetching its icon.
-        if not _icon_lock.acquire(timeout=.025):
+        # Use the extension badge temporarily if another pane is still fetching its icon.
+        if not _icon_lock.acquire(timeout=wait_timeout):
             return None
         try:
             if stop is None or not stop.is_set():
-                return _cached_shell_image(ext)
+                cached = _resolved_icons.get((ext, bucket_px))
+                if cached is not None:
+                    return cached
+                image = (_cached_shell_image_sized(ext, bucket_px)
+                         if target_px > 48 else _cached_shell_image(ext))
+                if isinstance(image, QImage) and not image.isNull():
+                    _resolved_icons[(ext, bucket_px)] = image
+                return image
         except (ImportError, OSError, AttributeError):
             pass
         finally:
@@ -151,26 +214,29 @@ def file_type_image(ext, stop=None):
     return None
 
 
-def _extension_badge(ext):
+def _extension_badge(ext, size_px=64):
     label = "JSON" if ext == ".json" else ext[1:4].upper()
     if not label.isalnum():
         return None
     color = {".xlsx": "#14764c", ".xls": "#14764c", ".docx": "#205fbd",
              ".pptx": "#c54a21", ".md": "#245da8", ".json": "#915112",
              ".pdf": "#bb3038"}.get(ext, "#475569")
-    image = QImage(64, 64, QImage.Format.Format_ARGB32_Premultiplied)
+    px = max(48, min(256, int(size_px)))
+    scale = px / 64.0
+    image = QImage(px, px, QImage.Format.Format_ARGB32_Premultiplied)
     image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)
     try:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(color))
-        painter.drawRoundedRect(2, 4, 60, 56, 9, 9)
+        painter.drawRoundedRect(round(2 * scale), round(4 * scale), round(60 * scale), round(56 * scale),
+                                round(9 * scale), round(9 * scale))
         painter.setPen(Qt.GlobalColor.white)
         font = painter.font()
         font.setFamily("Segoe UI" if sys.platform == "win32" else "Sans Serif")
         font.setBold(True)
-        font.setPixelSize({3: 20, 4: 17}.get(len(label), 28))
+        font.setPixelSize(round({3: 20, 4: 17}.get(len(label), 28) * scale))
         painter.setFont(font)
         painter.drawText(image.rect(), Qt.AlignmentFlag.AlignCenter, label)
     finally:
@@ -240,6 +306,7 @@ def load_directory(tab, collect, extensions, complete):
                 return
         targets = []
         seen = set()
+        retry_exts = []
         failures = []
         def send(batch):
             if stop.is_set():
@@ -263,10 +330,19 @@ def load_directory(tab, collect, extensions, complete):
                             if stop.is_set():
                                 return
                         seen.add(ext)
-                        emit(("type", (ext, file_type_image(ext, stop))))
+                        img = file_type_image(ext, stop, target_px=px)
+                        if img is None:
+                            retry_exts.append(ext)
+                        emit(("type", (ext, img)))
             failures.extend(r["error"] for r in batch if r.get("error"))
         collect(stop, send)
         emit(("ready", None))
+        for ext in retry_exts:
+            if stop.is_set():
+                return
+            img = file_type_image(ext, stop, target_px=px, wait_timeout=2.0)
+            if img is not None:
+                emit(("type_upgrade", (ext, img)))
         for name in targets:
             if stop.is_set():
                 return
@@ -284,6 +360,8 @@ def load_directory(tab, collect, extensions, complete):
 
     items = {}
     pending = {}
+    fallback_items = {}
+    is_fallback = set()
     type_icons = {}
     first = True
 
@@ -298,13 +376,28 @@ def load_directory(tab, collect, extensions, complete):
                 tab._thumbnails_ready += 1
         elif kind == "type":
             ext, image = value
-            if image is None:
-                image = _extension_badge(ext)
+            used_fallback = image is None
+            if used_fallback:
+                image = _extension_badge(ext, size_px=px)
+                is_fallback.add(ext)
+            else:
+                is_fallback.discard(ext)
             icon = QIcon(QPixmap.fromImage(image)) if image is not None else None
             type_icons[ext] = icon
             for item in pending.pop(ext, ()):
                 if icon and not sip.isdeleted(item):
                     item.setIcon(icon)
+                    if used_fallback:
+                        fallback_items.setdefault(ext, []).append(item)
+        elif kind == "type_upgrade":
+            ext, image = value
+            icon = QIcon(QPixmap.fromImage(image)) if image is not None else None
+            if icon:
+                type_icons[ext] = icon
+                is_fallback.discard(ext)
+                for item in fallback_items.pop(ext, ()):
+                    if not sip.isdeleted(item):
+                        item.setIcon(icon)
         elif kind == "rows":
             start = tab.table.rowCount() if details else tab.icon_list.count()
             populate = tab._populate_table_view if details else tab._populate_icon_view
@@ -335,6 +428,8 @@ def load_directory(tab, collect, extensions, complete):
                         pending.setdefault(ext, []).append(item)
                     elif type_icons.get(ext):
                         item.setIcon(type_icons[ext])
+                        if ext in is_fallback:
+                            fallback_items.setdefault(ext, []).append(item)
                     if keyword and keyword not in item.text().lower():
                         if details:
                             tab.table.setRowHidden(row, True)

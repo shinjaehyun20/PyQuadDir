@@ -96,7 +96,8 @@ class WorkspaceUI:
         button.setObjectName("WorkspacePaneMenu")
         button.setStyleSheet(
             "QToolButton#WorkspacePaneMenu { background: #2563eb; color: white; "
-            "border: 1px solid #60a5fa; border-radius: 4px; padding: 1px 6px; font-weight: 600; }"
+            "border: 1px solid #60a5fa; border-radius: 5px; min-height: 28px; "
+            "padding: 4px 10px; font-size: 12.5px; font-weight: 600; }"
             "QToolButton#WorkspacePaneMenu:hover, QToolButton#WorkspacePaneMenu:focus { background: #1d4ed8; }"
             "QToolButton#WorkspacePaneMenu::menu-indicator { image: none; width: 0px; }"
         )
@@ -123,11 +124,11 @@ class WorkspaceUI:
         header.setParent(None)
         from PyQt6.QtWidgets import QWidget
         corner = QWidget(pane.tab_widget)
-        header.setContentsMargins(0, 0, 1, 0)
+        header.setContentsMargins(0, 1, 2, 1)
         corner.setLayout(header)
         pane.tab_widget.setCornerWidget(button, Qt.Corner.TopLeftCorner)
         pane.tab_widget.setCornerWidget(corner, Qt.Corner.TopRightCorner)
-        pane.layout().setContentsMargins(1, 1, 1, 1)
+        pane.layout().setContentsMargins(3, 3, 3, 2)
 
     def _update_header(self, pane):
         i = pane.pane_index
@@ -252,7 +253,7 @@ class WorkspaceUI:
     def _apply_density(self, pane):
         bar = pane.tab_widget.tabBar()
         if pane.pane_index in self.compact:
-            bar.setStyleSheet("QTabBar::tab { padding: 2px 3px; margin-right: 1px; }")
+            bar.setStyleSheet("QTabBar::tab { min-height: 24px; padding: 3px 6px; margin-right: 1px; }")
         else:
             bar.setStyleSheet("")
 

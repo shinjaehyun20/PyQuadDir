@@ -44,6 +44,10 @@ BUNDLED_LOCAL_MODULES = (
     "pyquaddir_document_edit",
     "pyquaddir_hwp_preview",
     "pyquaddir_folder_compare",
+    "pyquaddir_html_edit",
+    "pyquaddir_viewer_find",
+    "pyquaddir_markdown_viewer",
+    "pyquaddir_md_assets",
 )
 ICON_FILE = "pyquaddir.ico"
 VERSION_FILE = "version_info.txt"

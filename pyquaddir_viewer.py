@@ -4,8 +4,8 @@ import json
 
 from PyQt6.QtCore import (Qt, QAbstractTableModel, QBuffer, QIODevice, QPointF, QTimer,
                           QSignalBlocker, QModelIndex)
-from PyQt6.QtGui import QColor, QFont, QTextDocument
-from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QToolButton, QComboBox,
+from PyQt6.QtGui import QColor, QFont, QKeySequence, QShortcut, QTextDocument
+from PyQt6.QtWidgets import (QAbstractSpinBox, QWidget, QVBoxLayout, QHBoxLayout, QToolButton, QComboBox,
     QLineEdit, QLabel, QTextBrowser, QTreeWidget, QTreeWidgetItem, QStackedWidget,
     QTableView, QFileDialog, QInputDialog, QStyledItemDelegate, QSpinBox, QSizePolicy)
 from pyquaddir_render import WEB, OFFICE, web_pdf, web_page, office_pdf, slide_outline
@@ -41,6 +41,31 @@ class StaticText(QTextBrowser):
     def loadResource(self, kind, url):
         # Markdown in a local file should not fetch other files or URLs.
         return None
+
+
+class PageJumpSpinBox(QSpinBox):
+    """Number-only page input without spin arrows or accidental wheel jumps."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        self.setKeyboardTracking(False)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setFixedWidth(56)
+        self.setRange(1, 1)
+        self.setAccessibleName("쪽 번호")
+
+    def wheelEvent(self, event):
+        event.ignore()
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        QTimer.singleShot(0, self.selectAll)
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        if self.lineEdit() is not None:
+            self.lineEdit().deselect()
 
 
 class SheetModel(QAbstractTableModel):
@@ -123,7 +148,7 @@ class DocumentView(QWidget):
         self.jobs = host.main_window.jobs
         self.path, self.ext = Path(path), Path(path).suffix.lower()
         self.kind, self.data = prepared
-        self.doc = self.buffer = self.pdf = None
+        self.doc = self.buffer = self.pdf = self.md_widget = None
         self.companion = getattr(host, "css_companion", None) if self.ext == ".css" else None
         self.pages = []
         self.pending = QTimer(self)
@@ -147,17 +172,23 @@ class DocumentView(QWidget):
         self.note.setWordWrap(True)
         self.note.setTextFormat(Qt.TextFormat.PlainText)
         self.box.addWidget(self.note)
+        self.dark = bool(getattr(host.main_window, "dark_mode", False))
         self.text = StaticText()
         self.text.setOpenLinks(False)
         self.text.setOpenExternalLinks(False)
-        self.text.setStyleSheet("background:white;color:#192536;border:1px solid #ced6e0;padding:10px;")
+        self.text.setStyleSheet(
+            "background:#1E293B;color:#F8FAFC;border:1px solid #334155;padding:10px;"
+            if self.dark else
+            "background:white;color:#192536;border:1px solid #ced6e0;padding:10px;"
+        )
         self.stack.addWidget(self.text)
-        self.page = QSpinBox()
-        self.page.setRange(1, 1)
-        self.page.setMaximumWidth(96)
-        self.page.setAccessibleName("쪽 번호")
-        self.page.setKeyboardTracking(False)
-        self.page.valueChanged.connect(self.jump)
+        self.page = PageJumpSpinBox()
+        self.page_total = QLabel("/ 1")
+        self.page_total.setMinimumWidth(36)
+        self.page_total.setTextFormat(Qt.TextFormat.PlainText)
+        self.page.valueChanged.connect(self._on_page_changed)
+        self._page_jump_shortcut = QShortcut(QKeySequence("Ctrl+G"), self)
+        self._page_jump_shortcut.activated.connect(self._focus_page_jump)
         self.match = None
         self.initial_page = getattr(host, "last_page", 1)
         if self.kind == "hwpx":
@@ -171,7 +202,7 @@ class DocumentView(QWidget):
             raw, self.pages = self.data
             self.make_nav()
             self.page.setMaximum(len(self.pages))
-            self.page.setSuffix(f" / {len(self.pages)}")
+            self.page_total.setText(f"/ {len(self.pages)}")
             self.page.setValue(min(self.initial_page, len(self.pages)))
             self.jump(self.page.value())
             if self.ext in OFFICE:
@@ -195,6 +226,11 @@ class DocumentView(QWidget):
                 self.tree.setColumnWidth(0, 165)
                 self.tree.setAlternatingRowColors(True)
                 self.stack.addWidget(self.tree)
+            if self.ext in (".md", ".markdown"):
+                from pyquaddir_markdown_viewer import MarkdownLiveEditorWidget
+                self.md_widget = MarkdownLiveEditorWidget(dark=self.dark, parent=self)
+                self.md_widget.saved.connect(self._on_md_saved)
+                self.stack.addWidget(self.md_widget)
             self.source = StaticText()
             self.source.setLineWrapMode(QTextBrowser.LineWrapMode.NoWrap)
             self.source.setFont(QFont("Consolas", 10))
@@ -239,12 +275,23 @@ class DocumentView(QWidget):
             self.text.setPlainText(str(reason))
             self.stack.setCurrentWidget(self.text)
 
+    def _focus_page_jump(self):
+        if self.page.isVisible():
+            self.page.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            self.page.selectAll()
+
+    def _on_page_changed(self, num):
+        if self.page.lineEdit() is not None:
+            self.page.lineEdit().deselect()
+        self.jump(num)
+
     def make_nav(self):
         if self.page.parent():
             return
-        self.button("이전", lambda: self.page.stepDown(), self.nav)
+        self.button("◀ 이전", lambda: self.page.stepDown(), self.nav)
         self.nav.addWidget(self.page)
-        self.button("다음", lambda: self.page.stepUp(), self.nav)
+        self.nav.addWidget(self.page_total)
+        self.button("다음 ▶", lambda: self.page.stepUp(), self.nav)
 
     def jump(self, num):
         if self.pdf:
@@ -274,7 +321,8 @@ class DocumentView(QWidget):
             self.make_nav()
             self.pdf = QPdfView(self.stack)
             self.pdf.setPageMode(QPdfView.PageMode.SinglePage if self.ext == ".pptx" else QPdfView.PageMode.MultiPage)
-            self.pdf.setStyleSheet("QPdfView {background:#687485;border:none;}")
+            backdrop = "#121418" if self.dark else "#687485"
+            self.pdf.setStyleSheet(f"QPdfView {{background:{backdrop};border:none;}}")
             self.stack.addWidget(self.pdf)
             self.zoom = QComboBox()
             self.zoom.addItems(["쪽 맞춤", "폭 맞춤", "75%", "100%", "125%", "150%", "200%"])
@@ -305,7 +353,7 @@ class DocumentView(QWidget):
             old.close()
             old.deleteLater()
         self.page.setRange(1, doc.pageCount())
-        self.page.setSuffix(f" / {doc.pageCount()}")
+        self.page_total.setText(f"/ {doc.pageCount()}")
         self.set_zoom()
         self.jump(current)
         self.moved(current - 1)
@@ -351,11 +399,35 @@ class DocumentView(QWidget):
         if index >= 2:
             self.pdf.setZoomFactor(int(self.zoom.currentText()[:-1]) / 100)
 
+    def find(self, query, forward=True):
+        if self.md_widget is not None and self.stack.currentWidget() is self.md_widget:
+            return self.md_widget.find_text(query, forward=forward)
+        if self.pdf is not None and self.match is not None:
+            self.query.setText(query)
+            self.next_match()
+            return self.match.rowCount(QModelIndex())
+        return 0
+
+    def _on_md_saved(self, saved_path):
+        if self.md_widget is None:
+            return
+        text = self.md_widget.current_text()
+        self.data = text
+        with QSignalBlocker(self.source):
+            self.source.setPlainText(text)
+        self.text.document().setMarkdown(
+            text,
+            QTextDocument.MarkdownFeature.MarkdownNoHTML | QTextDocument.MarkdownFeature.MarkdownDialectGitHub,
+        )
+        self.note.setText(f"저장 완료 · {Path(saved_path).name}")
+
     def switch_source(self, checked):
         self.toggle.setText("미리 보기" if checked else "원문")
         self.stack.setCurrentWidget(self.source if checked else self.preview_widget())
 
     def preview_widget(self):
+        if self.ext in (".md", ".markdown") and self.md_widget is not None:
+            return self.md_widget
         if self.ext == ".json" and self.tree.topLevelItemCount():
             return self.tree
         return self.pdf or self.text
@@ -371,9 +443,22 @@ class DocumentView(QWidget):
             except (ValueError, RecursionError) as error:
                 self.tree.clear()
                 self.text.setPlainText(str(error))
-        elif self.ext == ".md":
+        elif self.ext in (".md", ".markdown"):
             self.text.document().setMarkdown(value, QTextDocument.MarkdownFeature.MarkdownNoHTML |
                                   QTextDocument.MarkdownFeature.MarkdownDialectGitHub)
+            if self.md_widget is not None:
+                loaded_from_disk = False
+                if not draft and self.path.is_file():
+                    try:
+                        from pyquaddir_document_edit import _decode_text
+                        disk_text = _decode_text(self.path.read_bytes())[0]
+                        if disk_text == value:
+                            self.md_widget.load_file(self.path)
+                            loaded_from_disk = True
+                    except (OSError, UnicodeDecodeError):
+                        loaded_from_disk = False
+                if not loaded_from_disk:
+                    self.md_widget.load_text(value, path=self.path, mark_clean=not draft)
         elif draft:
             self.jobs.cancel(self, "render")
             self.pending.start(650)
@@ -403,8 +488,16 @@ class DocumentView(QWidget):
         self.raw, self.sheets = self.data
         self.grid = QTableView()
         self.grid.setItemDelegate(Borders(self.grid))
-        self.grid.setStyleSheet("QTableView{background:white;color:#172334;gridline-color:#d6dfe9;"
-                                "selection-background-color:#176b57;selection-color:white;}")
+        if self.dark:
+            self.grid.setStyleSheet(
+                "QTableView{background:#0F172A;color:#F8FAFC;gridline-color:#334155;"
+                "selection-background-color:#2563EB;selection-color:white;}"
+            )
+        else:
+            self.grid.setStyleSheet(
+                "QTableView{background:white;color:#172334;gridline-color:#d6dfe9;"
+                "selection-background-color:#176b57;selection-color:white;}"
+            )
         self.stack.addWidget(self.grid)
         self.stack.setCurrentWidget(self.grid)
         self.tabs = QComboBox()

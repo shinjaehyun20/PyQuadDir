@@ -1,12 +1,12 @@
 # PyQuadDir
 
 ![Windows x64](https://img.shields.io/badge/Windows-x64-0969da)
-[![소스 버전](https://img.shields.io/badge/Source-v3.5.0-2563eb)](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.5.0)
+[![소스 버전](https://img.shields.io/badge/Source-v3.6.0-2563eb)](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.6.0)
 [![Windows 테스트](https://github.com/shinjaehyun20/PyQuadDir/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shinjaehyun20/PyQuadDir/actions/workflows/ci.yml?query=branch%3Amain)
 
 **원본, 작업본, 검토본, 제출본을 한 창에.** 네 개의 패널에서 문서를 찾고, 동료가 고친 부분을 확인하고, 달라진 파일만 골라 제출 폴더로 복사하세요.
 
-**[Windows x64 ZIP 다운로드](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir-v3.5.0-Windows-x64.zip)** · [단일 EXE](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir.exe) · [소스 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir-v3.5.0-sources.zip) · [SHA-256](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/SHA256SUMS.txt)
+**[v3.6.0 단일 EXE 다운로드](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.6.0/PyQuadDir.exe)** · [v3.6.0 릴리즈 노트](https://github.com/shinjaehyun20/PyQuadDir/releases/tag/v3.6.0) · [이전 v3.5.0 ZIP](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/PyQuadDir-v3.5.0-Windows-x64.zip) · [이전 v3.5.0 SHA-256](https://github.com/shinjaehyun20/PyQuadDir/releases/download/v3.5.0/SHA256SUMS.txt)
 
 ![다크 모드에서 원본, 작업, 검토, 제출 폴더를 가로로 배치한 모습. 네 번째 패널을 납품 위치로 지정했습니다.](docs/bench/v35-four-panes.png)
 

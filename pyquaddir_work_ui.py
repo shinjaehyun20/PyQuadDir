@@ -34,6 +34,23 @@ class Work(QObject):
         for key, tab in self.tabs():
             self.restore_position(tab, self.data["positions"].get(key))
         win.inspector_pane.pin.toggled.connect(self.pin_changed)
+        self.update_stash_badge()
+
+    def update_stash_badge(self):
+        btn = getattr(self.win, "btn_stash", None)
+        if btn is None or sip.isdeleted(btn):
+            return
+        cur = self.data.get("current", "기본")
+        count = len(self.data.get("baskets", {}).get(cur, []))
+        btn.setText(f"임시 보관함 ({count})" if count else "임시 보관함")
+        btn.setToolTip(
+            f"임시 보관함 · ‘{cur}’ ({count}개)\n"
+            "파일을 여기로 끌어 놓거나 우클릭 ‘임시 보관함에 담기’로 모아\n"
+            "일괄 복사·압축·비교·치환합니다. (기존 파일 위치 유지)"
+        )
+        btn.setProperty("hasItems", "true" if count else "false")
+        btn.style().unpolish(btn)
+        btn.style().polish(btn)
 
     def page(self):
         return self.win.active_pane().tab_widget.currentWidget()
@@ -52,6 +69,7 @@ class Work(QObject):
         dialog = Collections(self, section)
         dialog.exec()
         dialog.deleteLater()
+        self.update_stash_badge()
 
     def command(self, menu, label, callback):
         menu.addAction(label).triggered.connect(lambda: self.guard(callback))
@@ -119,7 +137,7 @@ class Work(QObject):
         paths = list(map(str, paths))
         if not paths:
             return
-        self.command(menu, f"바구니에 담기 · {self.data['current']}", lambda: self.add(paths))
+        self.command(menu, f"임시 보관함에 담기 · {self.data['current']}", lambda: self.add(paths))
         if len(paths) == 2:
             self.command(menu, "두 문서 비교…", lambda: self.compare(paths, self.win))
         sub = menu.addMenu("파일 작업")
@@ -133,12 +151,13 @@ class Work(QObject):
                 self.command(sub, "다음 버전 사본…", lambda: self.next_version(paths[0], self.win))
         self.command(sub, "대기열로 복사…", lambda: self.send(paths, "copy"))
         self.command(sub, "대기열로 이동…", lambda: self.send(paths, "move"))
-        self.command(sub, "작업 바구니 열기…", self.open)
+        self.command(sub, "임시 보관함 열기…", self.open)
         self.command(sub, "이 폴더의 문서 버전…", lambda: self.open(1))
 
     def add(self, paths):
         count = self.store.add(paths)
-        self.win.show_status_message(f"바구니 ‘{self.data['current']}’에 {count}개 추가")
+        self.update_stash_badge()
+        self.win.show_status_message(f"임시 보관함 ‘{self.data['current']}’에 {count}개 추가 (기존 파일 위치 유지)")
 
     def tag(self, paths, tag):
         for path in paths:

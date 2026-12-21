@@ -176,6 +176,8 @@ class ReplaceDialog(QDialog):
             QPushButton:disabled {color:#8795ab;background:transparent;}
         """ % (normal, alternate, border, ink, border, ink, normal, border))
         self.preview.setStyleSheet(f"background:{normal};color:{ink};border:1px solid {border};padding:8px;")
+        if hasattr(win, "_apply_native_titlebar"):
+            win._apply_native_titlebar(self)
         for field in (self.find, self.to):
             field.textChanged.connect(self.reset)
             field.returnPressed.connect(self.run)

@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, Q
 from pyquaddir_work import compare, families, path_key, version
 
 ROLE = Qt.ItemDataRole.UserRole
-SECTIONS = ["작업 바구니", "문서 버전", "저장한 검색", "태그", "최근 작업", "이력·휴지통"]
+SECTIONS = ["임시 보관함", "문서 버전", "저장한 검색", "태그", "최근 작업", "이력·휴지통"]
 
 
 def button(layout, label, clicked, primary=False):
@@ -160,6 +160,8 @@ class Collections(QDialog):
         self.folder = Path(work.page().current_path)
         self.setWindowTitle("파일 작업")
         self.setStyleSheet(theme(self.win))
+        if hasattr(self.win, "_apply_native_titlebar"):
+            self.win._apply_native_titlebar(self)
         self.resize(1010, 600)
         outer = QVBoxLayout(self)
         layout = QHBoxLayout()
@@ -216,6 +218,7 @@ class Collections(QDialog):
         if self.nav.currentRow() == 0 and key in self.data["baskets"]:
             self.data["current"] = key
             self.work.save()
+            self.work.update_stash_badge()
         self.load()
 
     def add(self, columns, value, parent=None):
@@ -258,9 +261,9 @@ class Collections(QDialog):
         if section == 0:
             options(list(self.data["baskets"]), self.data["current"])
             rows = self.data["baskets"][self.data["current"]]
-            self.note.setText("경로만 기억합니다. 선택하지 않으면 바구니 전체가 대상입니다.")
-            action("새 바구니", self.new_basket)
-            action("바구니 삭제", self.delete_basket)
+            self.note.setText("기존 파일은 원래 폴더에 그대로 유지됩니다. 선택하지 않으면 보관함 전체가 대상입니다.")
+            action("새 보관함", self.new_basket)
+            action("보관함 삭제", self.delete_basket)
             action("선택 제외", self.remove)
             action("복사", self.copy)
             action("ZIP 압축", self.archive)
@@ -302,7 +305,7 @@ class Collections(QDialog):
                 rows = self.data["recent"]
                 self.note.setText("이 앱에서 연 파일과 저장한 파일을 최근 순서대로 표시합니다.")
                 action("기록 지우기", self.remove)
-            action("바구니에 담기", lambda: self.work.add(self.paths()))
+            action("임시 보관함에 담기", lambda: self.work.add(self.paths()))
             action("폴더에서 보기", self.open_item, True)
         else:
             headers = ["작업", "대상", "작업일"]
@@ -409,21 +412,23 @@ class Collections(QDialog):
         self.work.compare(paths or self.targets(), self)
 
     def new_basket(self):
-        name, ok = QInputDialog.getText(self, "새 바구니", "업무 이름")
+        name, ok = QInputDialog.getText(self, "새 보관함", "업무 이름")
         if ok and name.strip():
             self.data["current"] = name.strip()
             self.data["baskets"].setdefault(name.strip(), [])
             self.store.save()
+            self.work.update_stash_badge()
             self.load()
 
     def delete_basket(self):
         name = self.data["current"]
         if name == "기본":
-            raise ValueError("기본 바구니는 유지합니다. 항목을 선택해 제외하세요.")
-        if QMessageBox.question(self, "바구니 삭제", f"‘{name}’ 바구니만 삭제할까요? 원본은 유지됩니다.") == QMessageBox.StandardButton.Yes:
+            raise ValueError("기본 보관함은 유지합니다. 항목을 선택해 제외하세요.")
+        if QMessageBox.question(self, "보관함 삭제", f"‘{name}’ 보관함만 삭제할까요? 기존 파일은 유지됩니다.") == QMessageBox.StandardButton.Yes:
             self.data["baskets"].pop(name)
             self.data["current"] = "기본"
             self.store.save()
+            self.work.update_stash_badge()
             self.load()
 
     def remove(self):
@@ -439,6 +444,8 @@ class Collections(QDialog):
             elif n == 3:
                 self.data["tags"].pop(path, None)
         self.store.save()
+        if n == 0:
+            self.work.update_stash_badge()
         if n == 3:
             self.win.refresh_all_panes()
         self.load()
@@ -446,7 +453,7 @@ class Collections(QDialog):
     def targets(self):
         paths = self.paths() or self.data["baskets"][self.data["current"]]
         if not paths:
-            raise ValueError("바구니가 비어 있습니다.")
+            raise ValueError("임시 보관함이 비어 있습니다.")
         return paths
 
     def copy(self):

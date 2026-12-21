@@ -92,12 +92,35 @@ def inspect(panel, path, api, limit=65536):
                 panel.img_label.setPixmap(QPixmap.fromImage(value[1]))
         elif kind == "hwp":
             image, text = value
-            if not image.isNull():
-                panel.img_label.setPixmap(QPixmap.fromImage(image).scaled(
-                    300, 245, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
-                panel.img_label.show()
-            panel.text_preview.setPlainText(text)
-            panel.text_preview.show()
+            if getattr(panel, "standalone", False) and hasattr(panel, "split_view"):
+                from PyQt6.QtWidgets import QSplitter, QLabel, QPlainTextEdit
+                hwp_split = QSplitter(Qt.Orientation.Horizontal)
+                hwp_split.setChildrenCollapsible(False)
+                cover = QLabel()
+                cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                dark_bg = "#121418" if panel.main_window.dark_mode else "#E2E8F0"
+                cover.setStyleSheet(f"background:{dark_bg};padding:12px;border-radius:6px;")
+                if not image.isNull():
+                    cover.setPixmap(QPixmap.fromImage(image).scaled(
+                        520, 680, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                else:
+                    cover.setText("표지 미리보기 없음")
+                body = QPlainTextEdit(text)
+                body.setReadOnly(True)
+                hwp_split.addWidget(cover)
+                hwp_split.addWidget(body)
+                hwp_split.setSizes([500, 560])
+                panel._hwp_split = hwp_split
+                panel.split_view.insertWidget(0, hwp_split)
+                panel.split_view.show()
+                panel.text_preview.setPlainText(text)
+            else:
+                if not image.isNull():
+                    panel.img_label.setPixmap(QPixmap.fromImage(image).scaled(
+                        300, 245, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                    panel.img_label.show()
+                panel.text_preview.setPlainText(text)
+                panel.text_preview.show()
         elif kind == "rich":
             from pyquaddir_viewer import DocumentView
             panel.meta_label.hide()

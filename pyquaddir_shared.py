@@ -103,6 +103,8 @@ class SharedFolders(QDialog):
             QListWidget {{border:1px solid {border}; border-radius:6px; padding:4px;}}
             QLineEdit {{padding:6px 9px;}}
         """)
+        if hasattr(win, "_apply_native_titlebar"):
+            win._apply_native_titlebar(self)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(10)

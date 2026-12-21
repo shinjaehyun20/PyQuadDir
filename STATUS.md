@@ -4,8 +4,16 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.5.0` (정식 버전)
+- **Source Version**: `v3.6.0` (로컬 빌드)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
+
+## v3.6.0 개선 버전 (2026-12-21)
+
+- 즐겨찾기 바 기본 표시(`True`) 및 토글 플래그 영구 보존(`Ctrl+Shift+B`), 패널 그룹 버튼·탭 세로 높이 28px+ 확장
+- `더 보기 ▼` 숨은 버튼 무반응 및 서브메뉴 4종(`다른 패널로 전송`/`압축 및 해제`/`정렬`/`드라이브`) 비활성 수정, 상단 테마 토글 복원, Fusion + `QPalette` + Win32 DWM 다크 타이틀바 + 뷰어 다크 배경
+- `SHGetImageList` 고해상도 아이콘(128px+)·락-프리 캐시(`_resolved_icons`)·임시 배지 자동 업그레이드 + `WrapAnywhere` 2~3줄 파일명 Delegate, `임시 보관함` 개편 및 상단 배지·드롭존
+- PPTX/HWPX(한글)/DOCX/HTML 공통 스마트 표 + 하단 `선택한 셀 상세 편집` 창(문단 1:1 서식 보존), HTML `[문구·표 편집 | HTML 코드]` 보존 편집, 비모달 인라인 찾기/점프/선별 치환, HWP 가로 2분할
+- **검증 및 빌드**: pytest `230 passed, 1 skipped, 0 failed` (`tests/test_v36_improvements.py` 10건 포함), `dist/PyQuadDir.exe` (`41.57 MB`, 파일 버전 `3.6.0.0`, SHA-12 `20751C6EA3C4`), 작업표시줄·바탕화면·앱모음 바로가기 3종 연결 확인(구버전 `v2.5.1` 바로가기는 `dist/99.old/`로 보관 이동)
 
 ## [v3.5.0 정식 버전](docs/releases/v3.5.0.md)
 
