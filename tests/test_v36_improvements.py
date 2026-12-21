@@ -245,7 +245,7 @@ def test_shell_icon_high_res_returns_large_image():
     app = _app()
     assert app is not None
     import pyquaddir_jobs as jobs
-    img = jobs._shell_image(".pptx", target_px=64)
+    img = jobs._shell_image(".txt", target_px=64)
     assert img is not None and not img.isNull()
     assert img.width() >= 64 and img.height() >= 64
 
@@ -465,11 +465,11 @@ def test_shell_icon_lockfree_cache_and_contention_recovery():
     import pyquaddir_jobs as jobs
     from PyQt6.QtGui import QImage
 
-    # 1. Warm the lock-free cache for .pptx
-    first = jobs.file_type_image(".pptx", target_px=64)
+    # 1. Warm the lock-free cache for .txt
+    first = jobs.file_type_image(".txt", target_px=64)
     assert isinstance(first, QImage) and not first.isNull()
 
-    # 2. Hold _icon_lock on another thread: cached .pptx MUST still return immediately
+    # 2. Hold _icon_lock on another thread: cached .txt MUST still return immediately
     held = threading.Event()
     release = threading.Event()
 
@@ -482,7 +482,7 @@ def test_shell_icon_lockfree_cache_and_contention_recovery():
     t.start()
     try:
         assert held.wait(1.0)
-        cached_hit = jobs.file_type_image(".pptx", target_px=64)
+        cached_hit = jobs.file_type_image(".txt", target_px=64)
         assert cached_hit is first
 
         # 3. Uncached ext waits and recovers when wait_timeout > lock hold time
