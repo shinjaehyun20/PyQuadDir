@@ -420,6 +420,9 @@ class DocumentView(QWidget):
             QTextDocument.MarkdownFeature.MarkdownNoHTML | QTextDocument.MarkdownFeature.MarkdownDialectGitHub,
         )
         self.note.setText(f"저장 완료 · {Path(saved_path).name}")
+        win = getattr(self.host, "main_window", None)
+        if win is not None and getattr(win, "autorefresh", None) is not None:
+            win.autorefresh.notify_file_mutated(str(saved_path), str(self.path))
 
     def switch_source(self, checked):
         self.toggle.setText("미리 보기" if checked else "원문")
@@ -557,6 +560,12 @@ class DocumentView(QWidget):
                     if not sip.isdeleted(self):
                         self.note.setText(message)
                     win.show_status_message(message)
+
+                def on_saved(_result):
+                    notify(f"사본 저장 · {name}")
+                    if getattr(win, "autorefresh", None) is not None:
+                        win.autorefresh.notify_file_mutated(str(name), str(path))
+
                 self.jobs.start(win, "sheet-save-" + str(id(self)) + name,
                                 lambda stop, emit: cell_copy(path, raw, sheet.part, cell[2], value, name),
-                                None, lambda _: notify(f"사본 저장 · {name}"), notify)
+                                None, on_saved, notify)

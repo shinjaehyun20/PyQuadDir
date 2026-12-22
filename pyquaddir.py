@@ -2937,6 +2937,8 @@ def run_pyqt6_app() -> None:
             pane.doc_editor.edit_button.setObjectName("EditSource")
             layout.addWidget(pane)
             pane.inspect_path(self.file_path)
+            if getattr(parent.main_window, "autorefresh", None) is not None:
+                parent.main_window.autorefresh.register_inspector(pane)
             QShortcut(QKeySequence("Ctrl+F"), self, activated=lambda: pane.find_document(False))
             QShortcut(QKeySequence("Ctrl+H"), self, activated=pane.find_document)
 
@@ -3017,6 +3019,8 @@ def run_pyqt6_app() -> None:
             if not self.viewer.doc_editor.request_leave():
                 return
             self._save_viewer_geometry()
+            if getattr(self._host_main_window, "autorefresh", None) is not None:
+                self._host_main_window.autorefresh.unregister_inspector(self.viewer)
             self.viewer.clear_document()
             self.viewer.main_window.jobs.cancel(self.viewer)
             super().done(result)
@@ -5874,6 +5878,13 @@ def run_pyqt6_app() -> None:
                 from pyquaddir_document_edit import DocumentEditPane
                 self.doc_editor = DocumentEditPane(self, lambda: self.inspect_path(self.doc_editor.target_path))
                 self.doc_editor.saved.connect(lambda path: self.main_window.show_status_message(f"저장됨 · {path}"))
+                self.doc_editor.saved.connect(
+                    lambda path: self.main_window.autorefresh.notify_file_mutated(
+                        path, getattr(self.doc_editor, "target_path", "") or self.current_target_path
+                    )
+                    if getattr(self.main_window, "autorefresh", None) is not None
+                    else None
+                )
                 self.replace_button = QToolButton(self)
                 self.replace_button.setText("찾기·바꾸기")
                 self.replace_button.setToolTip("문서에서 찾기(Ctrl+F) 및 바꾸기(Ctrl+H)")
@@ -5909,10 +5920,17 @@ def run_pyqt6_app() -> None:
             layout.addLayout(tools_row)
             layout.addLayout(view_tools)
             self.find_panel = None
+            self.external_change_banner = None
             if hasattr(self, "metaObject"):
                 from pyquaddir_viewer_find import ViewerFindPanel
                 self.find_panel = ViewerFindPanel(self)
                 layout.addWidget(self.find_panel)
+                from pyquaddir_autorefresh import ExternalChangeBanner
+                self.external_change_banner = ExternalChangeBanner(
+                    dark_mode=getattr(self.main_window, "dark_mode", True),
+                    parent=self,
+                )
+                layout.addWidget(self.external_change_banner)
 
             self.html_browser = QTextBrowser()
             self.html_browser.setObjectName("InspectorHtmlBrowser")
@@ -5984,6 +6002,8 @@ def run_pyqt6_app() -> None:
                 )
             if getattr(self, "find_panel", None) is not None:
                 self.find_panel.apply_theme(dark_mode)
+            if getattr(self, "external_change_banner", None) is not None:
+                self.external_change_banner.set_theme_mode(dark_mode)
             if self.isVisible() and self.mode == "preview" and self.current_target_path:
                 self.inspect_path(self.current_target_path)
 
@@ -6111,6 +6131,8 @@ def run_pyqt6_app() -> None:
                 return None
 
         def cleanup(self) -> None:
+            if getattr(self.main_window, "autorefresh", None) is not None:
+                self.main_window.autorefresh.unregister_inspector(self)
             coord = self._fallback_coordinator
             self._fallback_coordinator = None
             if coord is not None and hasattr(coord, "shutdown"):
@@ -6231,6 +6253,8 @@ def run_pyqt6_app() -> None:
             if hasattr(self.meta_label, "setMaximumHeight"):
                 self.meta_label.setMaximumHeight(16777215 if self.mode == "details" else 44)
             self.current_target_path = path_str
+            if getattr(self.main_window, "autorefresh", None) is not None:
+                self.main_window.autorefresh.record_inspector_target(self, path_str)
             self.name_heading.setPlainText(Path(path_str).name if path_str else "")
             self.name_heading.setToolTip(path_str)
             self.btn_copy_path.setEnabled(bool(path_str))
@@ -6593,6 +6617,9 @@ def run_pyqt6_app() -> None:
             if t:
                 self.path_title_label.setText(t.current_path)
                 self.path_title_label.setToolTip(f"전체 경로: {t.current_path}")
+                if getattr(t, "_needs_auto_refresh", False):
+                    t._needs_auto_refresh = False
+                    t.refresh_preserving_view()
                 t.update_status_summary()
             self.main_window.save_config()
 
@@ -6947,6 +6974,12 @@ def run_pyqt6_app() -> None:
                 except (OSError, ValueError, TypeError) as exc:
                     QMessageBox.warning(self, "파일 작업 설정 오류", f"기존 설정을 보존했습니다. 휴지통과 파일 작업을 사용할 수 없습니다.\n{exc}")
             self._apply_responsive_viewport(self.width(), force=True)
+            self.autorefresh = None
+            if hasattr(self, "metaObject"):
+                from pyquaddir_autorefresh import AutoRefreshCoordinator
+                self.autorefresh = AutoRefreshCoordinator(self)
+                if getattr(self, "inspector_pane", None) is not None:
+                    self.autorefresh.register_inspector(self.inspector_pane)
 
             self._config_dirty = False
             self._session_closed = False
@@ -6964,6 +6997,8 @@ def run_pyqt6_app() -> None:
 
         def showEvent(self, event) -> None:
             super().showEvent(event)
+            if getattr(self, "autorefresh", None) is not None:
+                self.autorefresh.on_window_shown()
             if not getattr(self, "_initial_equalized", False):
                 self._initial_equalized = True
                 QTimer.singleShot(0, self._restore_splitter_sizes)
@@ -7053,6 +7088,11 @@ def run_pyqt6_app() -> None:
                 self._session_closed = True
                 self._config_dirty = False
                 atexit.unregister(self._save_config_on_exit)
+            if getattr(self, "autorefresh", None) is not None:
+                try:
+                    self.autorefresh.shutdown()
+                except Exception:
+                    pass
             if hasattr(self, "jobs"):
                 self.jobs.shutdown()
             addons_ctrl = getattr(self, "_addons_controller", None)

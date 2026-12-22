@@ -48,6 +48,7 @@ BUNDLED_LOCAL_MODULES = (
     "pyquaddir_viewer_find",
     "pyquaddir_markdown_viewer",
     "pyquaddir_md_assets",
+    "pyquaddir_autorefresh",
 )
 ICON_FILE = "pyquaddir.ico"
 VERSION_FILE = "version_info.txt"

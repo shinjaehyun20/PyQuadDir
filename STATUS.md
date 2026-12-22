@@ -4,8 +4,14 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.6.0` (로컬 빌드)
+- **Source Version**: `v3.6.1` (로컬 빌드)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
+
+## v3.6.1 무핸들 자동 새로고침 개선 (2026-12-22)
+
+- 내부 편집·사본 저장 누락 3곳(`doc_editor.saved`, 마크다운 `Ctrl+S`, Excel `셀 수정 사본`)을 `AutoRefreshCoordinator.notify_file_mutated()`로 연결해 변경 폴더 활성 탭만 선택·스크롤 유지 즉시 갱신(비활성 탭은 활성화 시점 지연 갱신)
+- `QFileSystemWatcher` 상시 핸들 점유 없이 `os.scandir` 1패스 즉시 종료 시그니처로 창 복귀 즉시 점검 및 로컬 `2.5초` / `G:\`·UNC `6초` 주기 점검(이름 바꾸기·드래그·팝업 조작 중 갱신 유예)
+- 뷰어·편집기 외부 변경 3분기 처리(읽기 전용 `300ms` 안정화 자동 리로드 / 입력 포커스 시 보류 배너 / `dirty` 상태 주황 경고 배지 및 자기 저장 2초 억제)
 
 ## v3.6.0 개선 버전 (2026-12-21)
 
