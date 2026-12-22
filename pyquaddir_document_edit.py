@@ -529,6 +529,7 @@ def __getattr__(name):
             self._active_cell_table = None
             self._active_cell_item = None
             self._active_cell_meta = None
+            self._editor_styled = False
 
             self.edit_button = QToolButton(parent)
             self.edit_button.setText("본문 편집")
@@ -619,12 +620,6 @@ def __getattr__(name):
             self.editor.setObjectName("DocPlainEditor")
             self.editor.setMinimumWidth(0)
             self.editor.setAccessibleName("선택한 본문 편집")
-            ed_font = QFont("Consolas")
-            ed_font.setFamilies(["Consolas", "Malgun Gothic"])
-            ed_font.setPixelSize(13)
-            self.editor.setFont(ed_font)
-            self.editor.setTabStopDistance(28.0)
-            self.editor.document().setDocumentMargin(6)
             self.editor.textChanged.connect(self._capture)
             raw_layout.addWidget(self.editor, 1)
 
@@ -661,6 +656,17 @@ def __getattr__(name):
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(self.save_document)
             self.hide()
+
+        def _ensure_editor_styled(self):
+            if self._editor_styled:
+                return
+            self._editor_styled = True
+            ed_font = QFont("Consolas")
+            ed_font.setFamilies(["Consolas", "Malgun Gothic"])
+            ed_font.setPixelSize(13)
+            self.editor.setFont(ed_font)
+            self.editor.setTabStopDistance(28.0)
+            self.editor.document().setDocumentMargin(6)
 
         def apply_theme(self, dark_mode):
             dark = bool(dark_mode)
@@ -1375,6 +1381,7 @@ def __getattr__(name):
                 self.mode_tabs.setCurrentIndex(1)
 
             self._status()
+            self._ensure_editor_styled()
             self.apply_theme(bool(getattr(getattr(self._host, "main_window", None), "dark_mode", False)))
             if view and getattr(view, "md_widget", None) is not None and doc.kind in {".md", ".markdown"}:
                 view.md_widget.set_external_edit_mode(True)
