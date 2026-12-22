@@ -4,8 +4,14 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.6.1` (로컬 빌드)
+- **Source Version**: `v3.6.2` (로컬 빌드)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
+
+## v3.6.2 마크다운 편집 입력 끊김 수정 (2026-12-22)
+
+- 마크다운(`.md`/`.markdown`) 본문 편집 시 키 입력마다 `DocumentView.display(draft=True)`가 동기적으로 캔버스를 재생성하던 문제를 `650ms` 디바운스(`_md_draft_timer`)와 포커스 복원으로 해결
+- `원문 코드` 모드에서 숨겨진 미리보기 캔버스 재생성을 건너뛰고(`_live_canvas_stale`) 모드 전환 시 1회 반영하도록 개선, `분할` 모드 스크롤 위치 보존 및 디바운스 `500ms` 조정
+- `AutoHeightPlainTextEdit._adjust_height()`에 높이 변경 여부 조건을 추가해 같은 줄 입력 시 불필요한 레이아웃 재계산 제거
 
 ## v3.6.1 무핸들 자동 새로고침 개선 (2026-12-22)
 

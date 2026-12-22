@@ -733,6 +733,7 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QCheckBox,
     QFrame,
     QHBoxLayout,
@@ -1013,7 +1014,8 @@ class AutoHeightPlainTextEdit(QPlainTextEdit):
         fm = QFontMetrics(self.font())
         line_cnt = max(self._min_lines, self.document().blockCount())
         target_h = min(420, max(52, line_cnt * (fm.lineSpacing() + 3) + 22))
-        self.setFixedHeight(target_h)
+        if self.height() != target_h:
+            self.setFixedHeight(target_h)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and (
@@ -2142,6 +2144,7 @@ class MarkdownLiveEditorWidget(QWidget):
         self._dark: bool = bool(dark)
         self._last_dirty_emitted: bool = False
         self._syncing_editors: bool = False
+        self._live_canvas_stale: bool = False
 
         self._block_cards: dict[str, BaseBlockCard] = {}
         self._find_query: str = ""
@@ -2150,7 +2153,7 @@ class MarkdownLiveEditorWidget(QWidget):
 
         self._raw_debounce = QTimer(self)
         self._raw_debounce.setSingleShot(True)
-        self._raw_debounce.setInterval(300)
+        self._raw_debounce.setInterval(500)
         self._raw_debounce.timeout.connect(self._flush_raw_editor_to_doc)
 
         self._build_ui()
@@ -2338,7 +2341,7 @@ class MarkdownLiveEditorWidget(QWidget):
         """디스크에서 마크다운 파일을 무손실 슬라이스 문서로 로드한다."""
         self._raw_debounce.stop()
         self.doc = LosslessMarkdownDocument.from_file(path)
-        self._rebuild_live_canvas()
+        self._rebuild_live_canvas(preserve_scroll=False)
         self._sync_raw_editor_from_doc()
         self._reset_find_state()
         self._update_dirty_ui(force_emit=True)
@@ -2348,13 +2351,17 @@ class MarkdownLiveEditorWidget(QWidget):
         text: str,
         path: Path | str | None = None,
         mark_clean: bool = True,
+        preserve_scroll: bool = False,
     ) -> None:
         """문자열에서 마크다운 문서를 초기화한다."""
         self._raw_debounce.stop()
         self.doc = LosslessMarkdownDocument.from_text(text, path=path)
         if not mark_clean and self.doc.blocks:
             self.doc.blocks[0].dirty = True
-        self._rebuild_live_canvas()
+        if self.mode == "raw":
+            self._live_canvas_stale = True
+        else:
+            self._rebuild_live_canvas(preserve_scroll=preserve_scroll)
         self._sync_raw_editor_from_doc()
         self._reset_find_state()
         self._update_dirty_ui(force_emit=True)
@@ -2376,6 +2383,8 @@ class MarkdownLiveEditorWidget(QWidget):
 
         self.live_scroll.setVisible(normalized in ("live", "split"))
         self.raw_editor.setVisible(normalized in ("split", "raw"))
+        if normalized in ("live", "split") and self._live_canvas_stale:
+            self._rebuild_live_canvas(preserve_scroll=True)
         if normalized == "split":
             total_w = max(600, self.width())
             self.splitter.setSizes([total_w // 2, total_w // 2])
@@ -2400,7 +2409,17 @@ class MarkdownLiveEditorWidget(QWidget):
                 w.setParent(None)
                 w.deleteLater()
 
-    def _rebuild_live_canvas(self) -> None:
+    def _restore_live_scroll(self, value: int) -> None:
+        try:
+            bar = self.live_scroll.verticalScrollBar()
+            bar.setValue(min(value, bar.maximum()))
+        except RuntimeError:
+            pass
+
+    def _rebuild_live_canvas(self, preserve_scroll: bool = True) -> None:
+        saved_scroll = self.live_scroll.verticalScrollBar().value() if preserve_scroll else 0
+        prev_focus = QApplication.focusWidget()
+        self._live_canvas_stale = False
         self._clear_live_canvas()
         if self.doc is None:
             return
@@ -2442,6 +2461,13 @@ class MarkdownLiveEditorWidget(QWidget):
         self.live_layout.addStretch(1)
         self.live_column.adjustSize()
         self.live_outer.adjustSize()
+        if preserve_scroll and saved_scroll > 0:
+            QTimer.singleShot(0, lambda v=saved_scroll: self._restore_live_scroll(v))
+        if prev_focus is self.raw_editor and QApplication.focusWidget() is not self.raw_editor:
+            try:
+                self.raw_editor.setFocus()
+            except RuntimeError:
+                pass
 
     def _sync_raw_editor_from_doc(self) -> None:
         if self.doc is None or self._syncing_editors:
@@ -2512,11 +2538,14 @@ class MarkdownLiveEditorWidget(QWidget):
                 new_blocks[0].dirty = True
 
         self.doc.blocks = new_blocks
-        self._syncing_editors = True
-        try:
-            self._rebuild_live_canvas()
-        finally:
-            self._syncing_editors = False
+        if self.mode == "raw":
+            self._live_canvas_stale = True
+        else:
+            self._syncing_editors = True
+            try:
+                self._rebuild_live_canvas(preserve_scroll=True)
+            finally:
+                self._syncing_editors = False
 
         self._update_dirty_ui()
         self.content_changed.emit(self.doc.render_text())

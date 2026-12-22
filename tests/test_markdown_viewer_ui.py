@@ -295,3 +295,96 @@ def test_document_view_mounts_markdown_widget_and_delegates_find(qapp: QApplicat
     host.jobs.shutdown()
     host.close()
     qapp.processEvents()
+
+
+def test_markdown_draft_typing_is_debounced_and_does_not_rebuild_per_keystroke(
+    qapp: QApplication,
+    tmp_path: Path,
+) -> None:
+    from PyQt6.QtWidgets import QPlainTextEdit, QWidget
+    from pyquaddir_jobs import Jobs
+    from pyquaddir_viewer import DocumentView
+
+    md_file = _write_sample_file(tmp_path, newline="\r\n")
+    base_text = md_file.read_bytes().decode("utf-8")
+
+    host = QWidget()
+    host.main_window = host
+    host.main_window.dark_mode = True
+    host.jobs = Jobs(host)
+
+    editor = QPlainTextEdit(host)
+    view = DocumentView(host, md_file, ("source", base_text))
+    host.show()
+    editor.setFocus()
+    qapp.processEvents()
+
+    assert view.md_widget is not None
+    rebuild_calls = 0
+    orig_rebuild = view.md_widget._rebuild_live_canvas
+
+    def _counting_rebuild(*args, **kwargs):
+        nonlocal rebuild_calls
+        rebuild_calls += 1
+        return orig_rebuild(*args, **kwargs)
+
+    view.md_widget._rebuild_live_canvas = _counting_rebuild
+
+    for i in range(15):
+        view.display(base_text + f"\n추가 {i}", draft=True)
+
+    assert rebuild_calls == 0
+    assert view._md_draft_timer.isActive() is True
+
+    view._md_draft_timer.stop()
+    view._flush_md_draft()
+    qapp.processEvents()
+
+    assert rebuild_calls == 1
+    assert "추가 14" in view.source.toPlainText()
+    assert "추가 14" in view.md_widget.current_text()
+
+    view.stop()
+    host.jobs.shutdown()
+    host.close()
+    qapp.processEvents()
+
+
+def test_raw_mode_typing_skips_hidden_live_canvas_rebuild_until_mode_switch(
+    qapp: QApplication,
+    tmp_path: Path,
+) -> None:
+    md_file = _write_sample_file(tmp_path, newline="\r\n")
+    widget = MarkdownLiveEditorWidget(dark=True)
+    widget.resize(1280, 820)
+    widget.show()
+    widget.load_file(md_file)
+    widget.set_mode("raw")
+    qapp.processEvents()
+
+    rebuild_calls = 0
+    orig_rebuild = widget._rebuild_live_canvas
+
+    def _counting_rebuild(*args, **kwargs):
+        nonlocal rebuild_calls
+        rebuild_calls += 1
+        return orig_rebuild(*args, **kwargs)
+
+    widget._rebuild_live_canvas = _counting_rebuild
+
+    widget.raw_editor.setPlainText(widget.raw_editor.toPlainText() + "\n원문 편집 테스트\n")
+    widget._raw_debounce.stop()
+    widget._flush_raw_editor_to_doc()
+    qapp.processEvents()
+
+    assert rebuild_calls == 0
+    assert widget._live_canvas_stale is True
+    assert "원문 편집 테스트" in widget.current_text()
+
+    widget.set_mode("split")
+    qapp.processEvents()
+
+    assert rebuild_calls == 1
+    assert widget._live_canvas_stale is False
+    widget.close()
+    qapp.processEvents()

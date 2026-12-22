@@ -1,5 +1,11 @@
 # PyQuadDir Changelog
 
+## [v3.6.2] - 2026-12-22
+
+- **마크다운 초안 미리보기 디바운스 (`P0`)**: `.md`/`.markdown` 문서 본문 편집 시 글자 입력마다 `DocumentView.display(..., draft=True)`가 미리보기 캔버스를 동기적으로 재생성하던 문제를 `650ms` 단일 샷 타이머(`_md_draft_timer`)로 분리했습니다. 입력 중 포커스를 유지하고 `원문`/`미리 보기` 전환 직전에 대기 중인 초안을 즉시 반영합니다.
+- **숨겨진 `원문 코드` 캔버스 재생성 생략 (`P0`)**: `MarkdownLiveEditorWidget`의 `원문 코드` 모드에서는 보이지 않는 라이브 캔버스를 재구성하지 않고 `_live_canvas_stale` 플래그로 지연 표시했다가 `바로 편집`·`분할` 전환 시 1회만 재생성합니다. 원문 입력 디바운스를 `300ms`에서 `500ms`로 완화했습니다.
+- **스크롤 위치·포커스 보존 및 레이아웃 재계산 완화 (`P1`)**: `분할` 모드 등 재생성 시 세로 스크롤 위치를 복원하고(`_restore_live_scroll`), `raw_editor` 포커스를 유지합니다. `AutoHeightPlainTextEdit._adjust_height()`는 계산된 높이가 현재 높이와 다를 때만 `setFixedHeight()`를 호출합니다.
+
 ## [v3.6.1] - 2026-12-22
 
 - **내부 저장 시 선택 폴더 자동 새로고침 (`P0`)**: `doc_editor.saved`(`PPTX`/`HWPX`/`DOCX`/`HTML`/`TXT` 본문·사본 저장), 마크다운 `Ctrl+S`(`_on_md_saved`), Excel `셀 수정 사본` 저장을 공통 `AutoRefreshCoordinator.notify_file_mutated()`로 연결해, 해당 부모 폴더가 열린 활성 탭만 선택·스크롤을 유지한 채 즉시 갱신합니다(`G:\` 등 무관한 패널 재스캔 차단, 비활성 탭은 활성화 시점에 1회 갱신).

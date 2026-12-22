@@ -5,7 +5,7 @@ import json
 from PyQt6.QtCore import (Qt, QAbstractTableModel, QBuffer, QIODevice, QPointF, QTimer,
                           QSignalBlocker, QModelIndex)
 from PyQt6.QtGui import QColor, QFont, QKeySequence, QShortcut, QTextDocument
-from PyQt6.QtWidgets import (QAbstractSpinBox, QWidget, QVBoxLayout, QHBoxLayout, QToolButton, QComboBox,
+from PyQt6.QtWidgets import (QAbstractSpinBox, QApplication, QWidget, QVBoxLayout, QHBoxLayout, QToolButton, QComboBox,
     QLineEdit, QLabel, QTextBrowser, QTreeWidget, QTreeWidgetItem, QStackedWidget,
     QTableView, QFileDialog, QInputDialog, QStyledItemDelegate, QSpinBox, QSizePolicy)
 from pyquaddir_render import WEB, OFFICE, web_pdf, web_page, office_pdf, slide_outline
@@ -154,6 +154,10 @@ class DocumentView(QWidget):
         self.pending = QTimer(self)
         self.pending.setSingleShot(True)
         self.pending.timeout.connect(self.update_web)
+        self._pending_md_draft = None
+        self._md_draft_timer = QTimer(self)
+        self._md_draft_timer.setSingleShot(True)
+        self._md_draft_timer.timeout.connect(self._flush_md_draft)
         self.setMinimumWidth(0)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self.box = QVBoxLayout(self)
@@ -265,6 +269,8 @@ class DocumentView(QWidget):
     def stop(self):
         self.jobs.cancel(self, "render")
         self.pending.stop()
+        self._md_draft_timer.stop()
+        self._pending_md_draft = None
 
     def convert(self, fn):
         self.jobs.start(self, "render", fn, None, self.show_pdf, self.failed)
@@ -425,8 +431,31 @@ class DocumentView(QWidget):
             win.autorefresh.notify_file_mutated(str(saved_path), str(self.path))
 
     def switch_source(self, checked):
+        if self._md_draft_timer.isActive() and self._pending_md_draft is not None:
+            self._md_draft_timer.stop()
+            self._flush_md_draft()
         self.toggle.setText("미리 보기" if checked else "원문")
         self.stack.setCurrentWidget(self.source if checked else self.preview_widget())
+
+    def _flush_md_draft(self):
+        if self._pending_md_draft is None:
+            return
+        value = self._pending_md_draft
+        self._pending_md_draft = None
+        prev_focus = QApplication.focusWidget()
+        with QSignalBlocker(self.source):
+            self.source.setPlainText(value)
+        self.text.document().setMarkdown(
+            value,
+            QTextDocument.MarkdownFeature.MarkdownNoHTML | QTextDocument.MarkdownFeature.MarkdownDialectGitHub,
+        )
+        if self.md_widget is not None:
+            self.md_widget.load_text(value, path=self.path, mark_clean=False, preserve_scroll=True)
+        if prev_focus is not None and QApplication.focusWidget() is not prev_focus:
+            try:
+                prev_focus.setFocus()
+            except RuntimeError:
+                pass
 
     def preview_widget(self):
         if self.ext in (".md", ".markdown") and self.md_widget is not None:
@@ -436,6 +465,13 @@ class DocumentView(QWidget):
         return self.pdf or self.text
 
     def display(self, value, draft=False):
+        if draft and self.ext in (".md", ".markdown"):
+            self.data = value
+            self._pending_md_draft = value
+            self._md_draft_timer.start(650)
+            return
+        self._md_draft_timer.stop()
+        self._pending_md_draft = None
         self.data = value
         self.source.setPlainText(value)
         self.note.clear()
