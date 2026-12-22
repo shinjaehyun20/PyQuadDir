@@ -502,7 +502,7 @@ def __getattr__(name):
     if name != "DocumentEditPane":
         raise AttributeError(name)
     from PyQt6.QtCore import QSignalBlocker, Qt, pyqtSignal
-    from PyQt6.QtGui import QFont, QFontMetricsF, QKeySequence, QShortcut
+    from PyQt6.QtGui import QFont, QKeySequence, QShortcut
     from PyQt6.QtWidgets import (
         QAbstractItemView, QComboBox, QFrame, QHeaderView, QHBoxLayout, QLabel, QLineEdit,
         QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter,
@@ -619,11 +619,11 @@ def __getattr__(name):
             self.editor.setObjectName("DocPlainEditor")
             self.editor.setMinimumWidth(0)
             self.editor.setAccessibleName("선택한 본문 편집")
-            ed_font = QFont("JetBrains Mono")
-            ed_font.setFamilies(["JetBrains Mono", "Consolas", "Malgun Gothic"])
+            ed_font = QFont("Consolas")
+            ed_font.setFamilies(["Consolas", "Malgun Gothic"])
             ed_font.setPixelSize(13)
             self.editor.setFont(ed_font)
-            self.editor.setTabStopDistance(QFontMetricsF(ed_font).horizontalAdvance(" ") * 4)
+            self.editor.setTabStopDistance(28.0)
             self.editor.document().setDocumentMargin(6)
             self.editor.textChanged.connect(self._capture)
             raw_layout.addWidget(self.editor, 1)
@@ -660,7 +660,6 @@ def __getattr__(name):
             shortcut = QShortcut(QKeySequence.StandardKey.Save, self)
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(self.save_document)
-            self.apply_theme(bool(getattr(getattr(self._host, "main_window", None), "dark_mode", False)))
             self.hide()
 
         def apply_theme(self, dark_mode):

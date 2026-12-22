@@ -6005,7 +6005,11 @@ def run_pyqt6_app() -> None:
                 self.find_panel.apply_theme(dark_mode)
             if getattr(self, "external_change_banner", None) is not None:
                 self.external_change_banner.set_theme_mode(dark_mode)
-            if getattr(self, "doc_editor", None) is not None and hasattr(self.doc_editor, "apply_theme"):
+            if (
+                getattr(self, "doc_editor", None) is not None
+                and hasattr(self.doc_editor, "apply_theme")
+                and (self.doc_editor.document is not None or self.doc_editor.isVisible())
+            ):
                 self.doc_editor.apply_theme(dark_mode)
             if self.isVisible() and self.mode == "preview" and self.current_target_path:
                 self.inspect_path(self.current_target_path)
