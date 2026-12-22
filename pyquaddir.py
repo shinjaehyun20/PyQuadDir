@@ -2542,6 +2542,7 @@ def run_pyqt6_app() -> None:
         QStatusBar,
         QStyle,
         QStyledItemDelegate,
+        QTabBar,
         QTableWidget,
         QTableWidgetItem,
         QTabWidget,
@@ -5351,13 +5352,59 @@ def run_pyqt6_app() -> None:
                 result.append((f"{title} · {name}".replace("&", "&&"), path))
             return result
 
-        def _add_transfer_actions(self, menu, selected, destinations):
-            for label, mode in (("다른 패널로 복사", "copy"), ("다른 패널로 이동", "move")):
+        def _sibling_tab_destinations(self) -> List[Tuple[str, str]]:
+            from pyquaddir_work import format_sibling_tab_labels
+
+            tab_widget = getattr(self.pane, "tab_widget", None)
+            if tab_widget is None:
+                return []
+            try:
+                source = _transfer_identity(Path(self.current_path))
+            except OSError:
+                return []
+            items: List[Tuple[int, str]] = []
+            for i in range(tab_widget.count()):
+                w = tab_widget.widget(i)
+                if w is self or not isinstance(w, DirectoryTab):
+                    continue
+                path = getattr(w, "current_path", "")
+                if not path or not os.path.isdir(path):
+                    continue
+                try:
+                    if _transfer_identity(Path(path)) == source:
+                        continue
+                except OSError:
+                    continue
+                items.append((i + 1, path))
+            return format_sibling_tab_labels(items)
+
+        def _add_transfer_actions(self, menu, selected, destinations, sibling_destinations=None):
+            if sibling_destinations is None:
+                sibling_destinations = self._sibling_tab_destinations()
+            has_siblings = bool(sibling_destinations)
+            if has_siblings:
+                labels = (("다른 탭/패널로 복사", "copy"), ("다른 탭/패널로 이동", "move"))
+            else:
+                labels = (("다른 패널로 복사", "copy"), ("다른 패널로 이동", "move"))
+            for label, mode in labels:
                 sub = menu.addMenu(label)
-                sub.setToolTipsVisible(True)
+                if hasattr(sub, "setToolTipsVisible"):
+                    sub.setToolTipsVisible(True)
+                if has_siblings:
+                    if hasattr(sub, "addSection"):
+                        sub.addSection("같은 패널 다른 탭")
+                    for destination_label, path in sibling_destinations:
+                        action = menu_action(sub, destination_label, self._transfer_to_pane, selected, path, mode)
+                        if hasattr(action, "setToolTip"):
+                            action.setToolTip(path)
+                    if destinations:
+                        sub.addSeparator()
+                        if hasattr(sub, "addSection"):
+                            sub.addSection("다른 패널")
                 for destination_label, path in destinations:
                     action = menu_action(sub, destination_label, self._transfer_to_pane, selected, path, mode)
-                    action.setToolTip(path)
+                    if hasattr(action, "setToolTip"):
+                        action.setToolTip(path)
 
         def _add_archive_actions(self, menu, selected, destinations):
             is_archive = len(selected) == 1 and is_archive_file(selected[0])
@@ -5384,6 +5431,7 @@ def run_pyqt6_app() -> None:
             win = self.main_window
             addons = getattr(win, "_addons_controller", None)
             destinations = self._panel_destinations() if selected else []
+            sibling_destinations = self._sibling_tab_destinations() if selected else []
             menu = QMenu(self)
 
             def add_path():
@@ -5418,8 +5466,8 @@ def run_pyqt6_app() -> None:
                 if hasattr(copy_action, "setIcon"):
                     copy_action.setIcon(create_ui_icon("copy", win.dark_mode))
                     cut_action.setIcon(create_ui_icon("cut", win.dark_mode))
-                if destinations:
-                    self._add_transfer_actions(menu, selected, destinations)
+                if destinations or sibling_destinations:
+                    self._add_transfer_actions(menu, selected, destinations, sibling_destinations=sibling_destinations)
                 menu.addSeparator()
             if len(selected) <= 1:
                 populate_new_menu(menu.addMenu("새로 만들기"), lambda: self)
@@ -5478,8 +5526,22 @@ def run_pyqt6_app() -> None:
                 menu.deleteLater()
 
         def _transfer_to_pane(self, src_paths: List[str], dest_dir: str, mode: str) -> None:
+            from pyquaddir_work import validate_sibling_tab_target
+
             paths_snapshot = list(src_paths)
             if not paths_snapshot:
+                return
+            action_kr = "이동" if mode == "move" else "복사"
+            valid, reason = validate_sibling_tab_target(
+                paths_snapshot,
+                dest_dir,
+                is_active=False,
+                is_folder_tab=True,
+                mode=mode,
+            )
+            if not valid:
+                QMessageBox.warning(self, f"{action_kr} 불가", reason)
+                self.main_window.show_status_message(reason, 5000)
                 return
             work = getattr(self.main_window, "file_work", None)
             if work and work.queue_if_needed(paths_snapshot, dest_dir, mode):
@@ -5487,9 +5549,11 @@ def run_pyqt6_app() -> None:
             count, errors = perform_file_transfer_qt(self, paths_snapshot, dest_dir, mode=mode)
             self.main_window.refresh_all_panes()
             if errors:
-                QMessageBox.warning(self, "오류", "\n".join(errors[:10]))
+                QMessageBox.warning(self, f"{action_kr} 실패", "\n".join(errors[:10]))
+                self.main_window.show_status_message(str(errors[0]).splitlines()[0], 6000)
+            elif count == 0 and mode == "move":
+                self.main_window.show_status_message("이미 같은 폴더에 있어 이동하지 않았습니다.", 3500)
             else:
-                action_kr = "이동" if mode == "move" else "복사"
                 self.main_window.show_status_message(
                     f"{count}개 항목을 '{dest_dir}'(으)로 {action_kr} 완료!", 4000
                 )
@@ -6439,8 +6503,302 @@ def run_pyqt6_app() -> None:
                 self.meta_label.show()
 
     # -----------------------------------------------------------------------
-    # 4. 개별 탐색 패널 (1~4번 창)
+    # 4. 개별 탐색 패널 (1~4번 창) 및 형제 탭 드롭 수신 탭 바
     # -----------------------------------------------------------------------
+    class ExplorerDropTabBar(QTabBar):
+        """같은 패널 내 다른 형제 탭 헤더로 파일 드래그 앤 드롭 이동/복사를 수신하는 탭 바."""
+
+        def __init__(self, pane: "ExplorerPane", parent: Optional[QWidget] = None):
+            super().__init__(parent)
+            self._pane = pane
+            self.setAcceptDrops(True)
+            # setChangeCurrentOnDrag(True)는 무효 탭 강제 전환 및 활성 탭 유지 방해를 유발하므로 절대 켜지 않음
+            self._drop_index: int = -1
+            self._drop_valid: bool = False
+            self._drop_mode: str = "move"
+            self._drop_reason: str = ""
+            self._badge_label: Optional[QLabel] = None
+            self._edge_scroll_dir: int = 0
+            self._edge_scroll_timer = QTimer(self)
+            self._edge_scroll_timer.setInterval(140)
+            self._edge_scroll_timer.timeout.connect(self._perform_edge_scroll)
+
+        @staticmethod
+        def _extract_local_paths(mime_data) -> List[str]:
+            if mime_data is None or not mime_data.hasUrls():
+                return []
+            paths: List[str] = []
+            seen: set[str] = set()
+            for url in mime_data.urls():
+                if not url.isLocalFile():
+                    continue
+                local_p = url.toLocalFile()
+                if not local_p:
+                    continue
+                norm_p = safe_norm_path(local_p)
+                key = os.path.normcase(norm_p)
+                if key not in seen:
+                    seen.add(key)
+                    paths.append(norm_p)
+            return paths
+
+        def _scroll_buttons_sorted(self) -> List[QToolButton]:
+            buttons = [b for b in self.findChildren(QToolButton) if b.isVisible()]
+            buttons.sort(key=lambda b: b.geometry().center().x())
+            return buttons
+
+        def _detect_edge_scroll(self, pos: QPoint) -> int:
+            buttons = self._scroll_buttons_sorted()
+            if not buttons:
+                return 0
+            left_btn = buttons[0] if len(buttons) >= 1 else None
+            right_btn = buttons[-1] if len(buttons) >= 2 else left_btn
+            for btn in buttons:
+                if btn.geometry().contains(pos):
+                    if btn is left_btn and len(buttons) >= 2:
+                        return -1
+                    return 1 if btn.geometry().center().x() >= self.width() // 2 else -1
+            if pos.x() <= 28 and left_btn is not None and left_btn.isEnabled() and len(buttons) >= 2:
+                return -1
+            if pos.x() >= max(0, self.width() - 28) and right_btn is not None and right_btn.isEnabled():
+                return 1
+            return 0
+
+        def _perform_edge_scroll(self) -> None:
+            if self._edge_scroll_dir == 0:
+                self._edge_scroll_timer.stop()
+                return
+            buttons = self._scroll_buttons_sorted()
+            if not buttons:
+                self._edge_scroll_timer.stop()
+                return
+            target_btn = buttons[0] if self._edge_scroll_dir < 0 else buttons[-1]
+            if target_btn.isEnabled():
+                target_btn.click()
+
+        def _ensure_badge(self) -> QLabel:
+            if self._badge_label is None:
+                lbl = QLabel(self)
+                lbl.setWindowFlags(
+                    Qt.WindowType.ToolTip
+                    | Qt.WindowType.FramelessWindowHint
+                    | Qt.WindowType.WindowDoesNotAcceptFocus
+                )
+                lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+                lbl.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+                self._badge_label = lbl
+            return self._badge_label
+
+        def _update_badge(self, idx: int, dst_dir: str, mode: str, valid: bool, reason: str) -> None:
+            if idx < 0 or idx >= self.count():
+                if self._badge_label is not None:
+                    self._badge_label.hide()
+                return
+            lbl = self._ensure_badge()
+            dark = self.palette().window().color().lightness() < 128
+            if valid:
+                tab_name = self.tabText(idx).replace("&&", "&") or Path(dst_dir).name or dst_dir
+                if mode == "move":
+                    text = f"→ 이동 · [{tab_name}]"
+                    bg = "#1E3A8A" if dark else "#DBEAFE"
+                    fg = "#EFF6FF" if dark else "#1E40AF"
+                    bd = "#3B82F6" if dark else "#2563EB"
+                else:
+                    text = f"+ 복사 · [{tab_name}]"
+                    bg = "#064E3B" if dark else "#D1FAE5"
+                    fg = "#ECFDF5" if dark else "#065F46"
+                    bd = "#10B981" if dark else "#059669"
+            else:
+                text = f"⊘ {reason}"
+                bg = "#1E293B" if dark else "#F1F5F9"
+                fg = "#CBD5E1" if dark else "#475569"
+                bd = "#64748B" if dark else "#94A3B8"
+            lbl.setText(text)
+            lbl.setStyleSheet(
+                f"QLabel {{ background: {bg}; color: {fg}; border: 1px solid {bd}; "
+                "border-radius: 5px; padding: 3px 8px; font-weight: 600; font-size: 11px; }}"
+            )
+            lbl.adjustSize()
+            tab_rect = self.tabRect(idx)
+            lbl.move(self.mapToGlobal(tab_rect.bottomLeft()) + QPoint(0, 4))
+            lbl.show()
+
+        def _reset_drag_state(self) -> None:
+            self._edge_scroll_timer.stop()
+            self._edge_scroll_dir = 0
+            changed = (self._drop_index != -1) or bool(self._drop_reason)
+            self._drop_index = -1
+            self._drop_valid = False
+            self._drop_mode = "move"
+            self._drop_reason = ""
+            if self._badge_label is not None:
+                self._badge_label.hide()
+            if changed:
+                self.update()
+
+        def _evaluate_drag(self, pos: QPoint, src_paths: List[str], modifiers: Qt.KeyboardModifier):
+            from pyquaddir_work import resolve_tab_drop_action, validate_sibling_tab_target
+
+            idx = self.tabAt(pos)
+            if idx < 0 or idx >= self.count():
+                return -1, "", "move", False, ""
+            w = self._pane.tab_widget.widget(idx)
+            is_active = (idx == self.currentIndex())
+            is_folder_tab = isinstance(w, DirectoryTab) and bool(getattr(w, "current_path", ""))
+            dst_dir = str(w.current_path) if is_folder_tab else ""
+            ctrl = bool(modifiers & Qt.KeyboardModifier.ControlModifier)
+            shift = bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
+            mode = resolve_tab_drop_action(src_paths, dst_dir, ctrl_pressed=ctrl, shift_pressed=shift)
+            valid, reason = validate_sibling_tab_target(
+                src_paths,
+                dst_dir,
+                is_active=is_active,
+                is_folder_tab=is_folder_tab,
+                mode=mode,
+            )
+            return idx, dst_dir, mode, valid, reason
+
+        def dragEnterEvent(self, event) -> None:
+            src_paths = self._extract_local_paths(event.mimeData())
+            if not src_paths:
+                self._reset_drag_state()
+                event.ignore()
+                return
+            self.dragMoveEvent(event)
+
+        def dragMoveEvent(self, event) -> None:
+            src_paths = self._extract_local_paths(event.mimeData())
+            if not src_paths:
+                self._reset_drag_state()
+                event.ignore()
+                return
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            scroll_dir = self._detect_edge_scroll(pos)
+            if scroll_dir != 0:
+                if self._drop_index != -1:
+                    self._drop_index = -1
+                    self._drop_valid = False
+                    self._drop_reason = ""
+                    if self._badge_label is not None:
+                        self._badge_label.hide()
+                    self.update()
+                self._edge_scroll_dir = scroll_dir
+                if not self._edge_scroll_timer.isActive():
+                    self._edge_scroll_timer.start()
+                event.ignore()
+                return
+            self._edge_scroll_timer.stop()
+            self._edge_scroll_dir = 0
+
+            modifiers = event.modifiers() if hasattr(event, "modifiers") else Qt.KeyboardModifier.NoModifier
+            idx, dst_dir, mode, valid, reason = self._evaluate_drag(pos, src_paths, modifiers)
+            if idx < 0:
+                self._reset_drag_state()
+                event.ignore()
+                return
+
+            prev = (self._drop_index, self._drop_valid, self._drop_mode, self._drop_reason)
+            self._drop_index = idx
+            self._drop_valid = valid
+            self._drop_mode = mode
+            self._drop_reason = reason
+            if prev != (idx, valid, mode, reason):
+                self.update()
+            self._update_badge(idx, dst_dir, mode, valid, reason)
+            if valid:
+                event.setDropAction(
+                    Qt.DropAction.MoveAction if mode == "move" else Qt.DropAction.CopyAction
+                )
+                event.accept()
+            else:
+                event.ignore()
+
+        def dropEvent(self, event) -> None:
+            src_paths = self._extract_local_paths(event.mimeData())
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            modifiers = event.modifiers() if hasattr(event, "modifiers") else Qt.KeyboardModifier.NoModifier
+            right_held = bool(QApplication.mouseButtons() & Qt.MouseButton.RightButton)
+            idx, dst_dir, mode, valid, reason = self._evaluate_drag(pos, src_paths, modifiers)
+            self._reset_drag_state()
+            if not src_paths or idx < 0:
+                event.ignore()
+                return
+            if not valid:
+                event.ignore()
+                if reason:
+                    self._pane.main_window.show_status_message(reason, 4000)
+                return
+
+            if right_held and not (modifiers & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)):
+                menu = QMenu(self)
+                act_move = menu.addAction(f"여기로 이동 ({len(src_paths)}개 항목)")
+                act_copy = menu.addAction(f"여기로 복사 ({len(src_paths)}개 항목)")
+                menu.addSeparator()
+                menu.addAction("취소")
+                default_act = act_move if mode == "move" else act_copy
+                font = default_act.font()
+                font.setBold(True)
+                default_act.setFont(font)
+                chosen = menu.exec(self.mapToGlobal(pos))
+                menu.deleteLater()
+                if chosen == act_move:
+                    mode = "move"
+                elif chosen == act_copy:
+                    mode = "copy"
+                else:
+                    event.ignore()
+                    return
+
+            event.setDropAction(
+                Qt.DropAction.MoveAction if mode == "move" else Qt.DropAction.CopyAction
+            )
+            event.accept()
+            self._pane.drop_files_to_tab_index(idx, src_paths, mode)
+
+        def dragLeaveEvent(self, event) -> None:
+            self._reset_drag_state()
+            super().dragLeaveEvent(event)
+
+        def hideEvent(self, event) -> None:
+            self._reset_drag_state()
+            super().hideEvent(event)
+
+        def leaveEvent(self, event) -> None:
+            if not self._edge_scroll_timer.isActive():
+                self._reset_drag_state()
+            super().leaveEvent(event)
+
+        def paintEvent(self, event) -> None:
+            super().paintEvent(event)
+            if self._drop_index < 0 or self._drop_index >= self.count():
+                return
+            rect = self.tabRect(self._drop_index)
+            if not rect.isValid():
+                return
+            dark = self.palette().window().color().lightness() < 128
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            inner = QRectF(rect).adjusted(1.0, 1.0, -1.0, -1.0)
+            if self._drop_valid:
+                if self._drop_mode == "move":
+                    fill = QColor(59, 130, 246, 62) if dark else QColor(37, 99, 235, 36)
+                    stroke = QColor("#3B82F6") if dark else QColor("#2563EB")
+                else:
+                    fill = QColor(16, 185, 129, 62) if dark else QColor(5, 150, 105, 36)
+                    stroke = QColor("#10B981") if dark else QColor("#059669")
+                painter.fillRect(inner, fill)
+                pen = QPen(stroke, 1.2)
+                painter.setPen(pen)
+                painter.drawRect(inner)
+                bar_rect = QRectF(rect.left() + 1.0, rect.top() + 0.5, max(0.0, rect.width() - 2.0), 2.5)
+                painter.fillRect(bar_rect, stroke)
+            else:
+                stroke = QColor(148, 163, 184, 170) if dark else QColor(100, 116, 139, 170)
+                pen = QPen(stroke, 1.2, Qt.PenStyle.DashLine)
+                painter.setPen(pen)
+                painter.drawRect(inner)
+            painter.end()
+
     class ExplorerPane(QFrame):
         paneActivated = pyqtSignal(int)
 
@@ -6510,6 +6868,8 @@ def run_pyqt6_app() -> None:
             layout.addLayout(header_bar)
 
             self.tab_widget = QTabWidget()
+            if hasattr(self.tab_widget, "setTabBar"):
+                self.tab_widget.setTabBar(ExplorerDropTabBar(self, self.tab_widget))
             self.tab_widget.setMinimumWidth(0)
             self.tab_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
             self.tab_widget.setTabsClosable(True)
@@ -6555,6 +6915,75 @@ def run_pyqt6_app() -> None:
                 self.main_window.open_shared(new_tab=True)
             else:
                 self.add_new_tab(path)
+
+        def drop_files_to_tab_index(self, index: int, src_paths: List[str], mode: str) -> bool:
+            """같은 패널의 형제 탭 헤더에 드롭된 파일을 활성 탭 전환 없이 전송한다."""
+            from pyquaddir_work import validate_sibling_tab_target
+
+            if index < 0 or index >= self.tab_widget.count():
+                return False
+            w = self.tab_widget.widget(index)
+            if not isinstance(w, DirectoryTab) or not getattr(w, "current_path", ""):
+                self.main_window.show_status_message("폴더 탭이 아닙니다.", 4000)
+                return False
+            dst_dir = str(w.current_path)
+            tab_label = self.tab_widget.tabText(index).replace("&&", "&") or Path(dst_dir).name or dst_dir
+            paths_snapshot: List[str] = []
+            seen: set[str] = set()
+            for raw_p in list(src_paths):
+                if not raw_p:
+                    continue
+                norm_p = safe_norm_path(str(raw_p))
+                key = os.path.normcase(norm_p)
+                if key not in seen:
+                    seen.add(key)
+                    paths_snapshot.append(norm_p)
+            if not paths_snapshot:
+                return False
+
+            action_kr = "이동" if mode == "move" else "복사"
+            valid, reason = validate_sibling_tab_target(
+                paths_snapshot,
+                dst_dir,
+                is_active=(index == self.tab_widget.currentIndex()),
+                is_folder_tab=True,
+                mode=mode,
+            )
+            if not valid:
+                self.main_window.show_status_message(reason, 4000)
+                return False
+
+            work = getattr(self.main_window, "file_work", None)
+            has_gdrive = any(
+                os.path.splitdrive(os.path.abspath(p))[0].upper() == "G:"
+                for p in (*paths_snapshot, dst_dir)
+            )
+            if work is not None:
+                if has_gdrive:
+                    work.queue.enqueue(paths_snapshot, dst_dir, mode)
+                    self.main_window.show_status_message(
+                        f"{len(paths_snapshot)}개 항목을 '[{tab_label}]'(으)로 {action_kr} 대기열에 추가했습니다.",
+                        4000,
+                    )
+                    return True
+                if work.queue_if_needed(paths_snapshot, dst_dir, mode):
+                    return True
+
+            owner_tab = self.current_tab() or w
+            count, errors = perform_file_transfer_qt(owner_tab, paths_snapshot, dst_dir, mode=mode)
+            self.main_window.refresh_all_panes()
+            if errors:
+                QMessageBox.warning(owner_tab, f"{action_kr} 실패", "\n".join(errors[:10]))
+                self.main_window.show_status_message(str(errors[0]).splitlines()[0], 6000)
+                return False
+            if count == 0 and mode == "move":
+                self.main_window.show_status_message("이미 같은 폴더에 있어 이동하지 않았습니다.", 3500)
+                return False
+            self.main_window.show_status_message(
+                f"{count}개 항목을 '[{tab_label}]'(으)로 {action_kr}했습니다.",
+                4000,
+            )
+            return True
 
         def close_tab(self, index: int) -> None:
             if self.tab_widget.count() <= 1:
@@ -7480,10 +7909,13 @@ def run_pyqt6_app() -> None:
                 return
 
             destinations = t._panel_destinations()
-            if destinations:
-                t._add_transfer_actions(self.send_menu, sel, destinations)
+            sibling_destinations = t._sibling_tab_destinations()
+            if destinations or sibling_destinations:
+                t._add_transfer_actions(
+                    self.send_menu, sel, destinations, sibling_destinations=sibling_destinations
+                )
             else:
-                self.send_menu.addAction("다른 폴더를 연 패널이 없습니다").setEnabled(False)
+                self.send_menu.addAction("전송할 수 있는 다른 탭이나 패널이 없습니다").setEnabled(False)
 
         def _populate_sort_menu(self) -> None:
             self.sort_menu.clear()

@@ -4,8 +4,14 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.6.5` (로컬 빌드)
+- **Source Version**: `v3.6.6` (로컬 빌드)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
+
+## v3.6.6 같은 패널 형제 탭 파일 드롭 및 패널 간 탭 이동 (2026-12-22)
+
+- 같은 패널 내 형제 탭 헤더에 파일을 끌어다 놓아 활성 탭을 유지한 채 이동/복사(`ExplorerDropTabBar`, 볼륨 기반 자동 판별·`Ctrl`/`Shift`·우클릭 드래그 메뉴·가장자리 자동 스크롤·5대 안전 가드·`G:` 비동기 큐 라우팅)
+- 파일 우클릭·상단 전송 메뉴에 `같은 패널 다른 탭` 섹션 추가(`다른 탭/패널로 복사` · `다른 탭/패널로 이동`, 중복 폴더명 자동 구분)
+- 탭 헤더를 다른 패널(`#1~#4`)로 드래그하거나 탭 우클릭 → `다른 패널로 탭 이동`으로 탭 자체 이동 지원(보기·정렬·그룹·히스토리·필터 보존, 잠긴 탭 차단, 패널 밖 드롭 시 기존 `독립 창으로 분리` 유지)
 
 ## v3.6.5 즐겨찾기 Google 시트 바로 열기 (2026-12-22)
 

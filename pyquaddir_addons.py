@@ -4184,13 +4184,37 @@ class PyQuadDirAddonController:
             root_p = self.tab_locks.locked_root(w)
             act_root = menu.addAction(f"잠금 기준 경로로 복귀 ({Path(root_p).name or root_p})")
         menu.addSeparator()
+        file_work = getattr(self.win, "file_work", None)
+        ui = getattr(self.win, "workspace_ui", None)
+        move_actions: Dict[Any, Any] = {}
+        act_detach = None
+        if file_work is not None and hasattr(file_work, "move_tab_to_pane"):
+            other_panes = [
+                p for p in getattr(self.win, "panes", ())
+                if p is not pane and p.isVisible() and p.width() > 0 and p.height() > 0
+            ]
+            if other_panes:
+                move_menu = menu.addMenu("다른 패널로 탭 이동")
+                for p in other_panes:
+                    alias = ui.pane_alias(p.pane_index) if ui else ""
+                    cur_p = p.current_path() if hasattr(p, "current_path") else ""
+                    cur_name = Path(cur_p).name or cur_p if cur_p else ""
+                    label = f"#{p.pane_index + 1} · {alias or cur_name}".replace("&", "&&")
+                    act = move_menu.addAction(label)
+                    move_actions[act] = p
+            act_detach = menu.addAction("독립 창으로 분리")
+            menu.addSeparator()
         act_close_others = menu.addAction("잠기지 않은 다른 탭 모두 닫기")
 
-        ui = getattr(self.win, "workspace_ui", None)
         if ui:
             ui.add_tab_actions(menu, pane, w)
         chosen = menu.exec(tab_bar.mapToGlobal(pos))
-        if chosen == act_dup:
+        if chosen in move_actions and file_work is not None:
+            target = move_actions[chosen]
+            file_work.guard(lambda: file_work.move_tab_to_pane(pane, w, target))
+        elif act_detach is not None and chosen == act_detach and file_work is not None:
+            file_work.guard(lambda: file_work.detach(pane, w))
+        elif chosen == act_dup:
             self.duplicate_tab_in_pane(pane, idx)
         elif chosen == act_lock:
             self.toggle_tab_lock_in_pane(pane, idx)

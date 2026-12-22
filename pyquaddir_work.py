@@ -428,3 +428,119 @@ def resolve_gsheet_url(path) -> str | None:
     if ext == ".gslides":
         return f"https://docs.google.com/presentation/d/{clean_id}/edit"
     return f"https://docs.google.com/spreadsheets/d/{clean_id}/edit"
+
+
+def _volume_root(path: str) -> str:
+    return os.path.splitdrive(os.path.abspath(str(path)))[0].upper()
+
+
+def same_volume_paths(src_paths, dst_dir: str) -> bool:
+    """모든 원본 경로와 대상 폴더가 같은 드라이브/UNC 볼륨이면 True."""
+    if not src_paths or not dst_dir:
+        return False
+    dst_vol = _volume_root(dst_dir)
+    if not dst_vol:
+        return False
+    for raw in src_paths:
+        if not raw:
+            return False
+        if _volume_root(str(raw)) != dst_vol:
+            return False
+    return True
+
+
+def resolve_tab_drop_action(
+    src_paths,
+    dst_dir: str,
+    *,
+    ctrl_pressed: bool = False,
+    shift_pressed: bool = False,
+) -> str:
+    """탭 헤더 드롭 시 기본 동작('move' 또는 'copy')을 판별한다."""
+    if ctrl_pressed:
+        return "copy"
+    if shift_pressed:
+        return "move"
+    return "move" if same_volume_paths(src_paths, dst_dir) else "copy"
+
+
+def validate_sibling_tab_target(
+    src_paths,
+    dst_dir: str,
+    *,
+    is_active: bool = False,
+    is_folder_tab: bool = True,
+    mode: str = "move",
+) -> tuple[bool, str]:
+    """같은 패널 내 형제 탭 대상의 유효성을 5대 게이트로 검증한다."""
+    if is_active:
+        return False, "현재 열려 있는 탭입니다"
+    if not is_folder_tab or not dst_dir or not os.path.isdir(dst_dir):
+        return False, "폴더 탭이 아닙니다"
+    clean_srcs = [str(p) for p in (src_paths or ()) if p]
+    if not clean_srcs:
+        return False, "전송할 항목이 없습니다"
+
+    try:
+        dst_real = os.path.normcase(os.path.realpath(dst_dir))
+    except OSError:
+        return False, "대상 폴더에 접근할 수 없습니다"
+
+    all_same_parent = True
+    for src in clean_srcs:
+        try:
+            src_real = os.path.normcase(os.path.realpath(src))
+            src_parent = os.path.normcase(os.path.realpath(os.path.dirname(os.path.abspath(src))))
+        except OSError:
+            all_same_parent = False
+            continue
+
+        if src_parent != dst_real:
+            all_same_parent = False
+
+        if os.path.isdir(src):
+            try:
+                if os.path.commonpath([src_real, dst_real]) == src_real:
+                    return False, "폴더를 자기 자신이나 하위 폴더로 옮길 수 없습니다"
+            except ValueError:
+                pass
+
+        if Path(src).suffix.lower() in GOOGLE_SHORTCUT_EXTENSIONS and not same_volume_paths([src], dst_dir):
+            return False, "Google 문서 바로가기 파일은 다른 드라이브로 복사·이동할 수 없습니다"
+
+    if mode == "move" and all_same_parent:
+        return False, "이미 같은 폴더입니다"
+    return True, ""
+
+
+def format_sibling_tab_labels(items) -> list[tuple[str, str]]:
+    """(1-based 탭 번호, 경로) 시퀀스를 중복 없는 표시 라벨 목록으로 변환한다."""
+    parsed: list[tuple[int, str, str, str]] = []
+    for tab_num, raw_path in items:
+        path = str(raw_path)
+        p = Path(path)
+        name = p.name or path
+        parent_name = p.parent.name if p.parent and p.parent != p else ""
+        parent_disp = f"{parent_name}/{name}" if parent_name else name
+        parsed.append((int(tab_num), path, name, parent_disp))
+
+    name_counts: dict[str, int] = {}
+    parent_counts: dict[str, int] = {}
+    for _, _, name, parent_disp in parsed:
+        nk = os.path.normcase(name)
+        pk = os.path.normcase(parent_disp)
+        name_counts[nk] = name_counts.get(nk, 0) + 1
+        parent_counts[pk] = parent_counts.get(pk, 0) + 1
+
+    result: list[tuple[str, str]] = []
+    for tab_num, path, name, parent_disp in parsed:
+        if name_counts[os.path.normcase(name)] > 1:
+            if parent_counts[os.path.normcase(parent_disp)] > 1:
+                display = path
+            else:
+                display = parent_disp
+        else:
+            display = name
+        label = f"탭 {tab_num} · {display}".replace("&", "&&")
+        result.append((label, path))
+    return result

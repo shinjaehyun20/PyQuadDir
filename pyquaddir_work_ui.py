@@ -4,7 +4,7 @@ from pathlib import Path
 import os
 
 from PyQt6 import sip
-from PyQt6.QtCore import QObject, QEvent, Qt, QTimer, QItemSelectionModel, QSignalBlocker
+from PyQt6.QtCore import QObject, QEvent, QPoint, QRect, Qt, QTimer, QItemSelectionModel, QSignalBlocker
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (QDialog, QFileDialog, QInputDialog, QMessageBox, QVBoxLayout,
                              QHBoxLayout, QLabel, QPushButton)
@@ -440,6 +440,73 @@ class Work(QObject):
         self.win.jobs.start(self, "pair", lambda stop, emit: dest.is_dir() and
                             dest.resolve().is_relative_to(target.resolve()), None, apply)
 
+    def _pane_at_global_pos(self, global_pos, exclude=None):
+        for p in getattr(self.win, "panes", ()):
+            if p is exclude or not p.isVisible() or p.width() <= 0 or p.height() <= 0:
+                continue
+            rect = QRect(p.mapToGlobal(QPoint(0, 0)), p.size())
+            if rect.contains(global_pos):
+                return p
+        return None
+
+    def move_tab_to_pane(self, src_pane, tab, dst_pane) -> bool:
+        if src_pane is dst_pane or sip.isdeleted(tab) or not hasattr(tab, "stack"):
+            return False
+        src_tabs = src_pane.tab_widget
+        if src_tabs.indexOf(tab) < 0:
+            return False
+        if self.locked(tab):
+            raise ValueError("잠금을 해제한 뒤 이동하세요.")
+
+        path = str(tab.current_path)
+        view_mode = getattr(tab, "view_mode", None)
+        sort_by = getattr(tab, "sort_by", None)
+        sort_asc = getattr(tab, "sort_asc", None)
+        group_by = getattr(tab, "group_by", None)
+        history = list(getattr(tab, "history", [path]))
+        history_index = getattr(tab, "history_index", max(0, len(history) - 1))
+        filter_text = tab.filter_edit.text() if hasattr(tab, "filter_edit") else ""
+
+        new_tab = dst_pane.add_new_tab(path)
+        if view_mode and view_mode != getattr(new_tab, "view_mode", None) and hasattr(new_tab, "set_view_mode"):
+            new_tab.set_view_mode(view_mode)
+        changed_sort = False
+        if sort_by is not None and getattr(new_tab, "sort_by", None) != sort_by:
+            new_tab.sort_by = sort_by
+            changed_sort = True
+        if sort_asc is not None and getattr(new_tab, "sort_asc", None) != sort_asc:
+            new_tab.sort_asc = sort_asc
+            changed_sort = True
+        if group_by is not None and getattr(new_tab, "group_by", None) != group_by:
+            new_tab.group_by = group_by
+            changed_sort = True
+        if history:
+            new_tab.history = history
+            new_tab.history_index = min(max(0, history_index), len(history) - 1)
+        if filter_text and hasattr(new_tab, "filter_edit"):
+            new_tab.filter_edit.setText(filter_text)
+        if changed_sort and hasattr(new_tab, "refresh_preserving_view"):
+            new_tab.refresh_preserving_view()
+
+        if len(src_pane.get_all_tab_paths()) <= 1:
+            parent_dir = Path(path).parent
+            fallback = str(parent_dir) if parent_dir.exists() else str(Path.home())
+            src_pane.add_new_tab(fallback)
+        cur_idx = src_tabs.indexOf(tab)
+        if cur_idx >= 0:
+            src_pane.close_tab(cur_idx)
+
+        if dst_pane.isVisible() and hasattr(self.win, "_set_active_pane"):
+            self.win._set_active_pane(dst_pane.pane_index)
+        if hasattr(self.win, "save_config"):
+            self.win.save_config()
+        folder_name = Path(path).name or path
+        if hasattr(self.win, "show_status_message"):
+            self.win.show_status_message(
+                f"'{folder_name}' 탭을 {dst_pane.pane_index + 1}번 패널로 이동했습니다.", 4000
+            )
+        return True
+
     def eventFilter(self, bar, event):
         if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
             index = bar.tabAt(event.position().toPoint())
@@ -450,7 +517,18 @@ class Work(QObject):
             if (origin is bar and event.button() == Qt.MouseButton.LeftButton
                     and not bar.rect().adjusted(-28, -28, 28, 28).contains(event.position().toPoint())):
                 pane = self.bars[bar]
-                QTimer.singleShot(0, lambda: self.guard(lambda: self.detach(pane, tab)))
+                global_pos = (
+                    event.globalPosition().toPoint()
+                    if hasattr(event, "globalPosition")
+                    else bar.mapToGlobal(event.position().toPoint())
+                )
+                target = self._pane_at_global_pos(global_pos, exclude=pane)
+                if target is not None:
+                    QTimer.singleShot(
+                        0, lambda p=pane, t=tab, d=target: self.guard(lambda: self.move_tab_to_pane(p, t, d))
+                    )
+                else:
+                    QTimer.singleShot(0, lambda p=pane, t=tab: self.guard(lambda: self.detach(p, t)))
         return False
 
     def detach(self, pane, tab):

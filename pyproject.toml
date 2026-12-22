@@ -1,6 +1,6 @@
 [project]
 name = "pyquaddir"
-version = "3.6.5"
+version = "3.6.6"
 description = "Windows용 4분할 파일 탐색기"
 readme = "README.md"
 license = {text = "MIT"}
