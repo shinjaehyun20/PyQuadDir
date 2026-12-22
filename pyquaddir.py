@@ -5408,6 +5408,8 @@ def run_pyqt6_app() -> None:
                     menu_action(options, "내장 뷰어로 보기", self.open_builtin_viewer, single)
                     menu_action(options, "로컬 캐시 복사본 열기",
                                 lambda: open_path_with_os(single, use_local_cache_for_virtual=True))
+                    if Path(single).suffix.lower() in {".gsheet", ".gdoc", ".gslides"}:
+                        menu_action(menu, "즐겨찾기에 추가 (Google 시트)", win.add_favorite, single)
                 menu.addSeparator()
             if selected:
                 copy_action = menu_action(menu, "복사\tCtrl+C", win.set_clipboard_files, selected, "copy")
@@ -6789,8 +6791,8 @@ def run_pyqt6_app() -> None:
     class FavoritesDialog(QDialog):
         def __init__(self, favorites: List[Dict[str, str]], parent: Optional[QWidget] = None):
             super().__init__(parent)
-            self.setWindowTitle("자주 쓰는 폴더 즐겨찾기 관리")
-            self.resize(540, 380)
+            self.setWindowTitle("즐겨찾기 관리 (폴더 · Google 시트)")
+            self.resize(580, 390)
             self.favorites: List[Dict[str, str]] = [dict(item) for item in favorites]
             self._build_ui()
 
@@ -6803,18 +6805,20 @@ def run_pyqt6_app() -> None:
 
             btn_row = QHBoxLayout()
             btn_add = QPushButton("경로 직접 추가")
+            btn_add_sheet = QPushButton("Google 시트 추가")
             btn_rename = QPushButton("이름 수정")
             btn_del = QPushButton("선택 삭제")
             btn_up = QPushButton("▲ 위로")
             btn_down = QPushButton("▼ 아래로")
 
             btn_add.clicked.connect(self._add_item)
+            btn_add_sheet.clicked.connect(self._add_gsheet_item)
             btn_rename.clicked.connect(self._rename_item)
             btn_del.clicked.connect(self._del_item)
             btn_up.clicked.connect(lambda: self._move_item(-1))
             btn_down.clicked.connect(lambda: self._move_item(1))
 
-            for b in (btn_add, btn_rename, btn_del, btn_up, btn_down):
+            for b in (btn_add, btn_add_sheet, btn_rename, btn_del, btn_up, btn_down):
                 btn_row.addWidget(b)
             layout.addLayout(btn_row)
 
@@ -6826,26 +6830,61 @@ def run_pyqt6_app() -> None:
             layout.addWidget(box)
 
         def _refresh_list(self) -> None:
+            from pyquaddir_work import favorite_kind
+
             self.list_widget.clear()
             for fav in self.favorites:
-                item = QListWidgetItem(f"{fav.get('name', '폴더')}   —   {fav.get('path', '')}")
+                kind = favorite_kind(fav)
+                prefix = "[시트] " if kind in ("url", "gsheet") else ""
+                item = QListWidgetItem(f"{prefix}{fav.get('name', '항목')}   —   {fav.get('path', '')}")
                 self.list_widget.addItem(item)
 
         def _add_item(self) -> None:
-            path_str, ok1 = QInputDialog.getText(self, "즐겨찾기 추가", "폴더 전체 경로를 입력하세요:")
+            from pyquaddir_work import parse_favorite_target
+
+            path_str, ok1 = QInputDialog.getText(
+                self, "즐겨찾기 추가", "폴더 경로, .gsheet 파일 경로 또는 https:// URL을 입력하세요:"
+            )
             if not (ok1 and path_str.strip()):
                 return
-            norm_p = normalize_user_input_path(path_str)
-            p = Path(norm_p)
-            if not p.is_dir():
-                QMessageBox.warning(self, "경로 오류", "유효한 폴더 경로가 아닙니다.")
+            raw = path_str.strip()
+            candidate = raw if raw.lower().startswith(("https://", "http://")) else normalize_user_input_path(raw)
+            try:
+                kind, target, default_name = parse_favorite_target(candidate)
+            except ValueError as exc:
+                QMessageBox.warning(self, "경로 오류", str(exc))
                 return
-            default_name = f"{p.name or norm_p}"
             name_str, ok2 = QInputDialog.getText(
                 self, "즐겨찾기 이름", "표시할 이름을 입력하세요:", text=default_name
             )
             if ok2 and name_str.strip():
-                self.favorites.append({"name": name_str.strip(), "path": safe_norm_path(norm_p)})
+                self.favorites.append({"name": name_str.strip(), "path": target, "kind": kind})
+                self._refresh_list()
+
+        def _add_gsheet_item(self) -> None:
+            from pyquaddir_work import parse_favorite_target
+
+            raw_str, ok1 = QInputDialog.getText(
+                self,
+                "Google 시트 즐겨찾기 추가",
+                "Google 시트 URL (https://docs.google.com/spreadsheets/d/...) 또는 .gsheet 파일 경로:",
+            )
+            if not (ok1 and raw_str.strip()):
+                return
+            raw = raw_str.strip()
+            candidate = raw if raw.lower().startswith(("https://", "http://")) else normalize_user_input_path(raw)
+            try:
+                kind, target, default_name = parse_favorite_target(candidate)
+                if kind not in ("url", "gsheet"):
+                    raise ValueError("Google 시트 URL 또는 .gsheet 파일 경로를 입력하세요.")
+            except ValueError as exc:
+                QMessageBox.warning(self, "Google 시트 추가 오류", str(exc))
+                return
+            name_str, ok2 = QInputDialog.getText(
+                self, "즐겨찾기 이름", "표시할 이름을 입력하세요:", text=default_name
+            )
+            if ok2 and name_str.strip():
+                self.favorites.append({"name": name_str.strip(), "path": target, "kind": kind})
                 self._refresh_list()
 
         def _rename_item(self) -> None:
@@ -7639,6 +7678,11 @@ def run_pyqt6_app() -> None:
                     "border-radius: 6px; padding: 4px 10px; font-weight: 700; font-size: 12px; } "
                     "QToolButton:hover { background-color: #2563EB; color: #FFFFFF; border: 1px solid #60A5FA; }"
                 )
+                sheet_btn_style = (
+                    "QToolButton { background-color: #064E3B; color: #ECFDF5; border: 1px solid #059669; "
+                    "border-radius: 6px; padding: 4px 10px; font-weight: 600; font-size: 12px; } "
+                    "QToolButton:hover { background-color: #059669; color: #FFFFFF; border: 1px solid #34D399; }"
+                )
             else:
                 tb_style = (
                     "QToolBar#FavToolbar { background-color: #F1F5F9; border-bottom: 1px solid #CBD5E1; "
@@ -7657,6 +7701,11 @@ def run_pyqt6_app() -> None:
                     "QToolButton { background-color: #EFF6FF; color: #1D4ED8; border: 1px solid #93C5FD; "
                     "border-radius: 6px; padding: 4px 10px; font-weight: 700; font-size: 12px; } "
                     "QToolButton:hover { background-color: #2563EB; color: #FFFFFF; border: 1px solid #1D4ED8; }"
+                )
+                sheet_btn_style = (
+                    "QToolButton { background-color: #ECFDF5; color: #065F46; border: 1px solid #6EE7B7; "
+                    "border-radius: 6px; padding: 4px 10px; font-weight: 600; font-size: 12px; } "
+                    "QToolButton:hover { background-color: #059669; color: #FFFFFF; border: 1px solid #047857; }"
                 )
 
             self.fav_tb.setStyleSheet(tb_style)
@@ -7680,18 +7729,27 @@ def run_pyqt6_app() -> None:
                     "font-size: 11.5px; padding: 2px 8px;"
                 )
                 self.fav_tb.addWidget(lbl_empty)
+            from pyquaddir_work import favorite_kind
+
             for idx, fav in enumerate(self.favorites):
                 name = fav.get("name", "폴더")
                 path = fav.get("path", "")
+                kind = favorite_kind(fav)
+                is_sheet = kind in ("url", "gsheet")
                 btn = QToolButton()
-                btn.setObjectName("FavItemButton")
+                btn.setObjectName("FavSheetButton" if is_sheet else "FavItemButton")
                 btn.setText(name)
                 btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                btn.setStyleSheet(item_btn_style)
-                btn.setToolTip(
-                    f"{path}\n• 좌클릭: 현재 활성 탭에서 이동\n• 우클릭: 새 탭으로 열기 또는 즐겨찾기 삭제"
-                )
-                btn.clicked.connect(lambda checked=False, p=path: self.active_pane().navigate_current_tab(p))
+                btn.setStyleSheet(sheet_btn_style if is_sheet else item_btn_style)
+                if is_sheet:
+                    btn.setToolTip(
+                        f"{path}\n• 좌클릭: 기본 브라우저에서 열기\n• 우클릭: 브라우저 열기 · 링크 복사 · 즐겨찾기 삭제"
+                    )
+                else:
+                    btn.setToolTip(
+                        f"{path}\n• 좌클릭: 현재 활성 탭에서 이동\n• 우클릭: 새 탭으로 열기 또는 즐겨찾기 삭제"
+                    )
+                btn.clicked.connect(lambda checked=False, f=dict(fav): self.open_favorite(f))
                 btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
                 btn.customContextMenuRequested.connect(
                     lambda pos, i=idx, p=path, b=btn: self._show_fav_button_menu(b.mapToGlobal(pos), i, p)
@@ -7708,17 +7766,51 @@ def run_pyqt6_app() -> None:
             btn_add_curr.clicked.connect(lambda: self.add_favorite(self.active_pane().current_path()))
             self.fav_tb.addWidget(btn_add_curr)
 
+            btn_add_sheet = QToolButton()
+            btn_add_sheet.setObjectName("FavAddSheetBtn")
+            btn_add_sheet.setText("시트 추가")
+            btn_add_sheet.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_add_sheet.setStyleSheet(sheet_btn_style)
+            btn_add_sheet.setToolTip("Google 시트 URL 또는 .gsheet 파일을 즐겨찾기 바에 추가합니다")
+            btn_add_sheet.clicked.connect(self.add_gsheet_favorite)
+            self.fav_tb.addWidget(btn_add_sheet)
+
             btn_manage_fav = QToolButton()
             btn_manage_fav.setObjectName("FavActionBtn")
             btn_manage_fav.setText("즐겨찾기 편집")
             btn_manage_fav.setCursor(Qt.CursorShape.PointingHandCursor)
             btn_manage_fav.setStyleSheet(act_btn_style)
-            btn_manage_fav.setToolTip("즐겨찾기 폴더 목록을 추가·이름변경·순서조정·삭제합니다")
+            btn_manage_fav.setToolTip("즐겨찾기 폴더·Google 시트 목록을 추가·이름변경·순서조정·삭제합니다")
             btn_manage_fav.clicked.connect(self._open_favorites_dialog)
             self.fav_tb.addWidget(btn_manage_fav)
 
         def _show_fav_button_menu(self, global_pos: QPoint, fav_idx: int, path_str: str) -> None:
+            from pyquaddir_work import favorite_kind, resolve_gsheet_url
+
+            fav = self.favorites[fav_idx] if 0 <= fav_idx < len(self.favorites) else {"path": path_str}
+            kind = favorite_kind(fav)
             menu = QMenu(self)
+            if kind in ("url", "gsheet"):
+                act_open = menu.addAction("기본 브라우저에서 열기")
+                act_copy = menu.addAction("링크/경로 복사")
+                act_folder = menu.addAction("파일 위치 폴더 열기") if kind == "gsheet" else None
+                menu.addSeparator()
+                act_remove = menu.addAction("이 즐겨찾기 삭제")
+
+                chosen = menu.exec(global_pos)
+                if chosen == act_open:
+                    self.open_favorite(fav)
+                elif chosen == act_copy:
+                    copied = (resolve_gsheet_url(path_str) or path_str) if kind == "gsheet" else path_str
+                    self.copy_paths([copied])
+                elif act_folder is not None and chosen == act_folder:
+                    self.active_pane().navigate_current_tab(str(Path(path_str).parent))
+                elif chosen == act_remove and 0 <= fav_idx < len(self.favorites):
+                    self.favorites.pop(fav_idx)
+                    self._rebuild_favorites_bar()
+                    self.save_config()
+                return
+
             act_open = menu.addAction("현재 활성 탭에서 열기")
             act_new_tab = menu.addAction("활성 패널의 새 탭으로 열기")
             menu.addSeparator()
@@ -8302,18 +8394,74 @@ def run_pyqt6_app() -> None:
             finally:
                 self._syncing_splitters = False
 
+        def open_favorite(self, fav: Dict[str, str]) -> None:
+            from pyquaddir_work import favorite_kind, resolve_gsheet_url
+
+            kind = favorite_kind(fav)
+            target = str(fav.get("path") or "").strip()
+            name = fav.get("name") or target
+            if kind == "url":
+                if QDesktopServices.openUrl(QUrl(target)):
+                    self.show_status_message(f"브라우저에서 열기 · {name}", 3500)
+                else:
+                    QMessageBox.warning(self, "즐겨찾기", f"브라우저에서 열 수 없습니다.\n{target}")
+            elif kind == "gsheet":
+                url = resolve_gsheet_url(target)
+                if url:
+                    if QDesktopServices.openUrl(QUrl(url)):
+                        self.show_status_message(f"Google 시트 열기 · {name}", 3500)
+                    else:
+                        QMessageBox.warning(self, "즐겨찾기", f"브라우저에서 열 수 없습니다.\n{url}")
+                elif Path(target).exists():
+                    open_path_with_os(target)
+                    self.show_status_message(f"연결 앱에서 열기 · {name}", 3500)
+                else:
+                    QMessageBox.warning(self, "즐겨찾기", f"파일을 찾을 수 없습니다.\n{target}")
+            else:
+                self.active_pane().navigate_current_tab(target)
+
+        def add_gsheet_favorite(self) -> None:
+            from pyquaddir_work import parse_favorite_target
+
+            raw_str, ok = QInputDialog.getText(
+                self,
+                "Google 시트 즐겨찾기 추가",
+                "Google 시트 URL (https://docs.google.com/spreadsheets/d/...) 또는 .gsheet 파일 경로:",
+            )
+            if not (ok and raw_str.strip()):
+                return
+            raw = raw_str.strip()
+            candidate = raw if raw.lower().startswith(("https://", "http://")) else normalize_user_input_path(raw)
+            try:
+                kind, _target, _name = parse_favorite_target(candidate)
+                if kind not in ("url", "gsheet"):
+                    raise ValueError("Google 시트 URL 또는 .gsheet 파일 경로를 입력하세요.")
+            except ValueError as exc:
+                QMessageBox.warning(self, "Google 시트 추가 오류", str(exc))
+                return
+            self.add_favorite(candidate)
+
         def add_favorite(self, path_str: str) -> None:
-            norm = safe_norm_path(path_str)
+            from pyquaddir_work import favorite_kind, parse_favorite_target
+
+            try:
+                kind, norm, default_name = parse_favorite_target(path_str)
+            except ValueError as exc:
+                QMessageBox.warning(self, "즐겨찾기", str(exc))
+                return
+            dedup_key = norm.casefold() if kind == "url" else os.path.normcase(safe_norm_path(norm))
             for fav in self.favorites:
-                if fav.get("path") == norm:
-                    QMessageBox.information(self, "즐겨찾기", "이미 즐겨찾기에 등록된 폴더입니다.")
+                f_kind = favorite_kind(fav)
+                f_path = str(fav.get("path") or "")
+                f_key = f_path.casefold() if f_kind == "url" else os.path.normcase(safe_norm_path(f_path))
+                if f_key == dedup_key:
+                    QMessageBox.information(self, "즐겨찾기", "이미 즐겨찾기에 등록된 항목입니다.")
                     return
-            default_name = f"{Path(norm).name or norm}"
             name, ok = QInputDialog.getText(
                 self, "즐겨찾기 추가", "상단 즐겨찾기 바에 표시할 이름:", text=default_name
             )
             if ok and name.strip():
-                self.favorites.append({"name": name.strip(), "path": norm})
+                self.favorites.append({"name": name.strip(), "path": norm, "kind": kind})
                 self._rebuild_favorites_bar()
                 self.save_config()
 

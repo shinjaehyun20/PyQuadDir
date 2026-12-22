@@ -345,3 +345,86 @@ def format_transfer_error(name: str, mode: str, exc) -> str:
     if any(tok in msg for tok in lock_tokens):
         return f"'{name}' {action_kr} 불가: 다른 프로그램에서 열려 있어 잠겨 있습니다. 파일을 닫은 뒤 다시 시도하세요."
     return f"'{name}' {action_kr} 실패: {msg}"
+
+
+GOOGLE_SHORTCUT_EXTENSIONS = frozenset({".gsheet", ".gdoc", ".gslides"})
+
+
+def favorite_kind(fav: dict) -> str:
+    """즐겨찾기 항목의 종류('folder' | 'gsheet' | 'url')를 반환한다."""
+    explicit = str(fav.get("kind") or "").strip().lower()
+    if explicit in ("url", "gsheet", "folder"):
+        return explicit
+    raw = str(fav.get("path") or "").strip()
+    low = raw.lower()
+    if low.startswith(("https://", "http://")):
+        return "url"
+    if low.endswith((".gsheet", ".gdoc", ".gslides")):
+        return "gsheet"
+    return "folder"
+
+
+def parse_favorite_target(raw: str) -> tuple[str, str, str]:
+    """사용자 입력을 (kind, normalized_target, default_name)으로 검증·정규화한다."""
+    from urllib.parse import urlparse
+
+    text = str(raw or "").strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in ('"', "'"):
+        text = text[1:-1].strip()
+    if not text:
+        raise ValueError("유효한 폴더 경로, Google 시트(.gsheet) 파일 또는 https:// URL이 아닙니다.")
+
+    low = text.lower()
+    if low.startswith(("https://", "http://")):
+        parsed = urlparse(text)
+        if not parsed.netloc:
+            raise ValueError("유효한 폴더 경로, Google 시트(.gsheet) 파일 또는 https:// URL이 아닙니다.")
+        if "docs.google.com/spreadsheets" in low:
+            default_name = "Google 시트"
+        elif "docs.google.com/document" in low:
+            default_name = "Google 문서"
+        elif "docs.google.com/presentation" in low:
+            default_name = "Google 프레젠테이션"
+        else:
+            default_name = parsed.netloc
+        return "url", text, default_name
+
+    p = Path(os.path.normpath(os.path.abspath(text)))
+    if p.suffix.lower() in GOOGLE_SHORTCUT_EXTENSIONS and p.is_file():
+        return "gsheet", str(p), p.stem
+    if p.is_dir():
+        return "folder", str(p), p.name or str(p)
+    raise ValueError("유효한 폴더 경로, Google 시트(.gsheet) 파일 또는 https:// URL이 아닙니다.")
+
+
+def resolve_gsheet_url(path) -> str | None:
+    """Google Drive 바로가기 파일(.gsheet/.gdoc/.gslides)에서 웹 URL을 추출한다."""
+    p = Path(path)
+    try:
+        data = json.loads(p.read_text(encoding="utf-8-sig", errors="replace"))
+    except (OSError, ValueError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+
+    direct_url = data.get("url")
+    if isinstance(direct_url, str) and direct_url.strip().lower().startswith(("https://", "http://")):
+        return direct_url.strip()
+
+    doc_id = data.get("doc_id") or data.get("resource_id")
+    if not isinstance(doc_id, str) or not doc_id.strip():
+        return None
+    clean_id = doc_id.strip()
+    for prefix in ("spreadsheet:", "document:", "presentation:"):
+        if clean_id.lower().startswith(prefix):
+            clean_id = clean_id[len(prefix):].strip()
+            break
+    if not clean_id:
+        return None
+
+    ext = p.suffix.lower()
+    if ext == ".gdoc":
+        return f"https://docs.google.com/document/d/{clean_id}/edit"
+    if ext == ".gslides":
+        return f"https://docs.google.com/presentation/d/{clean_id}/edit"
+    return f"https://docs.google.com/spreadsheets/d/{clean_id}/edit"

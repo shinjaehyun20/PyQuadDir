@@ -4,8 +4,13 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.6.4` (로컬 빌드)
+- **Source Version**: `v3.6.5` (로컬 빌드)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
+
+## v3.6.5 즐겨찾기 Google 시트 바로 열기 (2026-12-22)
+
+- 상단 즐겨찾기 바에 Google 시트 URL(`https://docs.google.com/spreadsheets/d/...`)과 `.gsheet`/`.gdoc`/`.gslides` 파일을 등록해 클릭 시 로그인된 기본 브라우저에서 바로 열기 지원(`시트 추가` 버튼, 관리 창 `Google 시트 추가`, 파일 우클릭 `즐겨찾기에 추가 (Google 시트)`)
+- `.gsheet` 내부 JSON(`url`, `doc_id`, `resource_id`)에서 웹 URL 자동 추출 및 에메랄드 강조 버튼·우클릭 `링크/경로 복사`·`파일 위치 폴더 열기` 제공(기존 폴더 즐겨찾기 100% 하위 호환, EXE 용량 증가 없음)
 
 ## v3.6.4 열려 있는(잠긴) 파일 이동 경고 및 사전 차단 (2026-12-22)
 
