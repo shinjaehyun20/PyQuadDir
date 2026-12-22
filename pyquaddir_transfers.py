@@ -10,9 +10,9 @@ import shutil
 import stat
 import tempfile
 
-from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QListWidget, QProgressBar, QPushButton, QVBoxLayout
+from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QProgressBar, QPushButton, QVBoxLayout
 from PyQt6.QtCore import Qt
-from pyquaddir_work import PRIVATE, identity, move_new, vacant, _check_path
+from pyquaddir_work import PRIVATE, check_move_unlocked, format_transfer_error, identity, move_new, vacant, _check_path
 
 
 def safe_directory(path):
@@ -72,6 +72,9 @@ def transfer(source, target, mode, check, progress, *, before_publish=None):
                 total += info.st_size
         else:
             raise ValueError(f"일반 파일이 아닙니다 · {path.name}")
+    if mode == "move":
+        for path, _stamp in files:
+            check_move_unlocked(path)
     with tempfile.TemporaryDirectory(dir=parent, prefix=".pyquaddir-transfer-") as tmp:
         stage = Path(tmp) / "item"
         for folder in dirs:
@@ -142,6 +145,8 @@ class Transfers(QDialog):
         self.pending = deque()
         self.active = None
         self.paused, self.cancelled = Event(), Event()
+        self._batch_errors: list[str] = []
+        self._batch_ok: int = 0
         self.setWindowTitle("파일 작업 대기열")
         self.resize(660, 350)
         layout = QVBoxLayout(self)
@@ -164,6 +169,9 @@ class Transfers(QDialog):
                 self.pause_button = btn
 
     def enqueue(self, paths, directory, mode, target=None):
+        if not self.active and not self.pending:
+            self._batch_errors.clear()
+            self._batch_ok = 0
         label = {"copy":"복사", "tree":"폴더 구조", "move":"이동"}[mode]
         for src in dict.fromkeys(map(Path, paths)):
             dst = Path(target) if target else Path(directory) / src.name
@@ -234,19 +242,40 @@ class Transfers(QDialog):
             self.progress.setValue(int(100*done/max(1, total)))
             self.status.setText(f"{name}  ·  {done:,} / {total:,} B")
 
-        def finish(message):
+        def finish(message, error_detail=None):
             item.setText(message + "  ·  " + label)
             self.progress.setRange(0, 100)
             self.progress.setValue(100 if message == "완료" else 0)
-            self.status.setText(message + "  ·  " + dst.name)
-            if message == "완료" and mode == "move" and self.win.clipboard_mode == "move":
-                self.win.clipboard_paths = [p for p in self.win.clipboard_paths if Path(p) != src]
+            self.status.setText((error_detail or message) + "  ·  " + dst.name if not error_detail else error_detail)
+            if message == "완료":
+                self._batch_ok += 1
+                if mode == "move" and self.win.clipboard_mode == "move":
+                    self.win.clipboard_paths = [p for p in self.win.clipboard_paths if Path(p) != src]
+            elif error_detail:
+                self._batch_errors.append(error_detail)
             self.active = None
             if self.pending:
                 self.start_next()
             else:
                 if self.paused.is_set():
                     self.pause()
+                batch_errors = list(self._batch_errors)
+                batch_ok = self._batch_ok
+                self._batch_errors.clear()
+                self._batch_ok = 0
                 self.win.refresh_all_panes()
-                self.win.show_status_message("파일 작업 대기열 처리가 끝났습니다.")
-        self.win.jobs.start(self, "transfers", run, progress, finish, lambda error: finish("실패 · " + error))
+                if batch_errors:
+                    self.win.show_status_message(
+                        f"파일 작업 중 {len(batch_errors)}건 실패 (성공 {batch_ok}건)", 6000
+                    )
+                    self.show()
+                    self.raise_()
+                    QMessageBox.warning(self.win, "파일 이동/복사 실패", "\n".join(batch_errors[:10]))
+                else:
+                    self.win.show_status_message("파일 작업 대기열 처리가 끝났습니다.")
+
+        def on_error(error):
+            friendly = format_transfer_error(src.name, mode, error)
+            finish("실패 · " + friendly, error_detail=friendly)
+
+        self.win.jobs.start(self, "transfers", run, progress, finish, on_error)

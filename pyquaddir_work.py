@@ -289,3 +289,59 @@ class Store:
     def finish(self, record):
         record["done"] = True
         self.save()
+
+
+def check_move_unlocked(path) -> None:
+    """이동 직전 Windows DELETE 권한으로 파일 잠금 여부를 확인해 복사본 잔재를 차단한다."""
+    if os.name != "nt":
+        return
+    p = Path(path)
+    if p.is_symlink() or not p.is_file():
+        return
+    try:
+        import pywintypes
+        import win32file
+    except ImportError:
+        return
+    handle = None
+    try:
+        handle = win32file.CreateFile(
+            str(p),
+            0x00010000,  # DELETE
+            win32file.FILE_SHARE_READ | win32file.FILE_SHARE_WRITE | win32file.FILE_SHARE_DELETE,
+            None,
+            win32file.OPEN_EXISTING,
+            0,
+            None,
+        )
+    except pywintypes.error as exc:
+        winerr = getattr(exc, "winerror", None)
+        if winerr in (32, 33):
+            raise PermissionError(13, "다른 프로세스가 파일을 사용 중입니다.", str(p), winerr) from exc
+    finally:
+        if handle is not None:
+            win32file.CloseHandle(handle)
+
+
+def format_transfer_error(name: str, mode: str, exc) -> str:
+    """파일 이동/복사 예외를 사용자가 바로 조치할 수 있는 안내 문구로 변환한다."""
+    action_kr = "이동" if mode == "move" else "복사"
+    lock_tokens = (
+        "WinError 32",
+        "WinError 33",
+        "다른 프로세스가 파일을 사용 중",
+        "being used by another process",
+        "sharing violation",
+    )
+    if isinstance(exc, BaseException):
+        winerr = getattr(exc, "winerror", None)
+        msg = str(exc)
+        if winerr in (32, 33) or any(tok in msg for tok in lock_tokens):
+            return f"'{name}' {action_kr} 불가: 다른 프로그램에서 열려 있어 잠겨 있습니다. 파일을 닫은 뒤 다시 시도하세요."
+        if winerr == 5 or isinstance(exc, PermissionError):
+            return f"'{name}' {action_kr} 불가: 접근 권한이 없거나 파일이 사용 중입니다. ({msg})"
+        return f"'{name}' {action_kr} 실패: {msg}"
+    msg = str(exc)
+    if any(tok in msg for tok in lock_tokens):
+        return f"'{name}' {action_kr} 불가: 다른 프로그램에서 열려 있어 잠겨 있습니다. 파일을 닫은 뒤 다시 시도하세요."
+    return f"'{name}' {action_kr} 실패: {msg}"

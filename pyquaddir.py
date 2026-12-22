@@ -3032,6 +3032,7 @@ def run_pyqt6_app() -> None:
         dest_dir_str: str,
         mode: str = "copy",
     ) -> Tuple[int, List[str]]:
+        from pyquaddir_work import check_move_unlocked, format_transfer_error
         dest_norm = safe_norm_path(dest_dir_str)
         dest_dir = Path(dest_norm)
         if not dest_dir.exists() or not dest_dir.is_dir():
@@ -3123,6 +3124,8 @@ def run_pyqt6_app() -> None:
                 if os.path.lexists(target):
                     raise FileExistsError(f"대상에 이미 항목이 있습니다: {target}")
                 if mode == "move":
+                    if src.is_file() and not src.is_symlink():
+                        check_move_unlocked(src)
                     shutil.move(str(src), str(target))
                 else:
                     if src.is_dir():
@@ -3131,8 +3134,7 @@ def run_pyqt6_app() -> None:
                         shutil.copy2(str(src), str(target))
                 success_count += 1
             except Exception as exc:
-                action_kr = "이동" if mode == "move" else "복사"
-                errors.append(f"'{src.name}' {action_kr} 실패: {exc}")
+                errors.append(format_transfer_error(src.name, mode, exc))
 
         return success_count, errors
 
@@ -5297,10 +5299,13 @@ def run_pyqt6_app() -> None:
                 return
             count, errors = perform_file_transfer_qt(self, paths_snapshot, target_dir, mode=mode)
             self.main_window.refresh_all_panes()
+            action_kr = "이동" if mode == "move" else "복사"
             if errors:
-                self.main_window.show_status_message(str(errors[0]).splitlines()[0], 5000)
+                QMessageBox.warning(self, f"{action_kr} 실패", "\n".join(errors[:10]))
+                self.main_window.show_status_message(str(errors[0]).splitlines()[0], 6000)
+            elif count == 0 and mode == "move":
+                self.main_window.show_status_message("이미 같은 폴더에 있어 이동하지 않았습니다.", 3500)
             else:
-                action_kr = "이동" if mode == "move" else "복사"
                 self.main_window.show_status_message(
                     f"{count}개 항목을 '{target_dir}'(으)로 {action_kr}했습니다.", 4000
                 )

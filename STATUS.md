@@ -4,8 +4,14 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.6.3` (로컬 빌드)
+- **Source Version**: `v3.6.4` (로컬 빌드)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
+
+## v3.6.4 열려 있는(잠긴) 파일 이동 경고 및 사전 차단 (2026-12-22)
+
+- 드래그 앤 드롭 이동(`_on_files_dropped`) 실패 시 상태 표시줄 덮어쓰기로 무반응처럼 보이던 문제를 `QMessageBox.warning` 경고 창과 같은 폴더 이동 안내 메시지로 수정
+- 대기열 전송(`Transfers`) 실패 시에도 완료 문구 대신 실패 건수·성공 건수와 안내 경고 창을 표시하도록 개선
+- 이동 직전 Windows `DELETE` 권한 잠금 확인(`check_move_unlocked`)을 추가해 다른 드라이브 이동 시 잠긴 파일이 대상 폴더에 복사본만 남고 실패하는 현상을 사전 차단
 
 ## v3.6.3 마크다운 미리보기·분할 편집 UI 다듬기 (2026-12-22)
 
