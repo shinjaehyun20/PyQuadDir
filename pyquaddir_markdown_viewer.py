@@ -1043,6 +1043,64 @@ class AutoHeightPlainTextEdit(QPlainTextEdit):
             self._emitting = False
 
 
+class AdaptiveStackedWidget(QWidget):
+    """QStackedLayout의 heightForWidth 무시 버그를 피하기 위해 QVBoxLayout show/hide로 동작하는 스택 위젯."""
+
+    currentChanged = pyqtSignal(int)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(0)
+        self._pages: list[QWidget] = []
+        self._current_index: int = -1
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+
+    def addWidget(self, widget: QWidget) -> int:
+        idx = len(self._pages)
+        self._pages.append(widget)
+        self._layout.addWidget(widget)
+        if idx == 0:
+            self._current_index = 0
+            widget.show()
+        else:
+            widget.hide()
+        self.updateGeometry()
+        return idx
+
+    def count(self) -> int:
+        return len(self._pages)
+
+    def widget(self, index: int) -> QWidget | None:
+        if 0 <= index < len(self._pages):
+            return self._pages[index]
+        return None
+
+    def currentIndex(self) -> int:
+        return self._current_index
+
+    def currentWidget(self) -> QWidget | None:
+        return self.widget(self._current_index)
+
+    def setCurrentIndex(self, index: int) -> None:
+        if not (0 <= index < len(self._pages)):
+            return
+        changed = index != self._current_index
+        self._current_index = index
+        for i, w in enumerate(self._pages):
+            w.setVisible(i == index)
+        self.updateGeometry()
+        if changed:
+            self.currentChanged.emit(index)
+
+    def setCurrentWidget(self, widget: QWidget) -> None:
+        for i, w in enumerate(self._pages):
+            if w is widget:
+                self.setCurrentIndex(i)
+                return
+
+
 class ClickableRichLabel(QLabel):
     """클릭 시 인라인 편집 전환 시그널을 내보내는 마크다운 렌더링 라벨."""
 
@@ -1050,8 +1108,14 @@ class ClickableRichLabel(QLabel):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        font = QFont(_MD_FONT_FAMILIES_SANS[0])
+        font.setFamilies(list(_MD_FONT_FAMILIES_SANS))
+        font.setPixelSize(14)
+        self.setFont(font)
         self.setWordWrap(True)
         self.setTextFormat(Qt.TextFormat.RichText)
+        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.setContentsMargins(0, 0, 0, 0)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
@@ -1368,10 +1432,10 @@ class HeadingBlockCard(BaseBlockCard):
         self._committing = False
 
         vbox = QVBoxLayout(self)
-        vbox.setContentsMargins(8, 6, 8, 4)
+        vbox.setContentsMargins(4, 10, 4, 4)
         vbox.setSpacing(4)
 
-        self.stack = QStackedWidget(self)
+        self.stack = AdaptiveStackedWidget(self)
         self.view_label = ClickableRichLabel(self.stack)
         self.edit_input = QLineEdit(self.stack)
 
@@ -1465,7 +1529,7 @@ class TextBlockCard(BaseBlockCard):
         self._is_quote = is_quote
 
         hbox = QHBoxLayout(self)
-        hbox.setContentsMargins(8, 5, 8, 5)
+        hbox.setContentsMargins(4, 3, 4, 3)
         hbox.setSpacing(10)
 
         self.quote_bar = QFrame(self)
@@ -1473,7 +1537,7 @@ class TextBlockCard(BaseBlockCard):
         self.quote_bar.setVisible(is_quote)
         hbox.addWidget(self.quote_bar)
 
-        self.stack = QStackedWidget(self)
+        self.stack = AdaptiveStackedWidget(self)
         self.view_label = ClickableRichLabel(self.stack)
         self.editor = AutoHeightPlainTextEdit(monospace=False, min_lines=2, parent=self.stack)
 
@@ -1557,7 +1621,7 @@ class FrontmatterBlockCard(BaseBlockCard):
         hdr.addWidget(self.edit_btn)
         vbox.addLayout(hdr)
 
-        self.stack = QStackedWidget(self)
+        self.stack = AdaptiveStackedWidget(self)
         self.meta_label = ClickableRichLabel(self.stack)
         mono = QFont(_MD_FONT_FAMILIES_MONO[0])
         mono.setFamilies(list(_MD_FONT_FAMILIES_MONO))
@@ -1663,14 +1727,14 @@ class ListBlockCard(BaseBlockCard):
         self.checkboxes: dict[int, QCheckBox] = {}
 
         vbox = QVBoxLayout(self)
-        vbox.setContentsMargins(8, 6, 8, 6)
+        vbox.setContentsMargins(4, 3, 4, 3)
         vbox.setSpacing(4)
 
-        self.stack = QStackedWidget(self)
+        self.stack = AdaptiveStackedWidget(self)
         self.items_container = QWidget(self.stack)
         self.items_layout = QVBoxLayout(self.items_container)
         self.items_layout.setContentsMargins(0, 0, 0, 0)
-        self.items_layout.setSpacing(4)
+        self.items_layout.setSpacing(5)
 
         self.editor = AutoHeightPlainTextEdit(monospace=False, min_lines=3, parent=self.stack)
         self.editor.commit_requested.connect(self.commit_editing)
@@ -1698,12 +1762,21 @@ class ListBlockCard(BaseBlockCard):
         pal = _palette_for(self._dark)
         lines = _block_body_without_trailing(self._block).splitlines()
 
+        body_font = QFont(_MD_FONT_FAMILIES_SANS[0])
+        body_font.setFamilies(list(_MD_FONT_FAMILIES_SANS))
+        body_font.setPixelSize(14)
+
+        marker_font = QFont(_MD_FONT_FAMILIES_SANS[0])
+        marker_font.setFamilies(list(_MD_FONT_FAMILIES_SANS))
+        marker_font.setPixelSize(14)
+        marker_font.setWeight(QFont.Weight.DemiBold)
+
         for line_idx, raw_line in enumerate(lines):
             row_w = QWidget(self.items_container)
             row_h = QHBoxLayout(row_w)
             indent_spaces = len(raw_line) - len(raw_line.lstrip(" \t"))
-            row_h.setContentsMargins(min(72, indent_spaces * 8), 1, 4, 1)
-            row_h.setSpacing(6)
+            row_h.setContentsMargins(min(72, indent_spaces * 10), 2, 4, 2)
+            row_h.setSpacing(8)
 
             cb_match = _TASK_CHECKBOX_RE.match(raw_line)
             if cb_match:
@@ -1718,10 +1791,13 @@ class ListBlockCard(BaseBlockCard):
                 with QSignalBlocker(cb):
                     cb.setChecked(is_checked)
                 cb.toggled.connect(lambda _state, idx=line_idx: self._handle_cb_toggled(idx))
-                row_h.addWidget(cb, 0, Qt.AlignmentFlag.AlignVCenter)
+                row_h.addWidget(cb, 0, Qt.AlignmentFlag.AlignTop)
                 self.checkboxes[line_idx] = cb
 
                 lbl = ClickableRichLabel(row_w)
+                lbl.setFont(body_font)
+                lbl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+                lbl.setContentsMargins(0, 0, 0, 0)
                 rendered_html = _render_inline_markdown_html(remainder, pal)
                 if is_checked:
                     lbl.setText(f"<s>{rendered_html}</s>")
@@ -1730,7 +1806,7 @@ class ListBlockCard(BaseBlockCard):
                     lbl.setText(rendered_html)
                     lbl.setStyleSheet(f"color: {pal['text_primary']};")
                 lbl.clicked.connect(self.start_editing)
-                row_h.addWidget(lbl, 1, Qt.AlignmentFlag.AlignVCenter)
+                row_h.addWidget(lbl, 1, Qt.AlignmentFlag.AlignTop)
             else:
                 stripped = raw_line.lstrip(" \t")
                 bullet_m = re.match(r"^([-*+]|\d+[.)])[ \t]+(.*)$", stripped)
@@ -1738,14 +1814,21 @@ class ListBlockCard(BaseBlockCard):
                 body_txt = bullet_m.group(2) if bullet_m else stripped
 
                 m_lbl = QLabel("•" if marker in ("-", "*", "+") else marker, row_w)
+                m_lbl.setFont(marker_font)
+                m_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+                m_lbl.setMinimumWidth(24)
+                m_lbl.setContentsMargins(0, 0, 0, 0)
                 m_lbl.setStyleSheet(f"color: {pal['accent_primary']}; font-weight: 600;")
                 row_h.addWidget(m_lbl, 0, Qt.AlignmentFlag.AlignTop)
 
                 lbl = ClickableRichLabel(row_w)
+                lbl.setFont(body_font)
+                lbl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+                lbl.setContentsMargins(0, 0, 0, 0)
                 lbl.setText(_render_inline_markdown_html(body_txt, pal))
                 lbl.setStyleSheet(f"color: {pal['text_primary']};")
                 lbl.clicked.connect(self.start_editing)
-                row_h.addWidget(lbl, 1)
+                row_h.addWidget(lbl, 1, Qt.AlignmentFlag.AlignTop)
 
             self.items_layout.addWidget(row_w)
 
@@ -2065,7 +2148,7 @@ class CodeBlockCard(BaseBlockCard):
         hdr.addWidget(self.edit_btn)
         vbox.addLayout(hdr)
 
-        self.stack = QStackedWidget(self)
+        self.stack = AdaptiveStackedWidget(self)
         self.code_label = ClickableRichLabel(self.stack)
         mono = QFont(_MD_FONT_FAMILIES_MONO[0])
         mono.setFamilies(list(_MD_FONT_FAMILIES_MONO))
@@ -2145,6 +2228,7 @@ class MarkdownLiveEditorWidget(QWidget):
         self._last_dirty_emitted: bool = False
         self._syncing_editors: bool = False
         self._live_canvas_stale: bool = False
+        self._external_edit_mode: bool = False
 
         self._block_cards: dict[str, BaseBlockCard] = {}
         self._find_query: str = ""
@@ -2169,10 +2253,15 @@ class MarkdownLiveEditorWidget(QWidget):
         # 1. 상단 툴바
         self.toolbar = QFrame(self)
         self.toolbar.setObjectName("MdToolbar")
-        self.toolbar.setFixedHeight(44)
+        self.toolbar.setFixedHeight(42)
         tb = QHBoxLayout(self.toolbar)
         tb.setContentsMargins(12, 6, 12, 6)
         tb.setSpacing(6)
+
+        self.external_preview_badge = QLabel("실시간 미리 보기 · 우측 편집 반영", self.toolbar)
+        self.external_preview_badge.setObjectName("MdExternalPreviewBadge")
+        self.external_preview_badge.setVisible(False)
+        tb.addWidget(self.external_preview_badge)
 
         self.btn_mode_live = QPushButton("바로 편집", self.toolbar)
         self.btn_mode_live.setObjectName("MdModeLiveBtn")
@@ -2280,16 +2369,17 @@ class MarkdownLiveEditorWidget(QWidget):
         self.live_outer = QWidget(self.live_scroll)
         outer_hbox = QHBoxLayout(self.live_outer)
         outer_hbox.setSizeConstraint(QHBoxLayout.SizeConstraint.SetMinimumSize)
-        outer_hbox.setContentsMargins(16, 18, 16, 36)
+        outer_hbox.setContentsMargins(18, 16, 18, 24)
         outer_hbox.addStretch(1)
 
         self.live_column = QWidget(self.live_outer)
+        self.live_column.setObjectName("MdDocumentSheet")
         self.live_column.setMaximumWidth(880)
         self.live_column.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self.live_layout = QVBoxLayout(self.live_column)
         self.live_layout.setSizeConstraint(QVBoxLayout.SizeConstraint.SetMinimumSize)
-        self.live_layout.setContentsMargins(8, 4, 8, 24)
-        self.live_layout.setSpacing(10)
+        self.live_layout.setContentsMargins(28, 22, 28, 28)
+        self.live_layout.setSpacing(6)
         outer_hbox.addWidget(self.live_column, 10)
         outer_hbox.addStretch(1)
 
@@ -2309,6 +2399,22 @@ class MarkdownLiveEditorWidget(QWidget):
 
         root.addWidget(self.splitter, 1)
         self.set_mode("live")
+
+    def set_external_edit_mode(self, active: bool) -> None:
+        """우측 본문 편집 창 연동 시 중복된 좌측 모드/저장 버튼을 숨기고 실시간 미리 보기 배지를 표시한다."""
+        flag = bool(active)
+        self._external_edit_mode = flag
+        if flag and self.mode != "live":
+            self.set_mode("live")
+        for btn in (
+            self.btn_mode_live,
+            self.btn_mode_split,
+            self.btn_mode_raw,
+            self.dirty_badge,
+            self.btn_save,
+        ):
+            btn.setVisible(not flag)
+        self.external_preview_badge.setVisible(flag)
 
     def _register_shortcuts(self) -> None:
         self._shortcuts: list[QShortcut] = []
@@ -2788,6 +2894,18 @@ class MarkdownLiveEditorWidget(QWidget):
             QFrame#MdToolbar, QFrame#MdFindBar {{
                 background-color: {pal["bg_surface"]};
                 border-bottom: 1px solid {pal["border_subtle"]};
+            }}
+            QWidget#MdDocumentSheet {{
+                background-color: {pal["bg_surface"]};
+                border: 1px solid {pal["border_subtle"]};
+                border-radius: 12px;
+            }}
+            QLabel#MdExternalPreviewBadge {{
+                color: {pal["text_secondary"]};
+                font-size: 12px;
+                font-weight: 600;
+                padding: 2px 4px;
+                background: transparent;
             }}
             QScrollArea {{
                 background-color: {pal["bg_base"]};

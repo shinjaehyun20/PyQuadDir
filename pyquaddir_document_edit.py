@@ -502,9 +502,9 @@ def __getattr__(name):
     if name != "DocumentEditPane":
         raise AttributeError(name)
     from PyQt6.QtCore import QSignalBlocker, Qt, pyqtSignal
-    from PyQt6.QtGui import QKeySequence, QShortcut
+    from PyQt6.QtGui import QFont, QFontMetricsF, QKeySequence, QShortcut
     from PyQt6.QtWidgets import (
-        QAbstractItemView, QComboBox, QHeaderView, QHBoxLayout, QLabel, QLineEdit,
+        QAbstractItemView, QComboBox, QFrame, QHeaderView, QHBoxLayout, QLabel, QLineEdit,
         QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter,
         QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget,
     )
@@ -538,13 +538,22 @@ def __getattr__(name):
 
             layout = QVBoxLayout(self)
             layout.setContentsMargins(0, 0, 0, 0)
-            self.file_label = QLabel()
+            layout.setSpacing(0)
+            self.header_frame = QFrame(self)
+            self.header_frame.setObjectName("DocEditHeader")
+            hdr_layout = QVBoxLayout(self.header_frame)
+            hdr_layout.setContentsMargins(14, 10, 14, 8)
+            hdr_layout.setSpacing(2)
+            self.file_label = QLabel(self.header_frame)
+            self.file_label.setObjectName("DocEditFileLabel")
             self.file_label.setWordWrap(True)
             self.file_label.setTextFormat(Qt.TextFormat.PlainText)
-            layout.addWidget(self.file_label)
-            self.scope_label = QLabel()
+            hdr_layout.addWidget(self.file_label)
+            self.scope_label = QLabel(self.header_frame)
+            self.scope_label.setObjectName("DocEditScopeLabel")
             self.scope_label.setWordWrap(True)
-            layout.addWidget(self.scope_label)
+            hdr_layout.addWidget(self.scope_label)
+            layout.addWidget(self.header_frame)
 
             self.mode_tabs = QTabWidget()
             self.mode_tabs.setObjectName("DocEditModeTabs")
@@ -595,8 +604,10 @@ def __getattr__(name):
             self.structured_splitter.addWidget(self.cell_detail_panel)
 
             self.raw_tab = QWidget()
+            self.raw_tab.setObjectName("DocEditRawTab")
             raw_layout = QVBoxLayout(self.raw_tab)
-            raw_layout.setContentsMargins(0, 4, 0, 0)
+            raw_layout.setContentsMargins(12, 10, 12, 8)
+            raw_layout.setSpacing(6)
             self.selector = QComboBox()
             self.selector.setAccessibleName("수정할 문단과 텍스트")
             self.selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -605,8 +616,15 @@ def __getattr__(name):
             self.selector.currentIndexChanged.connect(self._select)
             raw_layout.addWidget(self.selector)
             self.editor = QPlainTextEdit()
+            self.editor.setObjectName("DocPlainEditor")
             self.editor.setMinimumWidth(0)
             self.editor.setAccessibleName("선택한 본문 편집")
+            ed_font = QFont("JetBrains Mono")
+            ed_font.setFamilies(["JetBrains Mono", "Consolas", "Malgun Gothic"])
+            ed_font.setPixelSize(13)
+            self.editor.setFont(ed_font)
+            self.editor.setTabStopDistance(QFontMetricsF(ed_font).horizontalAdvance(" ") * 4)
+            self.editor.document().setDocumentMargin(6)
             self.editor.textChanged.connect(self._capture)
             raw_layout.addWidget(self.editor, 1)
 
@@ -615,26 +633,128 @@ def __getattr__(name):
             self.mode_tabs.currentChanged.connect(self._on_mode_tab_changed)
             layout.addWidget(self.mode_tabs, 1)
 
-            self.status_label = QLabel()
+            self.footer_frame = QFrame(self)
+            self.footer_frame.setObjectName("DocEditFooter")
+            actions = QHBoxLayout(self.footer_frame)
+            actions.setContentsMargins(12, 8, 12, 10)
+            actions.setSpacing(8)
+            self.status_label = QLabel(self.footer_frame)
+            self.status_label.setObjectName("DocEditStatusPill")
             self.status_label.setTextFormat(Qt.TextFormat.PlainText)
-            self.status_label.setWordWrap(True)
-            layout.addWidget(self.status_label)
-            actions = QHBoxLayout()
-            actions.addStretch()
-            self.copy_button = QPushButton("사본 저장")
+            self.status_label.setWordWrap(False)
+            actions.addWidget(self.status_label)
+            actions.addStretch(1)
+            self.copy_button = QPushButton("사본 저장", self.footer_frame)
+            self.copy_button.setObjectName("DocEditCopyBtn")
             self.copy_button.clicked.connect(self.save_copy)
             actions.addWidget(self.copy_button)
-            self.cancel_button = QPushButton("편집 취소")
+            self.cancel_button = QPushButton("편집 취소", self.footer_frame)
+            self.cancel_button.setObjectName("DocEditCancelBtn")
             self.cancel_button.clicked.connect(self.request_leave)
             actions.addWidget(self.cancel_button)
-            self.save_button = QPushButton("저장")
+            self.save_button = QPushButton("저장", self.footer_frame)
+            self.save_button.setObjectName("DocEditSaveBtn")
             self.save_button.clicked.connect(self.save_document)
             actions.addWidget(self.save_button)
-            layout.addLayout(actions)
+            layout.addWidget(self.footer_frame)
             shortcut = QShortcut(QKeySequence.StandardKey.Save, self)
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(self.save_document)
+            self.apply_theme(bool(getattr(getattr(self._host, "main_window", None), "dark_mode", False)))
             self.hide()
+
+        def apply_theme(self, dark_mode):
+            dark = bool(dark_mode)
+            if dark:
+                bg_base, bg_hdr, bg_editor, bd = "#111318", "#181B22", "#151820", "#2A2F3D"
+                fg, fg_muted = "#ECEFF4", "#A7B0C0"
+                pill_bg, pill_fg, pill_bd = "#422006", "#FDE68A", "#92400E"
+                btn_bg, btn_fg, btn_bd = "#222631", "#ECEFF4", "#334155"
+                btn_hover = "#2D3342"
+            else:
+                bg_base, bg_hdr, bg_editor, bd = "#F3F5F8", "#FFFFFF", "#FFFFFF", "#DFE3EC"
+                fg, fg_muted = "#161922", "#4A5365"
+                pill_bg, pill_fg, pill_bd = "#FEF3C7", "#92400E", "#F59E0B"
+                btn_bg, btn_fg, btn_bd = "#FFFFFF", "#161922", "#CBD5E1"
+                btn_hover = "#F1F5F9"
+            self.setStyleSheet(
+                f"""
+                DocumentEditPane {{
+                    background-color: {bg_base};
+                }}
+                QTabWidget#DocEditModeTabs::pane {{
+                    border: none;
+                    background-color: {bg_base};
+                }}
+                QWidget#DocEditRawTab {{
+                    background-color: {bg_base};
+                }}
+                QFrame#DocEditHeader {{
+                    background-color: {bg_hdr};
+                    border-bottom: 1px solid {bd};
+                }}
+                QLabel#DocEditFileLabel {{
+                    color: {fg};
+                    font-size: 13px;
+                    font-weight: 700;
+                    background: transparent;
+                }}
+                QLabel#DocEditScopeLabel {{
+                    color: {fg_muted};
+                    font-size: 11.5px;
+                    background: transparent;
+                }}
+                QPlainTextEdit#DocPlainEditor {{
+                    background-color: {bg_editor};
+                    color: {fg};
+                    border: 1px solid {bd};
+                    border-radius: 10px;
+                    padding: 8px;
+                }}
+                QFrame#DocEditFooter {{
+                    background-color: {bg_hdr};
+                    border-top: 1px solid {bd};
+                }}
+                QLabel#DocEditStatusPill {{
+                    background-color: {pill_bg};
+                    color: {pill_fg};
+                    border: 1px solid {pill_bd};
+                    border-radius: 10px;
+                    padding: 3px 9px;
+                    font-size: 11.5px;
+                    font-weight: 600;
+                }}
+                QPushButton#DocEditCopyBtn, QPushButton#DocEditCancelBtn {{
+                    background-color: {btn_bg};
+                    color: {btn_fg};
+                    border: 1px solid {btn_bd};
+                    border-radius: 6px;
+                    padding: 5px 12px;
+                    font-size: 12px;
+                    font-weight: 600;
+                }}
+                QPushButton#DocEditCopyBtn:hover, QPushButton#DocEditCancelBtn:hover {{
+                    background-color: {btn_hover};
+                }}
+                QPushButton#DocEditSaveBtn {{
+                    background-color: #2563EB;
+                    color: #FFFFFF;
+                    border: 1px solid #1D4ED8;
+                    border-radius: 6px;
+                    padding: 5px 14px;
+                    font-size: 12px;
+                    font-weight: 700;
+                }}
+                QPushButton#DocEditSaveBtn:hover {{
+                    background-color: #1D4ED8;
+                }}
+                QPushButton#DocEditSaveBtn:disabled {{
+                    background-color: {bg_base};
+                    color: {fg_muted};
+                    border-color: {bd};
+                }}
+                """
+            )
 
         def _is_html_doc(self, doc):
             return doc is not None and doc.kind in {".html", ".htm", ".xhtml"}
@@ -1256,6 +1376,9 @@ def __getattr__(name):
                 self.mode_tabs.setCurrentIndex(1)
 
             self._status()
+            self.apply_theme(bool(getattr(getattr(self._host, "main_window", None), "dark_mode", False)))
+            if view and getattr(view, "md_widget", None) is not None and doc.kind in {".md", ".markdown"}:
+                view.md_widget.set_external_edit_mode(True)
             self.edit_button.hide()
             self.show()
             if self.mode_tabs.currentIndex() == 1:
@@ -1359,6 +1482,9 @@ def __getattr__(name):
                     pass
                 self._connected_page_spin = None
             self.document = None
+            view = getattr(self._host, "rich", None)
+            if view and getattr(view, "md_widget", None) is not None:
+                view.md_widget.set_external_edit_mode(False)
             self._changes.clear()
             self._html_edits.clear()
             self._html_model = None

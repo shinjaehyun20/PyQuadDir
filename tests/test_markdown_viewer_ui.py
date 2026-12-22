@@ -388,3 +388,79 @@ def test_raw_mode_typing_skips_hidden_live_canvas_rebuild_until_mode_switch(
     assert widget._live_canvas_stale is False
     widget.close()
     qapp.processEvents()
+
+
+def test_list_and_paragraph_cards_do_not_bloat_and_align_markers_on_baseline(
+    qapp: QApplication,
+    tmp_path: Path,
+) -> None:
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import QLabel, QWidget
+    from pyquaddir_jobs import Jobs
+    from pyquaddir_viewer import DocumentView
+
+    sample_text = (
+        "[Track 2 협의안] POS 4단 가격 비교안 추가\n"
+        "\n"
+        "1. 가격 우선순위(특수매장가 > 직영/가맹가 > 공통가) 및 협의 필요 4건\n"
+        "- B03-002(안)(S12) · B03-006(안)(S35): 매장구분 분기\n"
+        "\n"
+        "2. [+ 특수매장 추가] 다중 특수매장별 가격 행 및 매장 판매가 조정 범위(±N%) 반영\n"
+        "3. B03-004(안)(S22): 대표·소속 아이템 다중 특수매장가·조정 범위(±N%) 연계\n"
+    )
+    md_file = tmp_path / "파일개요.md"
+    md_file.write_text(sample_text, encoding="utf-8")
+
+    host = QWidget()
+    host.resize(900, 700)
+    host.main_window = host
+    host.main_window.dark_mode = False
+    host.jobs = Jobs(host)
+
+    view = DocumentView(host, md_file, ("source", sample_text))
+    from PyQt6.QtWidgets import QVBoxLayout
+    layout = QVBoxLayout(host)
+    layout.addWidget(view)
+    host.show()
+    qapp.processEvents()
+
+    assert view.md_widget is not None
+    # Redundant DocumentView source toggle should be hidden for Markdown
+    assert not view.toggle.isVisible()
+
+    para_cards = [c for c in view.md_widget._block_cards.values() if isinstance(c, TextBlockCard)]
+    assert len(para_cards) == 1
+    assert para_cards[0].height() < 52, f"paragraph card bloated to {para_cards[0].height()}px"
+
+    list_cards = [c for c in view.md_widget._block_cards.values() if isinstance(c, ListBlockCard)]
+    assert len(list_cards) >= 1
+    for lcard in list_cards:
+        for i in range(lcard.items_layout.count()):
+            row_w = lcard.items_layout.itemAt(i).widget()
+            assert row_w is not None
+            labels = row_w.findChildren(QLabel)
+            assert len(labels) == 2
+            marker, text = labels[0], labels[1]
+            assert abs(marker.y() - text.y()) <= 2, f"marker y={marker.y()} != text y={text.y()}"
+            assert marker.alignment() & Qt.AlignmentFlag.AlignTop
+            assert text.alignment() & Qt.AlignmentFlag.AlignTop
+
+    # External edit mode hides duplicate left mode/save controls and shows preview badge
+    view.md_widget.set_external_edit_mode(True)
+    qapp.processEvents()
+    assert not view.md_widget.btn_save.isVisible()
+    assert not view.md_widget.btn_mode_live.isVisible()
+    assert not view.md_widget.btn_mode_split.isVisible()
+    assert not view.md_widget.btn_mode_raw.isVisible()
+    assert view.md_widget.external_preview_badge.isVisible()
+
+    view.md_widget.set_external_edit_mode(False)
+    qapp.processEvents()
+    assert view.md_widget.btn_save.isVisible()
+    assert view.md_widget.btn_mode_live.isVisible()
+    assert not view.md_widget.external_preview_badge.isVisible()
+
+    view.stop()
+    host.jobs.shutdown()
+    host.close()
+    qapp.processEvents()

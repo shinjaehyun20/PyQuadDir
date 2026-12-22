@@ -2922,7 +2922,7 @@ def run_pyqt6_app() -> None:
             pane.setObjectName("DocumentWindow")
             dm = bool(getattr(parent.main_window, "dark_mode", False))
             btn_bg, btn_fg, btn_bd = (("#1E293B", "#F8FAFC", "#475569") if dm else ("#FFFFFF", "#0F172A", "#899BB0"))
-            handle_bg = "#334155" if dm else "#94A3B8"
+            handle_bg = "#2A2F3D" if dm else "#E2E8F0"
             pane.setStyleSheet(pane.styleSheet() + f"""
                 QFrame#DocumentWindow {{ border: none; }}
                 QToolButton {{ padding: 4px 8px; color: {btn_fg}; background: {btn_bg}; border: 1px solid {btn_bd}; border-radius: 5px; }}
@@ -2931,6 +2931,7 @@ def run_pyqt6_app() -> None:
                 QToolButton#EditSource:hover {{ background: #1d4ed8; }}
                 QComboBox, QSpinBox, QLineEdit {{ min-height: 22px; }}
                 QSplitter::handle {{ background-color: {handle_bg}; }}
+                QSplitter::handle:hover {{ background-color: #3B82F6; }}
             """)
             if hasattr(parent.main_window, "_apply_native_titlebar"):
                 parent.main_window._apply_native_titlebar(self)
@@ -6004,6 +6005,8 @@ def run_pyqt6_app() -> None:
                 self.find_panel.apply_theme(dark_mode)
             if getattr(self, "external_change_banner", None) is not None:
                 self.external_change_banner.set_theme_mode(dark_mode)
+            if getattr(self, "doc_editor", None) is not None and hasattr(self.doc_editor, "apply_theme"):
+                self.doc_editor.apply_theme(dark_mode)
             if self.isVisible() and self.mode == "preview" and self.current_target_path:
                 self.inspect_path(self.current_target_path)
 

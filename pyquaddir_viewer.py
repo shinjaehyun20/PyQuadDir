@@ -241,6 +241,10 @@ class DocumentView(QWidget):
             self.stack.addWidget(self.source)
             self.toggle = self.button("원문", self.switch_source, self.controls)
             self.toggle.setCheckable(True)
+            if self.ext in (".md", ".markdown") and self.md_widget is not None:
+                self.toggle.hide()
+                self.note.hide()
+                self.box.setSpacing(0)
             self.display(self.data)
 
     def resizeEvent(self, event):
@@ -426,6 +430,7 @@ class DocumentView(QWidget):
             QTextDocument.MarkdownFeature.MarkdownNoHTML | QTextDocument.MarkdownFeature.MarkdownDialectGitHub,
         )
         self.note.setText(f"저장 완료 · {Path(saved_path).name}")
+        self.note.show()
         win = getattr(self.host, "main_window", None)
         if win is not None and getattr(win, "autorefresh", None) is not None:
             win.autorefresh.notify_file_mutated(str(saved_path), str(self.path))
@@ -475,6 +480,8 @@ class DocumentView(QWidget):
         self.data = value
         self.source.setPlainText(value)
         self.note.clear()
+        if self.ext in (".md", ".markdown") and self.md_widget is not None:
+            self.note.hide()
         if self.ext == ".json":
             try:
                 if _tree(self.tree, json.loads(value)):

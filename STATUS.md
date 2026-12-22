@@ -4,8 +4,14 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.6.2` (로컬 빌드)
+- **Source Version**: `v3.6.3` (로컬 빌드)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
+
+## v3.6.3 마크다운 미리보기·분할 편집 UI 다듬기 (2026-12-22)
+
+- `AdaptiveStackedWidget`을 `QVBoxLayout` `show`/`hide` 기반으로 교체해 `QStackedLayout`의 `heightForWidth` 무시로 인한 문단·목록 카드 세로 부풀음(63px→자연 높이) 제거
+- 목록 번호·불릿(`1.`, `•`)과 본문의 상단·기준선 정렬 통일, 에디토리얼 문서 시트(`MdDocumentSheet`), 우측 본문 편집 연동 시 중복 좌측 `[원문]`·모드·저장 버튼 숨김 처리
+- 우측 편집기(`DocumentEditPane`) 헤더/하단 통합 바(상태 배지+버튼 1행, 잘림 방지)·다크/라이트 테마 일괄 적용(`DocEditModeTabs::pane` 흰 테두리 제거) 및 분할 핸들 색상 개선
 
 ## v3.6.2 마크다운 편집 입력 끊김 수정 (2026-12-22)
 
