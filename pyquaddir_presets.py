@@ -11,6 +11,7 @@ from pyquaddir_workspace_ui import _menu_text, _name
 LAYOUTS = {
     "quad": "2×2", "4h": "가로 한 줄", "2h": "좌우", "2v": "상하",
     "3_left": "좌1·우2", "3_top": "상1·하2", "single": "단일",
+    "3x2": "6분할(3×2)", "4x2": "8분할(4×2)",
 }
 
 
@@ -23,16 +24,25 @@ def _valid(data, views):
     """Reject a malformed entry before changing any tabs or splitter state."""
     try:
         mode, panes, sizes = data["layout"], data["panes"], data["sizes"]
-        if mode not in LAYOUTS or not isinstance(panes, list) or len(panes) != 4:
+        if mode not in LAYOUTS or not isinstance(panes, list) or len(panes) not in (4, 6, 8):
             return False
-        if type(data["active"]) is not int or not 0 <= data["active"] < 4:
+        min_panes = 6 if mode == "3x2" else (8 if mode == "4x2" else 4)
+        if len(panes) < min_panes:
+            return False
+        if type(data["active"]) is not int or not 0 <= data["active"] < len(panes):
             return False
         if not isinstance(sizes, dict):
+            return False
+        if mode in ("3x2", "4x2") and not ("top" in sizes and "bottom" in sizes):
             return False
         for key, values in sizes.items():
             if key not in ("main", "top", "bottom") or not isinstance(values, list):
                 return False
-            if len(values) != (4 if mode == "4h" else 2):
+            if key == "main":
+                expected = (4,) if mode == "4h" else (2,)
+            else:
+                expected = (3,) if mode == "3x2" else ((4,) if mode == "4x2" else (2,))
+            if len(values) not in expected:
                 return False
             if not all(type(n) is int and 0 < n <= 100000 for n in values):
                 return False
@@ -224,18 +234,21 @@ class Presets:
             if win.inspector_pane.isVisible():
                 return False
         ui.restore_focus()
-        original = [(p, p.tab_widget.count(), p.tab_widget.currentIndex()) for p in win.panes]
+        if hasattr(win, "ensure_pane") and len(item["panes"]) > len(win.panes):
+            win.ensure_pane(len(item["panes"]) - 1)
+        target_panes = list(win.panes[:len(item["panes"])])
+        original = [(p, p.tab_widget.count(), p.tab_widget.currentIndex()) for p in target_panes]
         initializing = win._is_initializing
         win._is_initializing = True
         updates = win.updatesEnabled()
         win.setUpdatesEnabled(False)
         try:
             with ExitStack() as stack:
-                for pane in win.panes:
+                for pane in target_panes:
                     stack.enter_context(QSignalBlocker(pane.tab_widget))
                 # All new tabs must be attached before removing any of the old ones.
                 try:
-                    for pane, row in zip(win.panes, item["panes"]):
+                    for pane, row in zip(target_panes, item["panes"]):
                         for tab in row["tabs"]:
                             pane.add_new_tab(preset_tab=tab)
                 except Exception:
@@ -260,14 +273,20 @@ class Presets:
                     pane._on_tab_changed(row["index"])
             mode = item["layout"]
             active = item["active"]
-            if active >= {"2h": 2, "2v": 2, "3_left": 3, "3_top": 3}.get(mode, 4):
+            limit = {"2h": 2, "2v": 2, "3_left": 3, "3_top": 3, "3x2": 6, "4x2": 8}.get(mode, len(item["panes"]))
+            if active >= limit:
                 active = 0
-            win._set_active_pane(active)
             win.preferred_desktop_layout = mode
             win.desktop_splits = {} if mode == "4h" else item["sizes"]
             if mode == "4h":
                 win.four_column_widths = list(item["sizes"]["main"])
             win._apply_responsive_viewport(win.width(), force=True)
+            if hasattr(win, "ensure_pane") and active >= len(win.panes):
+                win.ensure_pane(active)
+            if hasattr(win, "focus_logical_pane") and mode in ("quad", "4h") and active >= 4:
+                win.focus_logical_pane(active)
+            else:
+                win._set_active_pane(active)
         finally:
             win._is_initializing = initializing
             win.setUpdatesEnabled(updates)

@@ -36,6 +36,21 @@ class Work(QObject):
         win.inspector_pane.pin.toggled.connect(self.pin_changed)
         self.update_stash_badge()
 
+    def register_pane(self, pane):
+        """지연 생성된 패널(#5~#8)의 탭 바 이벤트 필터와 위치 복원을 등록한다."""
+        bar = pane.tab_widget.tabBar()
+        if bar not in self.bars:
+            self.bars[bar] = pane
+            bar.installEventFilter(self)
+        p_idx = pane.pane_index
+        n = 0
+        for i in range(pane.tab_widget.count()):
+            tab = pane.tab_widget.widget(i)
+            if hasattr(tab, "stack"):
+                key = f"{p_idx}/{n}/{path_key(tab.current_path)}"
+                self.restore_position(tab, self.data["positions"].get(key))
+                n += 1
+
     def update_stash_badge(self):
         btn = getattr(self.win, "btn_stash", None)
         if btn is None or sip.isdeleted(btn):
@@ -375,7 +390,11 @@ class Work(QObject):
         for dialog in list(self.detached):
             dialog.close()
         self.remember_page(self.win.inspector_pane)
-        positions = {}
+        live_pane_prefixes = {f"{p.pane_index}/" for p in self.win.panes}
+        positions = {
+            k: v for k, v in self.data["positions"].items()
+            if not any(k.startswith(pref) for pref in live_pane_prefixes)
+        }
         for key, tab in self.tabs():
             if getattr(tab, "_loading", False):
                 if key in self.data["positions"]:

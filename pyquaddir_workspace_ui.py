@@ -33,6 +33,15 @@ class WorkspaceUI:
         rows = config.get("panes") if isinstance(config, dict) else None
         for i, pane in enumerate(self.window.panes):
             row = rows[i] if isinstance(rows, list) and i < len(rows) else None
+            if not isinstance(row, dict) and i >= 4:
+                specs = getattr(self.window, "_extra_pane_specs", ())
+                if 0 <= i - 4 < len(specs):
+                    spec = specs[i - 4]
+                    row = {
+                        "name": spec.get("name", ""),
+                        "compact": spec.get("compact", False),
+                        "tabs": spec.get("tab_names", []),
+                    }
             if isinstance(row, dict):
                 self.names[i] = _name(row.get("name"))
                 if row.get("compact") is True:
@@ -60,6 +69,24 @@ class WorkspaceUI:
             if names:
                 tab.setProperty("workspaceName", names.popleft())
 
+    def register_pane(self, pane, spec=None):
+        """지연 생성된 패널(#5~#8)에 별칭·밀도·탭 별칭·헤더 드롭다운을 연결한다."""
+        i = pane.pane_index
+        is_new = i not in self.header_buttons
+        if isinstance(spec, dict):
+            self.names[i] = _name(spec.get("name"))
+            if spec.get("compact") is True:
+                self.compact.add(i)
+            else:
+                self.compact.discard(i)
+            self._restore_tabs(pane, spec.get("tab_names"))
+        if is_new:
+            self._install_header(pane)
+            pane.tab_widget.tabBar().tabMoved.connect(lambda *_: self.window.save_config())
+        pane.tab_widget.setElideMode(Qt.TextElideMode.ElideNone)
+        self._apply_density(pane)
+        pane._refresh_all_tab_titles()
+
     def snapshot(self):
         panes = []
         for pane in self.window.panes:
@@ -73,6 +100,23 @@ class WorkspaceUI:
 
     def pane_alias(self, index):
         return self.names.get(index, "")
+
+    def _display_pane_label(self, index):
+        alias = self.pane_alias(index)
+        if not alias and index >= 4:
+            specs = getattr(self.window, "_extra_pane_specs", ())
+            if 0 <= index - 4 < len(specs):
+                alias = _name(specs[index - 4].get("name", ""))
+        work = getattr(self.window, "file_work", None)
+        delivery = work.data.get("delivery", {}) if work else {}
+        pin_mark = " ★납품" if delivery.get("panel") == index else ""
+        if index < len(self.window.panes):
+            tab_cnt = self.window.panes[index].tab_widget.count()
+        else:
+            specs = getattr(self.window, "_extra_pane_specs", ())
+            tab_cnt = len(specs[index - 4].get("tabs", ())) if 0 <= index - 4 < len(specs) else 0
+        title = alias or f"패널 {index + 1}"
+        return f"#{index + 1} {_menu_text(title)} (탭 {tab_cnt}){pin_mark}"
 
     @staticmethod
     def _tab_alias(tab):
@@ -156,7 +200,8 @@ class WorkspaceUI:
                 for i, label in enumerate(("#1 · #2 함께 보기", "#3 · #4 함께 보기")):
                     action = menu.addAction(label)
                     action.triggered.connect(lambda checked=False, pair=i: self.window._switch_landscape_pane_pair(pair))
-            for i in range(4):
+            max_count = min(len(self.window.panes), getattr(self.window, "MAX_PANES", 4))
+            for i in range(max_count):
                 title = self.pane_alias(i) or "패널"
                 action = menu.addAction(f"#{i + 1} {_menu_text(title)}만 보기")
                 action.triggered.connect(lambda checked=False, index=i: self.window._switch_mobile_single_pane(index))
@@ -195,6 +240,43 @@ class WorkspaceUI:
             action.setChecked(page is tab)
             action.setToolTip(page.current_path)
             action.triggered.connect(lambda checked=False, p=page: self._select_tab(pane, p))
+        if hasattr(self.window, "swap_pane_into_slot") and getattr(self.window, "MAX_PANES", 4) > 4:
+            swap_menu = menu.addMenu("이 자리에 다른 패널 보기 (스왑)")
+            visible_slots = list(getattr(self.window, "slot_map", [0, 1, 2, 3]))
+            cur_mode = getattr(self.window, "current_layout_mode", "quad")
+            if cur_mode in ("quad", "4h"):
+                on_screen = [idx for idx in visible_slots if idx != pane.pane_index]
+                bg_list = [idx for idx in range(self.window.MAX_PANES) if idx not in visible_slots]
+                if on_screen:
+                    swap_menu.addSection("현재 화면 패널 (위치 맞교환)")
+                    for idx in on_screen:
+                        alias = self._display_pane_label(idx)
+                        act = swap_menu.addAction(alias)
+                        act.triggered.connect(
+                            lambda checked=False, c=pane.pane_index, t=idx: self.window.swap_pane_into_slot(c, t)
+                        )
+                if bg_list:
+                    swap_menu.addSeparator()
+                    swap_menu.addSection("백그라운드 패널 (이 자리로 호출)")
+                    for idx in bg_list:
+                        alias = self._display_pane_label(idx)
+                        act = swap_menu.addAction(alias)
+                        act.triggered.connect(
+                            lambda checked=False, c=pane.pane_index, t=idx: self.window.swap_pane_into_slot(c, t)
+                        )
+                if visible_slots not in ([0, 1, 2, 3], [4, 5, 6, 7]):
+                    swap_menu.addSeparator()
+                    act_reset = swap_menu.addAction("기본 보드 배치(#1~#4)로 정렬")
+                    act_reset.triggered.connect(lambda: self.window.set_board(0))
+            else:
+                for idx in range(self.window.MAX_PANES):
+                    if idx == pane.pane_index:
+                        continue
+                    alias = self._display_pane_label(idx)
+                    act = swap_menu.addAction(alias)
+                    act.triggered.connect(
+                        lambda checked=False, t=idx: self.window.focus_logical_pane(t)
+                    )
         self._add_density_action(menu, pane)
         focused = self.focus_state is not None
         action = menu.addAction("원래 분할로 복원" if focused else "이 패널만 보기")

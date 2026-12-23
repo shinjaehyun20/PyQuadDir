@@ -64,6 +64,42 @@ def details_row(path, size, stamp):
     return (str(path), name, modified, kind, size, folder, stamp, suffix)
 
 
+def dedupe_search_roots(paths):
+    """존재하는 폴더 목록에서 중복 및 상위/하위 포함 경로를 병합해 반환한다."""
+    candidates = []
+    seen_real = set()
+    for raw in paths or ():
+        if not raw:
+            continue
+        p_str = os.path.abspath(str(raw))
+        if not os.path.isdir(p_str):
+            continue
+        try:
+            real_norm = os.path.normcase(os.path.realpath(p_str))
+        except OSError:
+            continue
+        if real_norm in seen_real:
+            continue
+        seen_real.add(real_norm)
+        candidates.append((len(Path(real_norm).parts), real_norm, p_str))
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    kept = []
+    kept_real = []
+    for _, real_norm, p_str in candidates:
+        nested = False
+        for parent_real in kept_real:
+            try:
+                if os.path.commonpath([parent_real, real_norm]) == parent_real:
+                    nested = True
+                    break
+            except ValueError:
+                continue
+        if not nested:
+            kept.append(p_str)
+            kept_real.append(real_norm)
+    return kept
+
+
 def search(root, selected, options, read_text, text_types, stop, emit, *, details=False, indexing=False):
     mode = options.get("scope", 1)
     hidden = options.get("hidden", False)
@@ -75,6 +111,7 @@ def search(root, selected, options, read_text, text_types, stop, emit, *, detail
     scanned = failures = matches = 0
     reason = ""
     batch = []
+    seen_files = set()
     tick = monotonic()
 
     def flush():
@@ -101,6 +138,10 @@ def search(root, selected, options, read_text, text_types, stop, emit, *, detail
                 return
         if content and not contains(path, content, read_text, stop):
             return
+        file_key = os.path.normcase(os.path.abspath(str(path)))
+        if file_key in seen_files:
+            return
+        seen_files.add(file_key)
         matches += 1
         if indexing:
             batch.append((str(path), info.st_size, info.st_mtime_ns))
@@ -164,6 +205,16 @@ def search(root, selected, options, read_text, text_types, stop, emit, *, detail
                     visit(path, os.path.basename(path), info)
             except OSError as exc:
                 failed(exc)
+    elif mode in (3, 4):
+        roots = dedupe_search_roots(options.get("roots") or [root])
+        for target_root in roots:
+            if stop.is_set():
+                break
+            if any(p.casefold().startswith(".pyquaddir-") for p in Path(target_root).parts):
+                continue
+            if any(is_reparse_or_symlink(p) for p in Path(target_root).parents):
+                continue
+            walk(target_root)
     elif not any(p.casefold().startswith(".pyquaddir-") for p in Path(root).parts) and not any(
             is_reparse_or_symlink(p) for p in Path(root).parents):
         walk(root)
@@ -386,6 +437,18 @@ class Results(QWidget):
 def start(win, pane, root, selected, options, api):
     options = dict(options)
     options.setdefault("hidden", win.show_hidden_files)
+    mode = options.get("scope", 1)
+    if mode in (3, 4) and not options.get("roots"):
+        if mode == 3:
+            options["roots"] = dedupe_search_roots(pane.get_all_tab_paths())
+        else:
+            if hasattr(win, "all_pane_tab_paths"):
+                options["roots"] = dedupe_search_roots(win.all_pane_tab_paths(include_dormant=True))
+            else:
+                panes = [p for p in getattr(win, "panes", (pane,)) if p.isVisible()] or list(
+                    getattr(win, "panes", (pane,))
+                )
+                options["roots"] = dedupe_search_roots([p for pn in panes for p in pn.get_all_tab_paths()])
     page = Results(win, pane, root, api["format_size"])
     index = pane.tab_widget.addTab(page, "검색 결과")
     pane.tab_widget.setCurrentIndex(index)
@@ -429,19 +492,42 @@ def prompt(win, api):
         line.setStyleSheet(f"color:{ink}; background:{fill}; border-radius:4px; padding:6px 8px;")
         return line
 
+    pane_roots = dedupe_search_roots(pane.get_all_tab_paths()) if hasattr(pane, "get_all_tab_paths") else dedupe_search_roots([root])
+    if hasattr(win, "all_pane_tab_paths"):
+        all_roots = dedupe_search_roots(win.all_pane_tab_paths(include_dormant=True))
+    else:
+        visible_panes = [p for p in getattr(win, "panes", (pane,)) if p.isVisible()] or list(getattr(win, "panes", (pane,)))
+        all_roots = dedupe_search_roots(
+            [p for pn in visible_panes for p in (pn.get_all_tab_paths() if hasattr(pn, "get_all_tab_paths") else ())]
+        )
+
     location = hint("검색 위치   " + display_path(str(root)))
     location.setToolTip(str(root))
     form.addRow(location)
     scope = QComboBox()
     scope.setObjectName("search_scope")
-    scope.addItems(["현재 폴더 안의 파일만", "현재 폴더와 모든 하위 폴더",
-                    f"선택한 항목 {len(selected)}개만 (폴더는 하위까지)"])
-    scope.setCurrentIndex(opts.get("scope", 1))
+    scope.addItems([
+        "현재 폴더 안의 파일만",
+        "현재 폴더와 모든 하위 폴더",
+        f"선택한 항목 {len(selected)}개만 (폴더는 하위까지)",
+        f"현재 패널의 열린 모든 탭 ({len(pane_roots)}개 폴더 · 하위 포함)",
+        f"전체 패널의 열린 모든 탭 ({len(all_roots)}개 폴더 · 하위 포함)",
+    ])
+    saved_scope = opts.get("scope", 1)
+    if not isinstance(saved_scope, int) or not (0 <= saved_scope < scope.count()):
+        saved_scope = 1
+    scope.setCurrentIndex(saved_scope)
 
     def show_scope(index):
         if index == 2:
             location.setText(f"검색 위치   선택한 파일 및 폴더 {len(selected)}개")
             location.setToolTip("\n".join(map(str, selected[:10])))
+        elif index == 3:
+            location.setText(f"검색 위치   현재 패널의 열린 탭 {len(pane_roots)}개 폴더 (하위 포함)")
+            location.setToolTip("\n".join(pane_roots[:10]))
+        elif index == 4:
+            location.setText(f"검색 위치   전체 패널의 열린 탭 {len(all_roots)}개 폴더 (하위 포함)")
+            location.setToolTip("\n".join(all_roots[:10]))
         else:
             location.setText("검색 위치   " + display_path(str(root)))
             location.setToolTip(str(root))
@@ -549,6 +635,17 @@ def prompt(win, api):
         if values["scope"] == 2 and not selected:
             error.setText("먼저 파일이나 폴더를 선택하세요.")
             return
+        if values["scope"] == 3 and not pane_roots:
+            error.setText("현재 패널에 검색할 수 있는 폴더 탭이 없습니다.")
+            return
+        if values["scope"] == 4 and not all_roots:
+            error.setText("전체 패널에 검색할 수 있는 폴더 탭이 없습니다.")
+            return
+        run_values = dict(values)
+        if values["scope"] == 3:
+            run_values["roots"] = pane_roots
+        elif values["scope"] == 4:
+            run_values["roots"] = all_roots
         name = save_name.text().strip()
         if name:
             try:
@@ -561,7 +658,7 @@ def prompt(win, api):
         term = values["name"]
         win.config["search_history"] = list(dict.fromkeys(([term] if term else []) + history))[:10]
         dialog.accept()
-        start(win, pane, root, selected, values, api)
+        start(win, pane, root, selected, run_values, api)
         win.save_config()
 
     buttons.accepted.connect(accept)

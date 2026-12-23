@@ -4,8 +4,14 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.6.6` (로컬 빌드)
+- **Source Version**: `v3.6.7` (로컬 빌드)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
+
+## v3.6.7 8패널 지연 생성·보드 전환·스왑·3×2/4×2 및 전체 탭 검색 (2026-12-23)
+
+- 지연 생성 8패널 엔진(`#1~#8`), `보드1 (#1~4)` / `보드2 (#5~8)` 전환(``Ctrl+` ``), `Ctrl+Alt+1~8` 패널 점프, 패널 헤더 드롭다운 `이 자리에 다른 패널 보기 (스왑)` 및 `4+4` 하위 호환 저장
+- `6분할 (3×2 격자)` (`Ctrl+7`), `8분할 (4×2 격자)` (`Ctrl+8`) 및 4/6/8패널·보드 2 업무 프리셋 검증/복원
+- `Ctrl+F` (`파일 찾기`)에 `현재 패널의 열린 모든 탭` / `전체 패널의 열린 모든 탭`(미생성 `#5~#8` 포함, 중복·상위/하위 경로 자동 병합) 추가
 
 ## v3.6.6 같은 패널 형제 탭 파일 드롭 및 패널 간 탭 이동 (2026-12-22)
 
