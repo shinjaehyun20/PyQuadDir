@@ -3167,15 +3167,18 @@ def run_pyqt6_app() -> None:
 
             header = self.horizontalHeader()
             header.setMinimumHeight(23)
-            header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+            header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
             header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
             header.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
             header.setSectionResizeMode(3, QHeaderView.ResizeMode.Interactive)
+            self.setColumnWidth(0, 260)
             self.setColumnWidth(1, 95)
             self.setColumnWidth(2, 105)
             self.setColumnWidth(3, 142)
             header.setSortIndicatorShown(True)
             if hasattr(self, "metaObject"):
+                header.setStretchLastSection(False)
+                header.setMinimumSectionSize(45)
                 from PyQt6.QtWidgets import QStyledItemDelegate
 
                 class DateDelegate(QStyledItemDelegate):
@@ -3201,10 +3204,35 @@ def run_pyqt6_app() -> None:
             self._drag_paths: List[str] = []
             self._pressed_row: int = -1
 
+        def _apply_name_column_width(self, *, force: bool = False) -> None:
+            if not hasattr(self, "metaObject"):
+                return
+            if not force and getattr(self, "_user_resizing_columns", False):
+                return
+            tab = getattr(self, "dir_tab", None)
+            win = getattr(tab, "main_window", None)
+            if win is None:
+                return
+            saved_name = win.config.get("name_column_width")
+            if isinstance(saved_name, int) and not isinstance(saved_name, bool) and saved_name >= 120:
+                target = max(120, min(saved_name, 1200))
+            else:
+                width = self.viewport().width()
+                if width <= 0:
+                    return
+                if not force and width == getattr(self, "_last_name_vp_width", None):
+                    return
+                self._last_name_vp_width = width
+                visible_others = sum(self.columnWidth(i) for i in (1, 2, 3) if not self.isColumnHidden(i))
+                target = max(180, width - visible_others - 2)
+            if self.columnWidth(0) != target:
+                self.setColumnWidth(0, target)
+
         def resizeEvent(self, event) -> None:
             super().resizeEvent(event)
             if hasattr(self, "_column_tier"):
                 self.apply_responsive_columns(self._column_tier)
+            self._apply_name_column_width()
 
         def apply_responsive_columns(self, viewport_tier: str) -> None:
             self._column_tier = viewport_tier
@@ -3216,6 +3244,7 @@ def run_pyqt6_app() -> None:
                 else:
                     density = "narrow_pane" if width < 425 else "medium_pane"
             if density == getattr(self, "_column_density", None):
+                self._apply_name_column_width()
                 return
             self._column_density = density
             size, kind, date = {
@@ -3237,6 +3266,7 @@ def run_pyqt6_app() -> None:
                         if isinstance(value, list) and len(value) == 2 and isinstance(value[1], int):
                             self.setColumnWidth(i, max(45, min(value[1], 800)))
                             self.setColumnHidden(i, not value[0])
+            self._apply_name_column_width(force=True)
 
         def selectAll(self) -> None:
             self.clearSelection()
@@ -7397,15 +7427,28 @@ def run_pyqt6_app() -> None:
             saved_board = int(self.config.get("viewport_board", 0) or 0) if str(self.config.get("viewport_board", 0)).lstrip("-").isdigit() else 0
             self.active_board: int = 1 if saved_board == 1 else (0 if saved_board == 0 else -1)
             raw_slots = self.config.get("viewport_slot_map")
-            if (
+            valid_slots = (
                 isinstance(raw_slots, list)
                 and len(raw_slots) == 4
                 and len(set(raw_slots)) == 4
                 and all(type(x) is int and 0 <= x < self.MAX_PANES for x in raw_slots)
+            )
+            raw_grid = self.config.get("viewport_grid_order")
+            if (
+                isinstance(raw_grid, list)
+                and len(raw_grid) == self.MAX_PANES
+                and set(raw_grid) == set(range(self.MAX_PANES))
+                and all(type(x) is int for x in raw_grid)
             ):
-                self.slot_map: List[int] = list(raw_slots)
+                self.grid_order: List[int] = list(raw_grid)
+            elif valid_slots:
+                rest = [i for i in range(self.MAX_PANES) if i not in raw_slots]
+                self.grid_order = (rest + list(raw_slots)) if self.active_board == 1 else (list(raw_slots) + rest)
             else:
-                self.slot_map = [4, 5, 6, 7] if self.active_board == 1 else [0, 1, 2, 3]
+                self.grid_order = list(range(self.MAX_PANES))
+            self.slot_map: List[int] = (
+                list(self.grid_order[4:8]) if self.active_board == 1 else list(self.grid_order[0:4])
+            )
             widths = self.config.get("four_column_widths")
             self.four_column_widths = (
                 widths if isinstance(widths, list) and len(widths) == 4
@@ -7640,18 +7683,23 @@ def run_pyqt6_app() -> None:
             if mode == "4h":
                 return list(self.slot_map)
             if mode == "3x2":
-                return [0, 1, 2, 3, 4, 5]
+                return list(self.grid_order[:6])
             if mode == "4x2":
-                return [0, 1, 2, 3, 4, 5, 6, 7]
+                return list(self.grid_order[:8])
             if mode == "2h":
                 v_tier = getattr(self, "viewport_tier", "desktop")
                 idx_a = 2 if (v_tier == "mobile_landscape" and getattr(self, "landscape_pair_index", 0) == 1) else 0
-                return [idx_a, idx_a + 1]
+                return list(self.grid_order[idx_a : idx_a + 2])
             if mode == "2v":
-                return [0, 1]
+                return list(self.grid_order[:2])
             if mode in ("3_left", "3_top"):
-                return [0, 1, 2]
+                return list(self.grid_order[:3])
             return [self.active_pane_index]
+
+        def _sync_slot_map_from_grid(self) -> None:
+            self.slot_map = (
+                list(self.grid_order[4:8]) if self.active_board == 1 else list(self.grid_order[0:4])
+            )
 
         def _enforce_active_pane_visible(self, prev_slots: Optional[List[int]] = None) -> None:
             visible = self._visible_pane_indices()
@@ -7671,11 +7719,11 @@ def run_pyqt6_app() -> None:
 
         def set_board(self, board_index: int) -> None:
             board = 1 if int(board_index) == 1 else 0
-            prev_slots = list(self.slot_map)
-            if board == 1:
-                self.ensure_pane(7)
+            prev_slots = list(self._visible_pane_indices())
             self.active_board = board
-            self.slot_map = [4, 5, 6, 7] if board == 1 else [0, 1, 2, 3]
+            self._sync_slot_map_from_grid()
+            if max(self.slot_map) >= len(self.panes):
+                self.ensure_pane(max(self.slot_map))
             if self.current_layout_mode in ("quad", "4h"):
                 self.set_layout_mode(self.current_layout_mode, remember_desktop=False, prev_slots=prev_slots)
             elif self.current_layout_mode == "single":
@@ -7688,22 +7736,29 @@ def run_pyqt6_app() -> None:
             self._update_board_buttons()
             self.save_config()
 
+        def reset_grid_order(self) -> None:
+            self.grid_order = list(range(self.MAX_PANES))
+            self.active_board = 0
+            self._sync_slot_map_from_grid()
+            if self.current_layout_mode in ("quad", "4h", "3x2", "4x2", "2h", "2v", "3_left", "3_top"):
+                self.set_layout_mode(self.current_layout_mode, remember_desktop=False)
+            self._update_board_buttons()
+            self.save_config()
+
         def swap_pane_into_slot(self, current_pane_index: int, target_pane_index: int) -> None:
             if not (0 <= target_pane_index < self.MAX_PANES) or current_pane_index == target_pane_index:
                 return
-            prev_slots = list(self.slot_map)
+            prev_slots = list(self._visible_pane_indices())
             self.ensure_pane(max(current_pane_index, target_pane_index))
-            if self.current_layout_mode in ("quad", "4h"):
-                new_map = list(self.slot_map)
-                if current_pane_index in new_map:
-                    cur_pos = new_map.index(current_pane_index)
-                    if target_pane_index in new_map:
-                        tgt_pos = new_map.index(target_pane_index)
-                        new_map[cur_pos], new_map[tgt_pos] = new_map[tgt_pos], new_map[cur_pos]
-                    else:
-                        new_map[cur_pos] = target_pane_index
-                if len(set(new_map)) == len(new_map):
-                    self.slot_map = new_map
+            if self.current_layout_mode in ("quad", "4h", "3x2", "4x2"):
+                order = list(self.grid_order)
+                if current_pane_index in order and target_pane_index in order:
+                    cur_pos = order.index(current_pane_index)
+                    tgt_pos = order.index(target_pane_index)
+                    order[cur_pos], order[tgt_pos] = order[tgt_pos], order[cur_pos]
+                    self.grid_order = order
+                self._sync_slot_map_from_grid()
+                if self.current_layout_mode in ("quad", "4h") and self.active_board != 1:
                     if self.slot_map == [0, 1, 2, 3]:
                         self.active_board = 0
                     elif self.slot_map == [4, 5, 6, 7]:
@@ -7711,7 +7766,14 @@ def run_pyqt6_app() -> None:
                     else:
                         self.active_board = -1
                 self.set_layout_mode(self.current_layout_mode, remember_desktop=False, prev_slots=prev_slots)
-                self._set_active_pane(target_pane_index)
+                if self.current_layout_mode in ("quad", "4h"):
+                    self._set_active_pane(target_pane_index)
+                else:
+                    visible = self._visible_pane_indices()
+                    if current_pane_index in visible:
+                        self._set_active_pane(current_pane_index)
+                    elif target_pane_index in visible:
+                        self._set_active_pane(target_pane_index)
                 self._enforce_active_pane_visible(prev_slots)
                 self._update_board_buttons()
                 self.save_config()
@@ -7793,8 +7855,9 @@ def run_pyqt6_app() -> None:
                 "active_pane_v2": self.active_pane_index,
                 "viewport_board": self.active_board,
                 "viewport_slot_map": list(self.slot_map),
+                "viewport_grid_order": list(self.grid_order),
                 **({"workspace_ui": self.workspace_ui.snapshot()} if getattr(self, "workspace_ui", None) else {}),
-                **{k: self.config[k] for k in ("search_options", "search_history", "columns", "folders_first") if k in self.config},
+                **{k: self.config[k] for k in ("search_options", "search_history", "columns", "name_column_width", "folders_first") if k in self.config},
                 "favorites_visible": bool(self.favorites_visible),
                 "pane_tabs": pane_tabs,
                 "pane_active_tab_indices": pane_active_tab_indices,
@@ -9015,14 +9078,15 @@ def run_pyqt6_app() -> None:
                         self.panes[idx].show()
 
                 elif mode == "3x2":
-                    self.ensure_pane(5)
+                    order = list(self.grid_order[:6])
+                    self.ensure_pane(max(order))
                     self.main_splitter.setOrientation(Qt.Orientation.Vertical)
                     self.top_splitter.setOrientation(Qt.Orientation.Horizontal)
                     self.bottom_splitter.setOrientation(Qt.Orientation.Horizontal)
-                    for idx in (0, 1, 2):
+                    for idx in order[:3]:
                         self.top_splitter.addWidget(self.panes[idx])
                         self.panes[idx].show()
-                    for idx in (3, 4, 5):
+                    for idx in order[3:6]:
                         self.bottom_splitter.addWidget(self.panes[idx])
                         self.panes[idx].show()
                     self.main_splitter.addWidget(self.top_splitter)
@@ -9031,14 +9095,15 @@ def run_pyqt6_app() -> None:
                     self.bottom_splitter.show()
 
                 elif mode == "4x2":
+                    order = list(self.grid_order[:8])
                     self.ensure_pane(7)
                     self.main_splitter.setOrientation(Qt.Orientation.Vertical)
                     self.top_splitter.setOrientation(Qt.Orientation.Horizontal)
                     self.bottom_splitter.setOrientation(Qt.Orientation.Horizontal)
-                    for idx in (0, 1, 2, 3):
+                    for idx in order[:4]:
                         self.top_splitter.addWidget(self.panes[idx])
                         self.panes[idx].show()
-                    for idx in (4, 5, 6, 7):
+                    for idx in order[4:8]:
                         self.bottom_splitter.addWidget(self.panes[idx])
                         self.panes[idx].show()
                     self.main_splitter.addWidget(self.top_splitter)
@@ -9058,40 +9123,49 @@ def run_pyqt6_app() -> None:
                 elif mode == "2h":
                     self.main_splitter.setOrientation(Qt.Orientation.Horizontal)
                     idx_a = 2 if (v_tier == "mobile_landscape" and getattr(self, "landscape_pair_index", 0) == 1) else 0
-                    idx_b = idx_a + 1
-                    self.main_splitter.addWidget(self.panes[idx_a])
-                    self.main_splitter.addWidget(self.panes[idx_b])
-                    self.panes[idx_a].show()
-                    self.panes[idx_b].show()
+                    pair = list(self.grid_order[idx_a : idx_a + 2])
+                    if max(pair) >= len(self.panes):
+                        self.ensure_pane(max(pair))
+                    for idx in pair:
+                        self.main_splitter.addWidget(self.panes[idx])
+                        self.panes[idx].show()
 
                 elif mode == "2v":
                     self.main_splitter.setOrientation(Qt.Orientation.Vertical)
-                    self.main_splitter.addWidget(self.panes[0])
-                    self.main_splitter.addWidget(self.panes[1])
-                    self.panes[0].show()
-                    self.panes[1].show()
+                    pair = list(self.grid_order[:2])
+                    if max(pair) >= len(self.panes):
+                        self.ensure_pane(max(pair))
+                    for idx in pair:
+                        self.main_splitter.addWidget(self.panes[idx])
+                        self.panes[idx].show()
 
                 elif mode == "3_left":
                     self.main_splitter.setOrientation(Qt.Orientation.Horizontal)
                     self.bottom_splitter.setOrientation(Qt.Orientation.Vertical)
-                    self.bottom_splitter.addWidget(self.panes[1])
-                    self.bottom_splitter.addWidget(self.panes[2])
-                    self.main_splitter.addWidget(self.panes[0])
+                    trio = list(self.grid_order[:3])
+                    if max(trio) >= len(self.panes):
+                        self.ensure_pane(max(trio))
+                    self.bottom_splitter.addWidget(self.panes[trio[1]])
+                    self.bottom_splitter.addWidget(self.panes[trio[2]])
+                    self.main_splitter.addWidget(self.panes[trio[0]])
                     self.main_splitter.addWidget(self.bottom_splitter)
                     self.bottom_splitter.show()
-                    for i in (0, 1, 2):
-                        self.panes[i].show()
+                    for idx in trio:
+                        self.panes[idx].show()
 
                 elif mode == "3_top":
                     self.main_splitter.setOrientation(Qt.Orientation.Vertical)
                     self.bottom_splitter.setOrientation(Qt.Orientation.Horizontal)
-                    self.bottom_splitter.addWidget(self.panes[1])
-                    self.bottom_splitter.addWidget(self.panes[2])
-                    self.main_splitter.addWidget(self.panes[0])
+                    trio = list(self.grid_order[:3])
+                    if max(trio) >= len(self.panes):
+                        self.ensure_pane(max(trio))
+                    self.bottom_splitter.addWidget(self.panes[trio[1]])
+                    self.bottom_splitter.addWidget(self.panes[trio[2]])
+                    self.main_splitter.addWidget(self.panes[trio[0]])
                     self.main_splitter.addWidget(self.bottom_splitter)
                     self.bottom_splitter.show()
-                    for i in (0, 1, 2):
-                        self.panes[i].show()
+                    for idx in trio:
+                        self.panes[idx].show()
 
                 elif mode == "single":
                     self.main_splitter.setOrientation(Qt.Orientation.Horizontal)

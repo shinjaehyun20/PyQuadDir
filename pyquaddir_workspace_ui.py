@@ -3,8 +3,169 @@
 from collections import defaultdict, deque
 import os
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QInputDialog, QLineEdit, QMainWindow, QMenu, QToolButton
+from PyQt6.QtCore import QEvent, QMimeData, QObject, Qt
+from PyQt6.QtGui import QDrag
+from PyQt6.QtWidgets import QApplication, QInputDialog, QLineEdit, QMainWindow, QMenu, QToolButton
+
+
+PANE_SWAP_MIME = "application/x-pyquaddir-pane-index"
+_BASE_HEADER_STYLE = (
+    "QToolButton#WorkspacePaneMenu { background: #2563eb; color: white; "
+    "border: 1px solid #60a5fa; border-radius: 5px; min-height: 28px; "
+    "padding: 4px 10px; font-size: 12.5px; font-weight: 600; }"
+    "QToolButton#WorkspacePaneMenu:hover, QToolButton#WorkspacePaneMenu:focus { background: #1d4ed8; }"
+    "QToolButton#WorkspacePaneMenu::menu-indicator { image: none; width: 0px; }"
+)
+_DROP_HEADER_STYLE = (
+    "QToolButton#WorkspacePaneMenu { background: #15803d; color: white; "
+    "border: 2px solid #22c55e; border-radius: 5px; min-height: 28px; "
+    "padding: 4px 10px; font-size: 12.5px; font-weight: 600; }"
+    "QToolButton#WorkspacePaneMenu::menu-indicator { image: none; width: 0px; }"
+)
+
+
+def _extract_pane_swap_index(mime_data):
+    if mime_data is None or not mime_data.hasFormat(PANE_SWAP_MIME):
+        return None
+    raw = bytes(mime_data.data(PANE_SWAP_MIME)).decode("ascii", errors="ignore").strip()
+    if not raw.isdigit():
+        return None
+    return int(raw)
+
+
+class _DraggablePaneHeaderButton(QToolButton):
+    """클릭 시 메뉴를 열고, 드래그 시 다른 패널과 위치를 맞교환하는 패널 헤더 버튼."""
+
+    def __init__(self, pane, ui):
+        super().__init__(pane)
+        self._pane = pane
+        self._ui = ui
+        self._press_pos = None
+        self._dragging = False
+        self.setAcceptDrops(True)
+        self.setStyleSheet(_BASE_HEADER_STYLE)
+
+    def set_drop_highlight(self, active: bool) -> None:
+        self.setStyleSheet(_DROP_HEADER_STYLE if active else _BASE_HEADER_STYLE)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            self._dragging = False
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (event.buttons() & Qt.MouseButton.LeftButton) and self._press_pos is not None:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            threshold = max(8, QApplication.startDragDistance())
+            if not self._dragging and (pos - self._press_pos).manhattanLength() >= threshold:
+                self._dragging = True
+                self._press_pos = None
+                mime = QMimeData()
+                mime.setData(PANE_SWAP_MIME, str(self._pane.pane_index).encode("ascii"))
+                drag = QDrag(self)
+                drag.setMimeData(mime)
+                try:
+                    pix = self.grab()
+                    if not pix.isNull():
+                        drag.setPixmap(pix)
+                        drag.setHotSpot(pix.rect().center())
+                except Exception:
+                    pass
+                drag.exec(Qt.DropAction.MoveAction)
+                self._dragging = False
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            was_dragging = self._dragging
+            had_press = self._press_pos is not None
+            self._press_pos = None
+            self._dragging = False
+            if had_press and not was_dragging and self.rect().contains(pos):
+                self.showMenu()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def dragEnterEvent(self, event):
+        src_idx = _extract_pane_swap_index(event.mimeData())
+        if src_idx is not None and src_idx != self._pane.pane_index:
+            self.set_drop_highlight(True)
+            event.setDropAction(Qt.DropAction.MoveAction)
+            event.accept()
+            return
+        event.ignore()
+
+    def dragMoveEvent(self, event):
+        src_idx = _extract_pane_swap_index(event.mimeData())
+        if src_idx is not None and src_idx != self._pane.pane_index:
+            event.setDropAction(Qt.DropAction.MoveAction)
+            event.accept()
+            return
+        event.ignore()
+
+    def dragLeaveEvent(self, event):
+        self.set_drop_highlight(False)
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event):
+        self.set_drop_highlight(False)
+        src_idx = _extract_pane_swap_index(event.mimeData())
+        if src_idx is not None and src_idx != self._pane.pane_index:
+            event.setDropAction(Qt.DropAction.MoveAction)
+            event.accept()
+            self._ui.window.swap_pane_into_slot(src_idx, self._pane.pane_index)
+            return
+        event.ignore()
+
+
+class _PaneSwapDropFilter(QObject):
+    """PANE_SWAP_MIME 드래그만 가로채 패널 위치를 맞교환하고, 파일 URL 드래그는 통과시킨다."""
+
+    def __init__(self, pane, ui):
+        super().__init__(pane)
+        self._pane = pane
+        self._ui = ui
+
+    def eventFilter(self, obj, event):
+        etype = event.type()
+        if etype not in (
+            QEvent.Type.DragEnter,
+            QEvent.Type.DragMove,
+            QEvent.Type.DragLeave,
+            QEvent.Type.Drop,
+        ):
+            return False
+        btn = self._ui.header_buttons.get(self._pane.pane_index)
+        if etype == QEvent.Type.DragLeave:
+            if btn is not None and hasattr(btn, "set_drop_highlight"):
+                btn.set_drop_highlight(False)
+            return False
+        src_idx = _extract_pane_swap_index(event.mimeData())
+        if src_idx is None:
+            return False
+        if src_idx == self._pane.pane_index:
+            event.ignore()
+            return True
+        if etype in (QEvent.Type.DragEnter, QEvent.Type.DragMove):
+            if btn is not None and hasattr(btn, "set_drop_highlight"):
+                btn.set_drop_highlight(True)
+            event.setDropAction(Qt.DropAction.MoveAction)
+            event.accept()
+            return True
+        if etype == QEvent.Type.Drop:
+            if btn is not None and hasattr(btn, "set_drop_highlight"):
+                btn.set_drop_highlight(False)
+            event.setDropAction(Qt.DropAction.MoveAction)
+            event.accept()
+            self._ui.window.swap_pane_into_slot(src_idx, self._pane.pane_index)
+            return True
+        return False
 
 
 def _name(value):
@@ -136,16 +297,8 @@ class WorkspaceUI:
 
     def _install_header(self, pane):
         header = pane.layout().itemAt(0).layout()
-        button = QToolButton(pane)
+        button = _DraggablePaneHeaderButton(pane, self)
         button.setObjectName("WorkspacePaneMenu")
-        button.setStyleSheet(
-            "QToolButton#WorkspacePaneMenu { background: #2563eb; color: white; "
-            "border: 1px solid #60a5fa; border-radius: 5px; min-height: 28px; "
-            "padding: 4px 10px; font-size: 12.5px; font-weight: 600; }"
-            "QToolButton#WorkspacePaneMenu:hover, QToolButton#WorkspacePaneMenu:focus { background: #1d4ed8; }"
-            "QToolButton#WorkspacePaneMenu::menu-indicator { image: none; width: 0px; }"
-        )
-        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(button)
         button.workspace_menu = menu
         button.setMenu(menu)
@@ -153,6 +306,11 @@ class WorkspaceUI:
         header.replaceWidget(pane.badge_label, button)
         pane.badge_label.hide()
         self.header_buttons[pane.pane_index] = button
+        pane.setAcceptDrops(True)
+        swap_filter = _PaneSwapDropFilter(pane, self)
+        pane._pane_swap_drop_filter = swap_filter
+        pane.installEventFilter(swap_filter)
+        pane.tab_widget.tabBar().installEventFilter(swap_filter)
 
         restore = QToolButton(pane)
         restore.setText("분할 복원")
@@ -188,7 +346,7 @@ class WorkspaceUI:
         display = button.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight, 110)
         button.setText(_menu_text(display) + " ▼")
         button.setAccessibleName(f"{pane.pane_title} 메뉴")
-        button.setToolTip(f"{pane.pane_title} (#{i + 1})\n패널·탭 이름, 탭 목록, 집중 보기")
+        button.setToolTip(f"{pane.pane_title} (#{i + 1})\n클릭: 메뉴 · 드래그: 다른 패널과 위치 맞교환")
 
         if pinned:
             button.setToolTip(button.toolTip() + "\n납품 폴더 · " + str(delivery.get("path", "")))
@@ -264,10 +422,51 @@ class WorkspaceUI:
                         act.triggered.connect(
                             lambda checked=False, c=pane.pane_index, t=idx: self.window.swap_pane_into_slot(c, t)
                         )
-                if visible_slots not in ([0, 1, 2, 3], [4, 5, 6, 7]):
+                if list(getattr(self.window, "grid_order", list(range(self.window.MAX_PANES)))) != list(range(self.window.MAX_PANES)):
                     swap_menu.addSeparator()
-                    act_reset = swap_menu.addAction("기본 보드 배치(#1~#4)로 정렬")
-                    act_reset.triggered.connect(lambda: self.window.set_board(0))
+                    act_reset = swap_menu.addAction("기본 패널 순서(#1~#8)로 정렬")
+                    act_reset.triggered.connect(self.window.reset_grid_order)
+            elif cur_mode in ("3x2", "4x2"):
+                visible = list(self.window._visible_pane_indices())
+                cur_idx = pane.pane_index
+                if cur_idx in visible:
+                    pos = visible.index(cur_idx)
+                    if pos > 0:
+                        prev_idx = visible[pos - 1]
+                        act_prev = swap_menu.addAction(f"◀ 이전 칸과 바꾸기 ({self._display_pane_label(prev_idx)})")
+                        act_prev.triggered.connect(
+                            lambda checked=False, c=cur_idx, t=prev_idx: self.window.swap_pane_into_slot(c, t)
+                        )
+                    if pos < len(visible) - 1:
+                        next_idx = visible[pos + 1]
+                        act_next = swap_menu.addAction(f"▶ 다음 칸과 바꾸기 ({self._display_pane_label(next_idx)})")
+                        act_next.triggered.connect(
+                            lambda checked=False, c=cur_idx, t=next_idx: self.window.swap_pane_into_slot(c, t)
+                        )
+                    swap_menu.addSeparator()
+                on_screen = [idx for idx in visible if idx != cur_idx]
+                bg_list = [idx for idx in range(self.window.MAX_PANES) if idx not in visible]
+                if on_screen:
+                    swap_menu.addSection("현재 화면 패널 (위치 맞교환)")
+                    for idx in on_screen:
+                        alias = self._display_pane_label(idx)
+                        act = swap_menu.addAction(alias)
+                        act.triggered.connect(
+                            lambda checked=False, c=cur_idx, t=idx: self.window.swap_pane_into_slot(c, t)
+                        )
+                if bg_list:
+                    swap_menu.addSeparator()
+                    swap_menu.addSection("백그라운드 패널 (이 자리로 호출)")
+                    for idx in bg_list:
+                        alias = self._display_pane_label(idx)
+                        act = swap_menu.addAction(alias)
+                        act.triggered.connect(
+                            lambda checked=False, c=cur_idx, t=idx: self.window.swap_pane_into_slot(c, t)
+                        )
+                if list(getattr(self.window, "grid_order", list(range(self.window.MAX_PANES)))) != list(range(self.window.MAX_PANES)):
+                    swap_menu.addSeparator()
+                    act_reset = swap_menu.addAction("기본 패널 순서(#1~#8)로 정렬")
+                    act_reset.triggered.connect(self.window.reset_grid_order)
             else:
                 for idx in range(self.window.MAX_PANES):
                     if idx == pane.pane_index:

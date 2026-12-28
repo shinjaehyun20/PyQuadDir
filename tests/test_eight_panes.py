@@ -175,15 +175,111 @@ with tempfile.TemporaryDirectory(prefix="eight_panes_") as tmp:
             app.processEvents()
             assert win.slot_map == [3, 1, 6, 0], win.slot_map
 
-            # 7. 3x2 (6분할) 및 4x2 (8분할) 레이아웃 + 스플리터 열 수 검증
+            # 7. 3x2 (6분할) 및 4x2 (8분할) 레이아웃 + 스플리터 열 수 + 순서 맞교환/저장/초기화 검증
             win.set_layout_mode("3x2")
             app.processEvents()
             assert win.top_splitter.count() == 3 and win.bottom_splitter.count() == 3
+            win.swap_pane_into_slot(5, 1)
+            app.processEvents()
+            assert win.grid_order[:6] == [0, 5, 2, 3, 4, 1], win.grid_order
+            assert win.top_splitter.widget(1) is win.panes[5]
+            assert win.bottom_splitter.widget(2) is win.panes[1]
+            # 백그라운드 패널(#7)을 3x2 자리로 호출
+            win.swap_pane_into_slot(2, 6)
+            app.processEvents()
+            assert win.grid_order[:6] == [0, 5, 6, 3, 4, 1], win.grid_order
+            assert win.top_splitter.widget(2) is win.panes[6]
+            saved_grid = json.loads((profile / "qdir_config.json").read_text(encoding="utf-8"))
+            assert saved_grid["viewport_grid_order"] == win.grid_order
+
+            # 4x2 맞교환 및 기본 순서 복원
             win.set_layout_mode("4x2")
             app.processEvents()
             assert win.top_splitter.count() == 4 and win.bottom_splitter.count() == 4
             for i in range(8):
                 assert not win.panes[i].isHidden(), f"pane {{i}} should be visible in 4x2"
+            win.swap_pane_into_slot(0, 7)
+            app.processEvents()
+            assert win.top_splitter.widget(0) is win.panes[7]
+            assert win.bottom_splitter.widget(3) is win.panes[0]
+            win.reset_grid_order()
+            app.processEvents()
+            assert win.grid_order == [0, 1, 2, 3, 4, 5, 6, 7]
+            assert win.top_splitter.widget(0) is win.panes[0]
+
+            # 8. 헤더 버튼 드래그 앤 드롭으로 패널 맞교환 검증 (파일 URL 드래그 비충돌 포함)
+            from PyQt6.QtCore import QMimeData, QPointF, Qt, QUrl
+            from PyQt6.QtGui import QDragEnterEvent, QDropEvent
+            from pyquaddir_workspace_ui import PANE_SWAP_MIME
+
+            win.set_layout_mode("3x2")
+            app.processEvents()
+            btn_0 = win.workspace_ui.header_buttons[0]
+            btn_5 = win.workspace_ui.header_buttons[5]
+            mime_swap = QMimeData()
+            mime_swap.setData(PANE_SWAP_MIME, b"5")
+
+            # 자기 자신 드롭 무시
+            ev_self = QDragEnterEvent(btn_5.rect().center(), Qt.DropAction.MoveAction, mime_swap, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            btn_5.dragEnterEvent(ev_self)
+            assert not ev_self.isAccepted()
+
+            # #6 헤더 → #1 헤더 드롭 맞교환
+            ev_enter = QDragEnterEvent(btn_0.rect().center(), Qt.DropAction.MoveAction, mime_swap, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            btn_0.dragEnterEvent(ev_enter)
+            assert ev_enter.isAccepted()
+            ev_drop = QDropEvent(QPointF(btn_0.rect().center()), Qt.DropAction.MoveAction, mime_swap, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            btn_0.dropEvent(ev_drop)
+            app.processEvents()
+            assert win.grid_order[:6] == [5, 1, 2, 3, 4, 0], win.grid_order
+            assert win.top_splitter.widget(0) is win.panes[5]
+
+            # #1 본문(ExplorerPane 이벤트 필터)으로 #2 드래그 드롭 맞교환
+            mime_swap2 = QMimeData()
+            mime_swap2.setData(PANE_SWAP_MIME, b"1")
+            pane5 = win.panes[5]
+            ev_body_enter = QDragEnterEvent(pane5.rect().center(), Qt.DropAction.MoveAction, mime_swap2, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            assert pane5._pane_swap_drop_filter.eventFilter(pane5, ev_body_enter) is True
+            assert ev_body_enter.isAccepted()
+            ev_body_drop = QDropEvent(QPointF(pane5.rect().center()), Qt.DropAction.MoveAction, mime_swap2, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            assert pane5._pane_swap_drop_filter.eventFilter(pane5, ev_body_drop) is True
+            app.processEvents()
+            assert win.grid_order[:6] == [1, 5, 2, 3, 4, 0], win.grid_order
+
+            # 일반 파일 URL 드래그는 가로채지 않음
+            mime_file = QMimeData()
+            mime_file.setUrls([QUrl.fromLocalFile(str(dirs[0]))])
+            ev_file = QDragEnterEvent(pane5.rect().center(), Qt.DropAction.CopyAction, mime_file, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            assert pane5._pane_swap_drop_filter.eventFilter(pane5, ev_file) is False
+
+            # 9. 교차 레이아웃 순서 유지: 3x2에서 바꾼 순서가 quad(4분할) / 2h / 3_left 전환 후에도 유지
+            # 현재 grid_order[:6] == [1, 5, 2, 3, 4, 0]
+            win.set_layout_mode("quad")
+            app.processEvents()
+            assert win.slot_map == [1, 5, 2, 3], win.slot_map
+            assert win.top_splitter.widget(0) is win.panes[1]
+            assert win.top_splitter.widget(1) is win.panes[5]
+            assert win.bottom_splitter.widget(0) is win.panes[2]
+            assert win.bottom_splitter.widget(1) is win.panes[3]
+
+            win.set_layout_mode("2h")
+            app.processEvents()
+            assert win.main_splitter.widget(0) is win.panes[1]
+            assert win.main_splitter.widget(1) is win.panes[5]
+
+            win.set_layout_mode("3_left")
+            app.processEvents()
+            assert win.main_splitter.widget(0) is win.panes[1]
+            assert win.bottom_splitter.widget(0) is win.panes[5]
+            assert win.bottom_splitter.widget(1) is win.panes[2]
+
+            win.set_board(1)
+            app.processEvents()
+            assert win.slot_map == [4, 0, 6, 7], win.slot_map
+            win.reset_grid_order()
+            app.processEvents()
+            assert win.grid_order == [0, 1, 2, 3, 4, 5, 6, 7]
+            assert win.slot_map == [0, 1, 2, 3]
         except Exception as exc:
             errors.append(repr(exc))
         finally:

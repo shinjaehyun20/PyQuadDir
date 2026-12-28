@@ -272,6 +272,49 @@ def install(win, icon):
     QShortcut(QKeySequence("F1"), win, activated=lambda: help_dialog(win))
 
 
+def _sync_columns_all_tables(win, source_table=None):
+    columns = win.config.get("columns", [])
+    has_cols = isinstance(columns, list) and len(columns) == 3
+    for pane in getattr(win, "panes", ()):
+        tw = getattr(pane, "tab_widget", None)
+        if tw is None:
+            continue
+        for idx in range(tw.count()):
+            tab = tw.widget(idx)
+            t = getattr(tab, "table", None)
+            if t is None or t is source_table:
+                continue
+            if has_cols and getattr(t, "_column_density", "") == "desktop":
+                for i, value in enumerate(columns, 1):
+                    if isinstance(value, list) and len(value) == 2 and isinstance(value[1], int):
+                        t.setColumnWidth(i, max(45, min(value[1], 800)))
+                        t.setColumnHidden(i, not value[0])
+            if hasattr(t, "_apply_name_column_width"):
+                t._apply_name_column_width(force=True)
+
+
+def reset_column_widths(table):
+    win = table.dir_tab.main_window
+    win.config["name_column_width"] = None
+    win.config["columns"] = []
+    tier = getattr(win, "viewport_tier", "desktop")
+    for pane in getattr(win, "panes", ()):
+        tw = getattr(pane, "tab_widget", None)
+        if tw is None:
+            continue
+        for idx in range(tw.count()):
+            tab = tw.widget(idx)
+            t = getattr(tab, "table", None)
+            if t is None:
+                continue
+            t._column_density = None
+            if hasattr(t, "apply_responsive_columns"):
+                t.apply_responsive_columns(tier)
+            elif hasattr(t, "_apply_name_column_width"):
+                t._apply_name_column_width()
+    win.save_config()
+
+
 def install_columns(table):
     tab = table.dir_tab
     win = tab.main_window
@@ -280,18 +323,46 @@ def install_columns(table):
     header.setSortIndicator(0, Qt.SortOrder.AscendingOrder)
     header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
     fields = ("name", "size", "type", "modified")
+    state = {"press_widths": None}
 
     def sort(index):
         field = fields[index]
         tab.set_sort(field, not tab.sort_asc if tab.sort_by == field else True)
 
-    def store():
-        if not table.isVisible() or getattr(table, "_column_density", "") != "desktop":
+    def store(force_visibility=False):
+        prev = state["press_widths"]
+        state["press_widths"] = None
+        table._user_resizing_columns = False
+        if not table.isVisible():
             return
-        win.config["columns"] = [
-            [not table.isColumnHidden(i), header.sectionSize(i) or header.sectionSizeHint(i)]
-            for i in (1, 2, 3)]
+        current = [header.sectionSize(i) or header.sectionSizeHint(i) for i in (0, 1, 2, 3)]
+        changed = False
+        if prev is not None and current[0] != prev[0]:
+            win.config["name_column_width"] = max(120, min(int(current[0]), 1200))
+            changed = True
+        density = getattr(table, "_column_density", "")
+        if density == "desktop" and (force_visibility or (prev is not None and any(current[i] != prev[i] for i in (1, 2, 3)))):
+            win.config["columns"] = [
+                [not table.isColumnHidden(i), max(45, min(int(current[i]), 800))]
+                for i in (1, 2, 3)
+            ]
+            changed = True
+        if force_visibility and density != "desktop":
+            changed = True
+        saved_name = win.config.get("name_column_width")
+        if not (isinstance(saved_name, int) and not isinstance(saved_name, bool)) and hasattr(table, "_apply_name_column_width"):
+            table._apply_name_column_width(force=True)
+        if changed or force_visibility:
+            win.save_config()
+            _sync_columns_all_tables(win, source_table=table)
+
+    def fit_name():
+        table.resizeColumnToContents(0)
+        fitted = max(120, min(int(header.sectionSize(0) or table.columnWidth(0)), 1200))
+        table.setColumnWidth(0, fitted)
+        win.config["name_column_width"] = fitted
         win.save_config()
+        _sync_columns_all_tables(win, source_table=table)
 
     def context(pos):
         menu = QMenu(header)
@@ -299,7 +370,12 @@ def install_columns(table):
             action = menu.addAction(table.horizontalHeaderItem(i).text())
             action.setCheckable(True)
             action.setChecked(not table.isColumnHidden(i))
-            action.triggered.connect(lambda checked, col=i: (table.setColumnHidden(col, not checked), store()))
+            action.triggered.connect(lambda checked, col=i: (table.setColumnHidden(col, not checked), store(force_visibility=True)))
+        menu.addSeparator()
+        fit_action = menu.addAction("이름 열 내용에 맞추기")
+        fit_action.triggered.connect(fit_name)
+        reset_action = menu.addAction("컬럼 너비 자동 맞춤(초기화)")
+        reset_action.triggered.connect(lambda: reset_column_widths(table))
         menu.addSeparator()
         action = menu.addAction("폴더 먼저")
         action.setCheckable(True)
@@ -319,7 +395,13 @@ def install_columns(table):
     # Reparenting splitters also resizes columns. Only persist user adjustments.
     class HeaderRelease(QObject):
         def eventFilter(self, obj, event):
-            if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+            et = event.type()
+            if et in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick) and event.button() == Qt.MouseButton.LeftButton:
+                table._user_resizing_columns = True
+                state["press_widths"] = [header.sectionSize(i) for i in (0, 1, 2, 3)]
+                if et == QEvent.Type.MouseButtonDblClick:
+                    timer.start(250)
+            elif et == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
                 timer.start(250)
             return False
     header.column_release = HeaderRelease(header)
