@@ -4,8 +4,14 @@
 - **Workspace**: A local clone of this repository.
 - **Windows executable**: `dist/PyQuadDir.exe`; desktop shortcuts should target the chosen local copy.
 - **GitHub Repository**: `https://github.com/shinjaehyun20/PyQuadDir` (Public, MIT License)
-- **Source Version**: `v3.6.7` (로컬 빌드)
+- **Source Version**: `v3.6.8` (로컬 빌드)
 - **Status**: `ACTIVE`; source publication and Windows binary releases are tracked separately.
+
+## v3.6.8 이름 열 직접 너비 조절·드래그 패널 맞교환·단일 패널 순서 (2026-12-28)
+
+- 파일 목록 `이름` 열을 직접 크기 조절 가능(`Interactive`) 상태로 전환하고 자동 채움(최소 180px), 좁은 6분할(`3×2`) 저장, 전 탭/패널 동기화, 헤더 우클릭 초기화(`이름 열 내용에 맞추기`·`컬럼 너비 자동 맞춤(초기화)`)를 추가
+- 파란 패널 헤더 버튼을 다른 패널로 끌어다 놓는 드래그 앤 드롭 패널 순서 맞교환 및 헤더 드롭다운 이동 기능 추가
+- `quad`·`4h`·`3x2`·`4x2`·`2h`·`2v`·`3_left`·`3_top` 모든 레이아웃이 단일 패널 순서(`viewport_grid_order`)를 공유하도록 통합
 
 ## v3.6.7 8패널 지연 생성·보드 전환·스왑·3×2/4×2 및 전체 탭 검색 (2026-12-23)
 
